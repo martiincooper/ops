@@ -1,13 +1,13 @@
 "use client";
 
-import { Landmark, LoaderCircle, Truck } from "lucide-react";
+import { ChevronDown, CircleAlert, CircleCheck, Landmark, LoaderCircle, Truck } from "lucide-react";
 import { useEffect, useId, useState } from "react";
 import { SelectorPago } from "@/components/EstadoPago";
 import SelectorProyectos from "@/components/SelectorProyectos";
 import type { ProyectoActivo } from "@/lib/dominio";
 import type { EstadoPago, TipoCosto } from "@/lib/esquemas";
 import { ErrorApi, api, clp, cx, dia, miles, tasa, usd } from "@/lib/cliente";
-import { repartirMonto } from "@/lib/reparto";
+import { partesPorProyecto } from "@/lib/reparto";
 
 /** Compra existente a editar. monto_clp es el total (compra + envío + impuesto). */
 export interface GastoEditable {
@@ -25,7 +25,8 @@ export interface GastoEditable {
   tipo_cambio_fecha: string | null;
   tipo_costo: TipoCosto;
   estado_pago: EstadoPago;
-  proyecto_refs: ProyectoActivo[];
+  /** parte_compra: lo asignado de la compra a ese proyecto (reparto por montos), en la moneda del monto; null = partes iguales. */
+  proyecto_refs: (ProyectoActivo & { parte_compra?: number | null })[];
 }
 
 type Moneda = "clp" | "usd";
@@ -35,6 +36,23 @@ type TipoCambio = { valor: number; fecha: string };
 const aNumero = (v: string) => Number(v.replace(",", ".")) || 0;
 /** Número en dólares → texto del campo (120.5 → "120,5"). */
 const usdATexto = (n: number) => String(n).replace(".", ",");
+/** Lo que se escribe en un campo de monto → solo dígitos (pesos) o dígitos con coma y hasta 2 decimales (dólares). */
+const limpiarMonto = (v: string, enUsd: boolean) =>
+  enUsd
+    ? v
+        .replace(/[^\d.,]/g, "")
+        .replace(/[.,]/, "\u0000")
+        .replace(/[.,]/g, "")
+        .replace("\u0000", ",")
+        .replace(/^0+(?=\d)/, "")
+        .replace(/(,\d{2})\d+$/, "$1")
+        .slice(0, 10)
+    : v.replace(/\D/g, "").replace(/^0+(?=\d)/, "").slice(0, 10);
+/** Monto escrito → unidades enteras: pesos, o centavos de dólar. Así las sumas del reparto son exactas. */
+const aUnidades = (v: string, enUsd: boolean) => (enUsd ? Math.round(aNumero(v) * 100) : aNumero(v));
+/** Unidades enteras → texto del campo. */
+const unidadesATexto = (u: number, enUsd: boolean) => (enUsd ? usdATexto(u / 100) : String(u));
+type ModoReparto = "igual" | "montos";
 
 interface Props {
   proyectos: ProyectoActivo[];
@@ -46,6 +64,8 @@ interface Props {
   /** Endpoint de edición (PATCH). Por defecto, el del equipo. */
   urlEdicion?: string;
   titulo?: string;
+  /** Edición del equipo de una compra aprobada: avisa que, si cambian sus datos, vuelve a quedar pendiente. */
+  avisoReabrir?: boolean;
   onGuardado: () => void;
   onCancelar: () => void;
 }
@@ -157,20 +177,7 @@ function CampoMonto({
           autoComplete="off"
           aria-describedby={`${id}-ayuda`}
           value={enUsd ? valor : valor ? miles(Number(valor)) : ""}
-          onChange={(e) =>
-            onCambio(
-              enUsd
-                ? e.target.value
-                    .replace(/[^\d.,]/g, "")
-                    .replace(/[.,]/, "\u0000")
-                    .replace(/[.,]/g, "")
-                    .replace("\u0000", ",")
-                    .replace(/^0+(?=\d)/, "")
-                    .replace(/(,\d{2})\d+$/, "$1")
-                    .slice(0, 10)
-                : e.target.value.replace(/\D/g, "").replace(/^0+(?=\d)/, "").slice(0, 10),
-            )
-          }
+          onChange={(e) => onCambio(limpiarMonto(e.target.value, enUsd))}
           placeholder={enUsd ? "0,00" : "0"}
           className={cx("campo bg-superficie pr-14 tabular-nums", enUsd ? "pl-12" : "pl-8")}
         />
@@ -190,11 +197,143 @@ function CampoMonto({
 }
 
 /**
+ * Reparto de la compra entre sus proyectos (dos o más). «Partes iguales»: el total se divide entre todos. «Por
+ * montos»: se escribe cuánto de la compra va a cada proyecto y abajo se ve cuánto falta o sobra para completar el
+ * monto; el envío y el impuesto se suman después, en partes iguales.
+ */
+function EditorReparto({
+  uid,
+  proyectos,
+  modo,
+  onModo,
+  partes,
+  onParte,
+  enUsd,
+  totalU,
+  partesClp,
+  extrasClp,
+}: {
+  uid: string;
+  /** Proyectos elegidos, en el orden de la compra. */
+  proyectos: ProyectoActivo[];
+  modo: ModoReparto;
+  onModo: (m: ModoReparto) => void;
+  /** Texto de cada campo, por id de proyecto. */
+  partes: Record<string, string>;
+  onParte: (id: string, v: string) => void;
+  enUsd: boolean;
+  /** Monto de la compra en unidades enteras (pesos o centavos de dólar). */
+  totalU: number;
+  /** Lo que le toca a cada proyecto en pesos, con envío e impuesto (null = todavía no se puede calcular). */
+  partesClp: number[] | null;
+  extrasClp: number;
+}) {
+  const fmt = (u: number) => (enUsd ? usd(u / 100) : clp(u));
+  const asignadoU = proyectos.reduce((s, p) => s + aUnidades(partes[p.id] ?? "", enUsd), 0);
+  const faltaU = totalU - asignadoU;
+  const sinLlenar = proyectos.filter((p) => !partes[p.id]);
+  return (
+    <div className="mt-3 rounded-2xl bg-superficie p-3">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <span id={`${uid}-reparto`} className="text-sm font-semibold text-tinta">Reparto entre proyectos</span>
+        <div className="segmentos" role="radiogroup" aria-labelledby={`${uid}-reparto`}>
+          {(["igual", "montos"] as const).map((m) => (
+            <button
+              key={m}
+              type="button"
+              role="radio"
+              aria-checked={modo === m}
+              onClick={() => onModo(m)}
+              className={cx("segmento px-3 py-1 text-xs", modo === m && "bg-indigo text-white shadow-sm hover:text-white")}
+            >
+              {m === "igual" ? "Partes iguales" : "Por montos"}
+            </button>
+          ))}
+        </div>
+      </div>
+      <ul className="space-y-2">
+        {proyectos.map((p, i) => (
+          <li key={p.id} className="flex items-center gap-2">
+            <span className="min-w-0 flex-1">
+              <span className="block truncate font-mono text-xs font-semibold text-indigo-tinta">{p.codigo}</span>
+              {/* Un solo campo vacío: un toque le asigna lo que falta */}
+              {modo === "montos" && !partes[p.id] && faltaU > 0 && sinLlenar.length === 1 ? (
+                <button type="button" onClick={() => onParte(p.id, unidadesATexto(faltaU, enUsd))} className="mt-0.5 rounded-full bg-indigo-suave px-2.5 py-1 text-xs font-semibold text-indigo-tinta">
+                  Poner lo que falta
+                </button>
+              ) : (
+                <span className="block truncate text-xs text-tinta-3">{p.nombre}</span>
+              )}
+            </span>
+            {modo === "igual" ? (
+              <span className="shrink-0 font-semibold tabular-nums text-tinta">{partesClp ? clp(partesClp[i] ?? 0) : "—"}</span>
+            ) : (
+              <>
+                <span className="relative w-36 shrink-0">
+                  <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm text-tinta-3">{enUsd ? "US$" : "$"}</span>
+                  <input
+                    type="text"
+                    inputMode={enUsd ? "decimal" : "numeric"}
+                    autoComplete="off"
+                    aria-label={`Monto de la compra para ${p.codigo}`}
+                    aria-describedby={`${uid}-cuadre`}
+                    value={enUsd ? (partes[p.id] ?? "") : partes[p.id] ? miles(Number(partes[p.id])) : ""}
+                    onChange={(e) => onParte(p.id, limpiarMonto(e.target.value, enUsd))}
+                    placeholder={enUsd ? "0,00" : "0"}
+                    className={cx("campo py-2 pr-3 text-right tabular-nums", enUsd ? "pl-11" : "pl-7")}
+                  />
+                </span>
+              </>
+            )}
+          </li>
+        ))}
+      </ul>
+      {modo === "montos" && (
+        <p
+          id={`${uid}-cuadre`}
+          role="status"
+          className={cx(
+            "mt-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5 rounded-xl px-3 py-2 text-sm",
+            totalU <= 0 ? "bg-suave text-tinta-3" : faltaU === 0 ? "bg-ok-fondo text-ok-tinta" : faltaU > 0 ? "bg-alerta-fondo text-alerta-tinta" : "bg-error-fondo text-error-tinta",
+          )}
+        >
+          {totalU <= 0 ? (
+            "Ingresa primero el monto de la compra."
+          ) : (
+            <>
+              <span className="tabular-nums">
+                <b className="font-semibold">{fmt(asignadoU)}</b> de {fmt(totalU)}
+              </span>
+              <span className="flex items-center gap-1 font-semibold tabular-nums">
+                {faltaU === 0 ? <CircleCheck size={15} aria-hidden /> : <CircleAlert size={15} aria-hidden />}
+                {faltaU === 0 ? "Suma el monto" : faltaU > 0 ? `Faltan ${fmt(faltaU)}` : `Sobran ${fmt(-faltaU)}`}
+              </span>
+            </>
+          )}
+        </p>
+      )}
+      {modo === "montos" && partesClp && (extrasClp > 0 || enUsd) && (
+        <p className="mt-2 text-xs text-tinta-3">
+          {extrasClp > 0 ? `Más envío e impuesto (${clp(extrasClp)}) en partes iguales, cada proyecto queda en:` : "En pesos, cada proyecto queda en:"}{" "}
+          {proyectos.map((p, i) => (
+            <span key={p.id} className="mr-1 inline-block whitespace-nowrap">
+              <span className="font-mono text-indigo-tinta">{p.codigo}</span> <span className="font-semibold text-tinta">{clp(partesClp[i] ?? 0)}</span>
+              {i < proyectos.length - 1 ? " ·" : ""}
+            </span>
+          ))}
+        </p>
+      )}
+      {modo === "igual" && extrasClp > 0 && <p className="mt-2 text-xs text-tinta-3">Con el envío y el impuesto incluidos.</p>}
+    </div>
+  );
+}
+
+/**
  * Compra: nombre, descripción, monto, envío e impuesto opcionales, tipo de costo, estado de pago (por enviar a pago,
  * esperando pago o comprada) y uno o más proyectos. Cada monto va en pesos o en dólares (selector CLP / US$): los de
  * dólares se convierten a pesos con el dólar del día al guardar (no cambian después, salvo que se vuelvan a editar).
- * El total (compra + envío + impuesto) se reparte en partes iguales entre los proyectos. Con `inicial`, edita una
- * compra existente (en cualquier estado: p. ej. agregar el impuesto de aduana a una compra ya aprobada).
+ * Con varios proyectos se reparte en partes iguales (el total) o por montos: se indica cuánto de la compra va a cada
+ * proyecto, debe sumar el monto, y el envío y el impuesto van en partes iguales. Con `inicial`, edita una compra existente (en cualquier estado: p. ej. agregar el impuesto de aduana a una compra ya aprobada).
  */
 export default function FormGasto({
   proyectos: activos,
@@ -203,6 +342,7 @@ export default function FormGasto({
   url = "/api/gastos",
   urlEdicion,
   titulo,
+  avisoReabrir = false,
   onGuardado,
   onCancelar,
 }: Props) {
@@ -233,6 +373,15 @@ export default function FormGasto({
   const [errorTc, setErrorTc] = useState(false);
   const [tipo, setTipo] = useState<TipoCosto>(inicial?.tipo_costo ?? "unico");
   const [pago, setPago] = useState<EstadoPago>(inicial?.estado_pago ?? "comprada");
+  // Reparto por montos: lo que se escribe para cada proyecto, en la moneda del monto de la compra.
+  const conReparto = !!inicial && inicial.proyecto_refs.length > 1 && inicial.proyecto_refs.every((r) => r.parte_compra != null);
+  const [modo, setModo] = useState<ModoReparto>(conReparto ? "montos" : "igual");
+  const [partes, setPartes] = useState<Record<string, string>>(() =>
+    conReparto
+      ? Object.fromEntries(inicial.proyecto_refs.map((r) => [r.id, inicial.monto_usd !== null ? usdATexto(r.parte_compra!) : String(r.parte_compra)]))
+      : {},
+  );
+  const [detalles, setDetalles] = useState(Boolean(inicial?.descripcion) || (inicial ? inicial.tipo_costo !== "unico" : false));
   const [ocupado, setOcupado] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const uid = useId(); // ids únicos: puede haber más de un formulario en pantalla (registrar + editar)
@@ -263,7 +412,14 @@ export default function FormGasto({
   const costoImpuesto = vImpuesto.clp ?? 0;
   const totalConocido = [vCompra, vEnvio, vImpuesto].every((v) => v.clp !== null);
   const total = compra + costoEnvio + costoImpuesto;
-  const partes = repartirMonto(total, ids.length);
+  // Reparto
+  const enUsd = monedaMonto === "usd";
+  const porMontos = ids.length > 1 && modo === "montos";
+  const totalU = aUnidades(monto, enUsd);
+  const partesU = ids.map((id) => aUnidades(partes[id] ?? "", enUsd));
+  const faltaU = totalU - partesU.reduce((a, b) => a + b, 0);
+  const repartoListo = !porMontos || (totalU > 0 && faltaU === 0 && partesU.every((u) => u > 0));
+  const partesClp = totalConocido && repartoListo ? partesPorProyecto(compra, costoEnvio + costoImpuesto, porMontos ? partesU : null, ids.length) : null;
   /** "$9.700" o, si se ingresó en dólares, "US$10,00 ≈ $9.700". */
   const texto = (v: { n: number; clp: number | null; m: Moneda }) =>
     v.m === "clp" ? clp(v.n) : `${usd(v.n)}${v.clp !== null ? ` ≈ ${clp(v.clp)}` : ""}`;
@@ -276,6 +432,11 @@ export default function FormGasto({
     if (vCompra.n <= 0) return setError("Ingresa el monto de la compra");
     if (conEnvio && vEnvio.n <= 0) return setError("Ingresa el costo del envío o desactívalo");
     if (conImpuesto && vImpuesto.n <= 0) return setError("Ingresa el monto del impuesto o desactívalo");
+    if (porMontos) {
+      const fmt = (u: number) => (enUsd ? usd(u / 100) : clp(u));
+      if (partesU.some((u) => u <= 0)) return setError("Indica cuánto de la compra va a cada proyecto, o quita el que no corresponde");
+      if (faltaU !== 0) return setError(faltaU > 0 ? `Faltan ${fmt(faltaU)} por repartir entre los proyectos` : `Lo repartido se pasa del monto por ${fmt(-faltaU)}`);
+    }
     setOcupado(true);
     try {
       const datos = {
@@ -296,6 +457,8 @@ export default function FormGasto({
             : { impuesto_clp: vImpuesto.n, impuesto_usd: null }),
         tipo_costo: tipo,
         estado_pago: pago,
+        // Reparto por montos (en la moneda del monto); null = partes iguales
+        reparto: porMontos ? ids.map((id, i) => ({ proyecto_id: id, monto: enUsd ? partesU[i] / 100 : partesU[i] })) : null,
       };
       if (inicial) await api(urlEdicion ?? `/api/gastos/${inicial.id}`, { method: "PATCH", json: datos });
       else await api(url, { method: "POST", json: datos });
@@ -314,18 +477,6 @@ export default function FormGasto({
         <label htmlFor={`${uid}-item`} className="etiqueta">Nombre</label>
         <input id={`${uid}-item`} value={item} maxLength={120} onChange={(e) => setItem(e.target.value)} placeholder="Ej: ST-Link V3 Mini" className="campo bg-superficie" />
       </div>
-      <div>
-        <label htmlFor={`${uid}-desc`} className="etiqueta">Descripción</label>
-        <textarea
-          id={`${uid}-desc`}
-          rows={2}
-          maxLength={500}
-          value={descripcion}
-          onChange={(e) => setDescripcion(e.target.value)}
-          placeholder="Para qué es, proveedor, cantidad…"
-          className="campo resize-none bg-superficie"
-        />
-      </div>
       <CampoMonto
         id={`${uid}-monto`}
         etiqueta="Monto"
@@ -333,6 +484,7 @@ export default function FormGasto({
         onMoneda={(m) => {
           setMonedaMonto(m);
           setMonto("");
+          setPartes({}); // lo repartido estaba en la otra moneda
           setError(null);
         }}
         valor={monto}
@@ -364,27 +516,37 @@ export default function FormGasto({
       )}
 
       <div>
-        <span className="etiqueta" id={`${uid}-tipo`}>Tipo de costo</span>
-        <div role="radiogroup" aria-labelledby={`${uid}-tipo`} className="flex flex-wrap gap-2">
-          {(Object.keys(NOMBRE_TIPO_COSTO) as TipoCosto[]).map((t) => (
-            <button
-              key={t}
-              type="button"
-              role="radio"
-              aria-checked={tipo === t}
-              onClick={() => setTipo(t)}
-              className={cx(
-                "rounded-full px-3 py-1.5 text-xs font-semibold transition",
-                tipo === t ? "bg-indigo text-white shadow-sm" : "bg-superficie text-tinta-2 ring-1 ring-linea hover:ring-indigo/40",
-              )}
-            >
-              {NOMBRE_TIPO_COSTO[t]}
-            </button>
-          ))}
-        </div>
+        <span className="etiqueta">{ids.length > 1 ? "Proyectos de la compra" : "Proyecto (puedes elegir varios)"}</span>
+        <SelectorProyectos
+          etiqueta="Proyectos de la compra"
+          proyectos={proyectos}
+          valor={ids}
+          onCambio={(v) => {
+            setIds(v);
+            setError(null);
+          }}
+        />
+        {ids.length > 1 && (
+          <EditorReparto
+            uid={uid}
+            proyectos={ids.map((id) => proyectos.find((p) => p.id === id)).filter((p): p is ProyectoActivo => !!p)}
+            modo={modo}
+            onModo={(m) => {
+              setModo(m);
+              setError(null);
+            }}
+            partes={partes}
+            onParte={(id, v) => {
+              setPartes((a) => ({ ...a, [id]: v }));
+              setError(null);
+            }}
+            enUsd={enUsd}
+            totalU={totalU}
+            partesClp={partesClp}
+            extrasClp={costoEnvio + costoImpuesto}
+          />
+        )}
       </div>
-
-      <SelectorPago id={`${uid}-pago`} valor={pago} onCambio={setPago} />
 
       <div className="rounded-2xl bg-superficie">
         <Interruptor
@@ -463,22 +625,66 @@ export default function FormGasto({
           <span className="whitespace-nowrap text-base font-bold tabular-nums">{totalConocido ? clp(total) : "—"}</span>
         </p>
       )}
-      <div>
-        <span className="etiqueta">Proyecto(s)</span>
-        <SelectorProyectos etiqueta="Proyectos de la compra" proyectos={proyectos} valor={ids} onCambio={setIds} />
-        {ids.length > 1 && (
-          <p className="mt-2 text-sm text-tinta-3">
-            {extras.length ? "El total se reparte en partes iguales:" : "Se reparte en partes iguales:"}{" "}
-            {ids.map((id, i) => (
-              <span key={id} className="whitespace-nowrap">
-                <span className="font-mono text-indigo-tinta">{proyectos.find((p) => p.id === id)?.codigo}</span>{" "}
-                <span className="font-semibold text-tinta">{totalConocido ? clp(partes[i] ?? 0) : "—"}</span>
-                {i < ids.length - 1 ? " · " : ""}
-              </span>
-            ))}
-          </p>
+      <SelectorPago id={`${uid}-pago`} valor={pago} onCambio={setPago} />
+
+      <div className="rounded-2xl bg-superficie">
+        <button
+          type="button"
+          aria-expanded={detalles}
+          aria-controls={`${uid}-detalles`}
+          onClick={() => setDetalles((v) => !v)}
+          className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left"
+        >
+          <span>
+            <span className="block text-sm font-semibold text-tinta">Más detalles</span>
+            <span className="block text-xs text-tinta-3">Opcional: descripción y tipo de costo ({NOMBRE_TIPO_COSTO[tipo].toLowerCase()})</span>
+          </span>
+          <ChevronDown size={18} aria-hidden className={cx("shrink-0 text-tinta-3 transition-transform", detalles && "rotate-180")} />
+        </button>
+        {detalles && (
+          <div id={`${uid}-detalles`} className="animate-aparecer space-y-4 border-t border-linea px-4 pb-4 pt-3">
+            <div>
+              <label htmlFor={`${uid}-desc`} className="etiqueta">Descripción</label>
+              <textarea
+                id={`${uid}-desc`}
+                rows={2}
+                maxLength={500}
+                value={descripcion}
+                onChange={(e) => setDescripcion(e.target.value)}
+                placeholder="Para qué es, proveedor, cantidad…"
+                className="campo resize-none"
+              />
+            </div>
+            <div>
+              <span className="etiqueta" id={`${uid}-tipo`}>Tipo de costo</span>
+              <div role="radiogroup" aria-labelledby={`${uid}-tipo`} className="flex flex-wrap gap-2">
+                {(Object.keys(NOMBRE_TIPO_COSTO) as TipoCosto[]).map((t) => (
+                  <button
+                    key={t}
+                    type="button"
+                    role="radio"
+                    aria-checked={tipo === t}
+                    onClick={() => setTipo(t)}
+                    className={cx(
+                      "rounded-full px-3 py-1.5 text-xs font-semibold transition",
+                      tipo === t ? "bg-indigo text-white shadow-sm" : "bg-superficie text-tinta-2 ring-1 ring-linea hover:ring-indigo/40",
+                    )}
+                  >
+                    {NOMBRE_TIPO_COSTO[t]}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
         )}
       </div>
+
+      {avisoReabrir && (
+        <p className="flex items-start gap-2 rounded-2xl bg-alerta-fondo px-4 py-2.5 text-sm text-alerta-tinta">
+          <CircleAlert size={16} aria-hidden className="mt-0.5 shrink-0" />
+          Esta compra ya está aprobada. Si cambias sus datos, vuelve a quedar pendiente hasta que la jefatura la apruebe de nuevo.
+        </p>
+      )}
       {error && <p className="rounded-2xl bg-error-fondo px-4 py-2.5 text-sm text-error-tinta">{error}</p>}
       <div className="flex items-center gap-2">
         <button type="button" onClick={guardar} disabled={ocupado} className="boton-primario flex-1 py-3">

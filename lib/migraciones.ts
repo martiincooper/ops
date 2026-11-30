@@ -569,4 +569,13 @@ export const MIGRACIONES_EMPRESA: string[] = [
   );
   CREATE INDEX idx_proyecto_hitos ON proyecto_hitos (proyecto_id, fecha, id);
   `,
+
+  // v12 — reparto por montos: en una compra de varios proyectos se puede indicar cuánto de la compra (sin envío ni
+  //       impuesto) va a cada uno. parte_compra guarda ese monto en la moneda en que se ingresó la compra (pesos, o
+  //       dólares si gastos.monto_usd no es NULL); NULL = la compra se reparte en partes iguales, como hasta ahora.
+  //       monto_clp sigue siendo lo que le toca al proyecto en pesos: su parte de la compra + envío e impuesto, que
+  //       siempre van en partes iguales.
+  `
+  ALTER TABLE gasto_proyectos ADD COLUMN parte_compra REAL CHECK (parte_compra IS NULL OR parte_compra >= 0);
+  `,
 ];

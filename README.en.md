@@ -39,7 +39,12 @@ Design decisions and spec review: [`docs/REVISION.md`](docs/REVISION.md).
 Objectives and purchases can belong to **one or more projects**. A purchase is name, optional description,
 amount in Chilean pesos (CLP, no decimals), an optional shipping cost (CLP, behind an "Agregar envío" toggle) and
 projects. The total (purchase + shipping) is stored and the shipping part shown separately; with several projects
-the total, shipping included, is split equally (leftover pesos go to the first ones).
+the total, shipping included, is split equally (leftover pesos go to the first ones) or **by amounts** ("Reparto
+entre proyectos" → "Por montos"): the user types how much of the purchase goes to each project, the form shows what is
+left or over, and it only saves when the amounts add up; shipping and tax are always split equally. Team members add
+and review purchases in the **Compras** tab of `/checkin` (bottom bar): every team member sees and can edit all of the
+company's purchases (delete: own only). When a team member changes the data of an **approved** purchase it goes back to
+"pendiente" for re-approval; changing only the payment status, or an admin editing it in `/admin`, does not.
 Each purchase also has a **payment status**, separate from validation: "por enviar a pago" (to be sent for payment
 processing later), "esperando pago" (sent, awaiting payment) or "comprada" (already paid; the default, and what
 existing purchases get — `gastos.estado_pago`, automatic migration). It is set when registering and moved mainly by the

@@ -9,23 +9,25 @@ import { ErrorApi, api, clp, cx } from "@/lib/cliente";
 import ListaCompras from "./ListaCompras";
 
 /**
- * Todas las compras propias (no solo las de hoy), filtrables por estado de pago. Cada una se edita completa, en
- * cualquier estado de validación, y su estado de pago se cambia en la misma lista.
+ * Compras propias o, con `alcance="todas"`, las de toda la empresa (cualquiera del equipo las ve y las edita),
+ * filtrables por estado de pago. Cada una se edita completa, en cualquier estado de validación, y su estado de pago se
+ * cambia en la misma lista.
  */
-export default function HistorialCompras({ proyectos }: { proyectos: ProyectoActivo[] }) {
+export default function HistorialCompras({ proyectos, alcance = "mias" }: { proyectos: ProyectoActivo[]; alcance?: "mias" | "todas" }) {
   const [pago, setPago] = useState<EstadoPago | "todos">("todos");
   const [gastos, setGastos] = useState<GastoResumen[] | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const cargar = useCallback(async () => {
     try {
-      const r = await api<{ gastos: GastoResumen[] }>(pago === "todos" ? "/api/gastos" : `/api/gastos?pago=${pago}`);
+      const filtros = [alcance === "todas" && "de=todos", pago !== "todos" && `pago=${pago}`].filter(Boolean).join("&");
+      const r = await api<{ gastos: GastoResumen[] }>(filtros ? `/api/gastos?${filtros}` : "/api/gastos");
       setGastos(r.gastos);
       setError(null);
     } catch (e) {
       setError(e instanceof ErrorApi ? e.message : "No se pudieron cargar tus compras. Revisa tu conexión.");
     }
-  }, [pago]);
+  }, [pago, alcance]);
 
   useEffect(() => {
     cargar();
@@ -48,7 +50,7 @@ export default function HistorialCompras({ proyectos }: { proyectos: ProyectoAct
                 className={cx("segmento whitespace-nowrap", pago === e && "segmento-activo bg-superficie text-indigo-tinta shadow-sm")}
               >
                 {Icono && <Icono size={13} aria-hidden className="mr-1 inline" />}
-                {e === "todos" ? "Todas" : ESTADO_PAGO[e].corto}
+                {e === "todos" ? "Cualquier pago" : ESTADO_PAGO[e].corto}
               </button>
             );
           })}
@@ -58,7 +60,7 @@ export default function HistorialCompras({ proyectos }: { proyectos: ProyectoAct
       {gastos === null ? (
         !error && <LoaderCircle size={18} className="mx-auto my-4 animate-spin text-tinta-3" />
       ) : gastos.length === 0 ? (
-        <p className="text-sm text-tinta-3">{pago === "todos" ? "Aún no registras compras." : `Sin compras en «${ESTADO_PAGO[pago].nombre}».`}</p>
+        <p className="text-sm text-tinta-3">{pago === "todos" ? (alcance === "todas" ? "Aún no hay compras registradas." : "Aún no registras compras.") : `Sin compras en «${ESTADO_PAGO[pago].nombre}».`}</p>
       ) : (
         <>
           <p className="mb-2 text-xs text-tinta-3">

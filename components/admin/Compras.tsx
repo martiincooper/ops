@@ -222,7 +222,7 @@ export default function Compras({ empresa, alcance }: { empresa: string; alcance
                         <div className="max-w-xl">
                           <FormGasto
                             proyectos={activos}
-                            inicial={{ ...g, proyecto_refs: g.proyectos.map(({ id, codigo, nombre }) => ({ id, codigo, nombre })) }}
+                            inicial={{ ...g, proyecto_refs: g.proyectos.map(({ id, codigo, nombre, parte_compra }) => ({ id, codigo, nombre, parte_compra })) }}
                             urlEdicion={conEmpresa(`/api/admin/gastos/${g.id}/datos`, empresa)}
                             onCancelar={() => setFormulario(null)}
                             onGuardado={async () => {

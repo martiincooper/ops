@@ -210,7 +210,8 @@ export interface FilaGasto {
   heredado: boolean;
   /** La registró la jefatura (aprobada de inmediato, a nombre de su fila de registros). */
   de_jefatura: boolean;
-  proyectos: { id: string; codigo: string; nombre: string; monto_clp: number }[];
+  /** monto_clp: lo que le toca del total. parte_compra: lo asignado de la compra (reparto por montos; null = partes iguales). */
+  proyectos: { id: string; codigo: string; nombre: string; monto_clp: number; parte_compra: number | null }[];
   item: string;
   descripcion: string | null;
   /** Total pagado (compra + envío + impuesto). */
@@ -257,7 +258,7 @@ export function gastosEmpresa(
       .all(op.estado ?? "pendiente", op.pago ?? null, op.pago ?? null, op.limite ?? 500) as Omit<FilaGasto, "proyectos">[]
   ).filter((f) => !op.ids || op.ids.has(f.usuario_id));
   const qProyectos = db.prepare(
-    `SELECT p.id, p.codigo, p.nombre, gp.monto_clp FROM gasto_proyectos gp JOIN proyectos p ON p.id = gp.proyecto_id
+    `SELECT p.id, p.codigo, p.nombre, gp.monto_clp, gp.parte_compra FROM gasto_proyectos gp JOIN proyectos p ON p.id = gp.proyecto_id
       WHERE gp.gasto_id = ? ORDER BY p.codigo`,
   );
   return filas.map((f) => ({

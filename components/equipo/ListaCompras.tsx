@@ -22,7 +22,8 @@ const fecha = (iso: string) => {
 };
 
 /**
- * Compras propias con su estado de validación y de pago. El estado de pago se cambia aquí mismo (por enviar → esperando
+ * Compras (propias o de otras personas de la empresa) con su estado de validación y de pago. Cualquiera del equipo las
+ * edita; si una aprobada cambia, vuelve a pendiente. Solo las propias se pueden eliminar. El estado de pago se cambia aquí mismo (por enviar → esperando
  * pago → comprada); el resto de los campos con «Editar», en cualquier estado de validación (también aprobadas o
  * rechazadas: precio final, envío, impuesto de aduana…). La validación se conserva. «Eliminar» la borra (pide
  * confirmar).
@@ -67,6 +68,7 @@ export default function ListaCompras({
             <FormGasto
               proyectos={proyectos}
               inicial={g}
+              avisoReabrir={g.estado === "aprobado"}
               onCancelar={() => setEditando(null)}
               onGuardado={async () => {
                 setEditando(null);
@@ -82,7 +84,13 @@ export default function ListaCompras({
             <div className="min-w-0 flex-1">
               <p className="line-clamp-2 font-medium leading-snug text-tinta">{g.item}</p>
               {!conFecha && g.descripcion && <p className="line-clamp-2 text-sm text-tinta-3">{g.descripcion}</p>}
-              {conFecha && <p className="text-xs capitalize text-tinta-3">{fecha(g.creado_en)}</p>}
+              {conFecha && (
+                <p className="text-xs text-tinta-3">
+                  <span className="capitalize">{fecha(g.creado_en)}</span>
+                  {!g.propia && ` · ${g.persona}`}
+                </p>
+              )}
+              {!conFecha && !g.propia && <p className="text-xs text-tinta-3">{g.persona}</p>}
               {g.tipo_costo !== "unico" && (
                 <p className="mt-1 flex items-center gap-1 text-xs font-medium text-indigo-tinta">
                   <Repeat size={12} /> {NOMBRE_TIPO_COSTO[g.tipo_costo]}
@@ -91,8 +99,18 @@ export default function ListaCompras({
               <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
                 <SelectPago id={`pago-${g.id}`} item={g.item} valor={g.estado_pago} disabled={ocupado !== null} onCambio={(e) => cambiarPago(g, e)} />
                 {ocupado === g.id && <LoaderCircle size={14} className="animate-spin text-tinta-3" />}
-                <CodigosProyecto codigos={g.proyectos} />
+                {g.proyecto_refs.length <= 1 && <CodigosProyecto codigos={g.proyectos} />}
               </div>
+              {g.proyecto_refs.length > 1 && (
+                <p className="mt-1.5 text-xs text-tinta-3" aria-label="Lo que le toca a cada proyecto">
+                  {g.proyecto_refs.map((p, i) => (
+                    <span key={p.id} className="mr-1 inline-block whitespace-nowrap">
+                      <span className="font-mono text-indigo-tinta">{p.codigo}</span> <span className="tabular-nums text-tinta-2">{clp(p.monto_clp)}</span>
+                      {i < g.proyecto_refs.length - 1 ? " ·" : ""}
+                    </span>
+                  ))}
+                </p>
+              )}
               {error?.id === g.id && <p className="mt-1 text-xs text-error-tinta">{error.texto}</p>}
               <NotaDolares g={g} className="mt-1" />
               {g.editado_por_nombre && <p className="mt-1 text-[11px] text-tinta-3">Editada por {g.editado_por_nombre}</p>}
@@ -103,7 +121,7 @@ export default function ListaCompras({
               {g.impuesto_clp > 0 && <span className="whitespace-nowrap text-xs tabular-nums text-tinta-3">incl. impuesto {clp(g.impuesto_clp)}</span>}
               <Insignia tono={ESTADO[g.estado]}>{g.estado}</Insignia>
               <div className="mt-0.5 flex items-center gap-0.5">
-                {confirmar === g.id ? (
+                {!g.propia ? null : confirmar === g.id ? (
                   <button
                     type="button"
                     disabled={ocupado !== null}

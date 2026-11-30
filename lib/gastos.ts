@@ -2,7 +2,7 @@
 import { randomUUID } from "node:crypto";
 import type Database from "better-sqlite3";
 import type { EstadoPago, TipoCosto } from "./esquemas";
-import { repartirMonto } from "./reparto";
+import { partesPorProyecto, repartirProporcional } from "./reparto";
 
 type DB = Database.Database;
 
@@ -19,6 +19,12 @@ export class ErrorGasto extends Error {
 export interface TipoCambio {
   valor: number;
   fecha: string;
+}
+
+/** Lo que se asigna de la compra (sin envío ni impuesto) a un proyecto, en la moneda del monto de la compra. */
+export interface ParteReparto {
+  proyecto_id: string;
+  monto: number;
 }
 
 /**
@@ -39,6 +45,13 @@ export interface DatosGasto {
   impuesto_usd?: number | null;
   tipo_costo?: TipoCosto;
   estado_pago?: EstadoPago;
+  /**
+   * Reparto por montos: cuánto de la compra (sin envío ni impuesto) va a cada proyecto, en la moneda del monto (pesos
+   * o dólares). Debe traer exactamente los proyectos de la compra y sumar el monto. `null` = partes iguales. Al
+   * editar, sin enviarlo: se conserva (en proporción si cambia el monto), salvo que cambien los proyectos (entonces
+   * partes iguales). El envío y el impuesto siempre se reparten en partes iguales.
+   */
+  reparto?: ParteReparto[] | null;
 }
 
 const CAMPOS_MONTO = ["monto", "envio", "impuesto"] as const;
@@ -130,18 +143,74 @@ function exigirProyectos(db: DB, ids: string[], yaVinculados: Set<string> = new 
   if (ids.some((id) => !yaVinculados.has(id) && !activo.get(id))) throw new ErrorGasto(400, "Proyecto inexistente o no activo");
 }
 
-/** Reparte el total en partes iguales entre los proyectos (la suma siempre cuadra con el total). */
-function repartir(db: DB, gastoId: string, total: number, proyectoIds: string[]) {
+/** El monto de la compra en su unidad entera: centavos de dólar si se ingresó en dólares; si no, pesos. */
+const unidades = (m: Monto) => (m.usd !== null ? Math.round(m.usd * 100) : m.clp);
+const textoUnidades = (n: number, enUsd: boolean) =>
+  enUsd ? `US$${(n / 100).toFixed(2).replace(".", ",")}` : `$${n.toLocaleString("es-CL")}`;
+
+/**
+ * Valida un reparto por montos contra los proyectos y el monto de la compra, y lo devuelve en unidades enteras
+ * (pesos o centavos de dólar) en el orden de `proyectoIds`.
+ */
+function pesosDelReparto(reparto: ParteReparto[], proyectoIds: string[], compra: Monto): number[] {
+  const enUsd = compra.usd !== null;
+  const porId = new Map(reparto.map((r) => [r.proyecto_id, r.monto]));
+  if (porId.size !== reparto.length || reparto.length !== proyectoIds.length || proyectoIds.some((id) => !porId.has(id)))
+    throw new ErrorGasto(400, "Indica cuánto de la compra va a cada proyecto elegido");
+  const entero = (n: number) => Math.abs(n - Math.round(n)) < 1e-6;
+  if (reparto.some((r) => !entero(enUsd ? r.monto * 100 : r.monto)))
+    throw new ErrorGasto(400, enUsd ? "Los montos en dólares llevan hasta 2 decimales" : "Los montos en CLP no llevan decimales");
+  const pesos = proyectoIds.map((id) => Math.round(enUsd ? porId.get(id)! * 100 : porId.get(id)!));
+  if (pesos.some((p) => p <= 0)) throw new ErrorGasto(400, "Cada proyecto debe llevar un monto mayor a 0");
+  const suma = pesos.reduce((a, b) => a + b, 0);
+  const total = unidades(compra);
+  if (suma !== total)
+    throw new ErrorGasto(
+      400,
+      `Lo asignado a los proyectos (${textoUnidades(suma, enUsd)}) no suma el monto de la compra (${textoUnidades(total, enUsd)})`,
+    );
+  return pesos;
+}
+
+/**
+ * Guarda lo que le toca a cada proyecto (la suma siempre cuadra con el total). Sin `pesos`: el total en partes iguales.
+ * Con `pesos` (reparto por montos, en el orden de `proyectoIds`): la compra en esa proporción y el envío y el impuesto
+ * en partes iguales; `parte_compra` guarda lo asignado a cada proyecto en la moneda del monto de la compra.
+ */
+function repartir(db: DB, gastoId: string, m: Montos, proyectoIds: string[], pesos: number[] | null) {
   db.prepare("DELETE FROM gasto_proyectos WHERE gasto_id = ?").run(gastoId);
-  const partes = repartirMonto(total, proyectoIds.length);
-  const ins = db.prepare("INSERT INTO gasto_proyectos (gasto_id, proyecto_id, monto_clp) VALUES (?, ?, ?)");
-  proyectoIds.forEach((p, i) => ins.run(gastoId, p, partes[i]));
+  const enUsd = m.monto.usd !== null;
+  // Los pesos se llevan al monto actual de la compra (ya lo suman, salvo que el monto haya cambiado sin nuevo reparto)
+  const asignado = pesos && proyectoIds.length > 1 ? repartirProporcional(unidades(m.monto), pesos) : null;
+  const partes = partesPorProyecto(m.monto.clp, m.envio.clp + m.impuesto.clp, asignado, proyectoIds.length);
+  const ins = db.prepare("INSERT INTO gasto_proyectos (gasto_id, proyecto_id, monto_clp, parte_compra) VALUES (?, ?, ?, ?)");
+  proyectoIds.forEach((p, i) => ins.run(gastoId, p, partes[i], asignado ? (enUsd ? asignado[i] / 100 : asignado[i]) : null));
+}
+
+/**
+ * Vuelve a repartir una compra entre los proyectos que le quedan (p. ej. al eliminar uno de sus proyectos). Si tenía
+ * reparto por montos, los que quedan conservan su proporción; si no, partes iguales.
+ */
+export function recalcularReparto(db: DB, gastoId: string): void {
+  const m = montosGuardados(db, gastoId);
+  const filas = db
+    .prepare("SELECT proyecto_id, parte_compra FROM gasto_proyectos WHERE gasto_id = ? ORDER BY monto_clp DESC, proyecto_id")
+    .all(gastoId) as { proyecto_id: string; parte_compra: number | null }[];
+  if (!m || !filas.length) return;
+  repartir(db, gastoId, m, filas.map((f) => f.proyecto_id), pesosGuardados(filas, m.monto.usd !== null));
+}
+
+/** Reparto por montos guardado, en unidades enteras y en el orden de `filas`; null si la compra va en partes iguales. */
+function pesosGuardados(filas: { parte_compra: number | null }[], enUsd: boolean): number[] | null {
+  if (filas.length < 2 || filas.some((f) => f.parte_compra === null)) return null;
+  return filas.map((f) => Math.round(enUsd ? f.parte_compra! * 100 : f.parte_compra!));
 }
 
 /**
  * Registra una compra. Se guarda monto_clp = compra + envío + impuesto (total pagado, en pesos) y el envío y el
  * impuesto aparte; los montos en dólares se convierten con `tipoCambio` (el dólar del día) y se guardan también en
- * dólares. Sin estado de pago, queda como comprada. `aprobadaPor`: la registra la jefatura y queda aprobada de inmediato.
+ * dólares. Con varios proyectos se reparte en partes iguales o, con `reparto`, por montos. Sin estado de pago, queda
+ * como comprada. `aprobadaPor`: la registra la jefatura y queda aprobada de inmediato.
  */
 export function crearGasto(
   db: DB,
@@ -160,6 +229,7 @@ export function crearGasto(
   exigirMontos(m);
   const id = randomUUID();
   const total = m.monto.clp + m.envio.clp + m.impuesto.clp;
+  const pesos = g.reparto ? pesosDelReparto(g.reparto, g.proyecto_ids, m.monto) : null;
   const a = op.aprobadaPor;
   db.transaction(() => {
     db.prepare(
@@ -189,41 +259,65 @@ export function crearGasto(
       a ? op.ahora : null,
       a ? 1 : 0,
     );
-    repartir(db, id, total, g.proyecto_ids);
+    repartir(db, id, m, g.proyecto_ids, pesos);
   })();
   return id;
 }
 
+/** Lo que la jefatura validó de una compra: si cambia después de aprobada, hay que validarla de nuevo. */
+function datosValidados(db: DB, gastoId: string): string {
+  return JSON.stringify([
+    db
+      .prepare("SELECT item, descripcion, monto_clp, envio_clp, impuesto_clp, monto_usd, envio_usd, impuesto_usd, tipo_costo FROM gastos WHERE id = ?")
+      .get(gastoId),
+    db.prepare("SELECT proyecto_id, monto_clp, parte_compra FROM gasto_proyectos WHERE gasto_id = ? ORDER BY proyecto_id").all(gastoId),
+  ]);
+}
+
 /**
  * Edita una compra en cualquier estado (el impuesto de aduana o el precio final pueden llegar después de aprobada).
- * Solo cambian los campos enviados (también el estado de pago); la validación se conserva. Si se tocan los montos y
- * alguno está en dólares, se convierten con `tipoCambio` (el dólar del día de la edición). Si cambia el total o los
- * proyectos, se vuelve a repartir.
+ * Solo cambian los campos enviados (también el estado de pago). La validación se conserva, salvo con `editor.reabrir`
+ * (ediciones del equipo, que puede editar cualquier compra de la empresa): si la compra estaba aprobada y cambian sus
+ * datos (nombre, descripción, montos, tipo de costo, proyectos o reparto), vuelve a «pendiente» para que la jefatura
+ * la valide de nuevo. Cambiar solo el estado de pago no la reabre. Si se tocan los montos y
+ * alguno está en dólares, se convierten con `tipoCambio` (el dólar del día de la edición). Siempre se vuelve a repartir
+ * entre los proyectos (ver `DatosGasto.reparto`).
  */
 export function editarGasto(
   db: DB,
   gastoId: string,
   c: Partial<DatosGasto>,
-  editor: { nombre: string; ahora: string; usuarioId?: string },
+  editor: { nombre: string; ahora: string; reabrir?: boolean },
   tipoCambio: TipoCambio | null = null,
 ): void {
-  const actual = db.prepare("SELECT usuario_id, item, descripcion, tipo_costo, estado_pago FROM gastos WHERE id = ?").get(gastoId) as
-    | { usuario_id: string; item: string; descripcion: string | null; tipo_costo: TipoCosto; estado_pago: EstadoPago }
+  const actual = db.prepare("SELECT item, descripcion, tipo_costo, estado_pago, estado FROM gastos WHERE id = ?").get(gastoId) as
+    | { item: string; descripcion: string | null; tipo_costo: TipoCosto; estado_pago: EstadoPago; estado: string }
     | undefined;
-  // Equipo: solo sus propias compras (404 para no revelar las de otros).
-  if (!actual || (editor.usuarioId && actual.usuario_id !== editor.usuarioId)) throw new ErrorGasto(404, "Compra no encontrada");
+  if (!actual) throw new ErrorGasto(404, "Compra no encontrada");
 
-  const vinculados = (db.prepare("SELECT proyecto_id FROM gasto_proyectos WHERE gasto_id = ?").all(gastoId) as { proyecto_id: string }[]).map(
-    (r) => r.proyecto_id,
-  );
+  const filas = db.prepare("SELECT proyecto_id, parte_compra FROM gasto_proyectos WHERE gasto_id = ? ORDER BY proyecto_id").all(gastoId) as {
+    proyecto_id: string;
+    parte_compra: number | null;
+  }[];
+  const vinculados = filas.map((r) => r.proyecto_id);
   if (c.proyecto_ids) exigirProyectos(db, c.proyecto_ids, new Set(vinculados));
 
-  const m = resolverMontos(montosGuardados(db, gastoId), c, tipoCambio);
+  const antes = montosGuardados(db, gastoId);
+  const m = resolverMontos(antes, c, tipoCambio);
   exigirMontos(m);
   const total = m.monto.clp + m.envio.clp + m.impuesto.clp;
   const proyectos = c.proyecto_ids ?? vinculados;
+  // Reparto: el enviado; si no se envía, se conserva el guardado mientras los proyectos sean los mismos.
+  let pesos: number[] | null = null;
+  if (c.reparto) pesos = pesosDelReparto(c.reparto, proyectos, m.monto);
+  else if (c.reparto === undefined && proyectos.length === vinculados.length && proyectos.every((id) => vinculados.includes(id))) {
+    const guardados = pesosGuardados(filas, antes?.monto.usd != null);
+    if (guardados) pesos = proyectos.map((id) => guardados[vinculados.indexOf(id)]);
+  }
 
   db.transaction(() => {
+    const reabrible = editor.reabrir && actual.estado === "aprobado";
+    const antesDeEditar = reabrible ? datosValidados(db, gastoId) : null;
     db.prepare(
       `UPDATE gastos SET item = ?, descripcion = ?, monto_clp = ?, envio_clp = ?, impuesto_clp = ?,
               monto_usd = ?, envio_usd = ?, impuesto_usd = ?, tipo_cambio = ?, tipo_cambio_fecha = ?, tipo_costo = ?,
@@ -246,7 +340,9 @@ export function editarGasto(
       editor.nombre,
       gastoId,
     );
-    if (proyectos.length) repartir(db, gastoId, total, proyectos);
+    if (proyectos.length) repartir(db, gastoId, m, proyectos, pesos);
+    if (reabrible && datosValidados(db, gastoId) !== antesDeEditar)
+      db.prepare("UPDATE gastos SET estado = 'pendiente', validado_por = NULL, validado_por_nombre = NULL, validado_en = NULL WHERE id = ?").run(gastoId);
   })();
 }
 
