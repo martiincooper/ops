@@ -28,6 +28,14 @@ export interface ProyectoRef {
   nombre: string;
 }
 
+/** Proyecto de una compra con lo que le toca. */
+export interface ProyectoDeGasto extends ProyectoRef {
+  /** Lo que le toca del total, en pesos (su parte de la compra + envío e impuesto en partes iguales). */
+  monto_clp: number;
+  /** Reparto por montos: lo asignado de la compra, en la moneda del monto (pesos o dólares). null = partes iguales. */
+  parte_compra: number | null;
+}
+
 export interface TareaDia {
   id: string;
   descripcion: string;
@@ -54,11 +62,14 @@ export interface Jornada {
 
 export interface GastoResumen {
   id: string;
+  /** Quién la registró y si es la persona que consulta (solo las propias se pueden eliminar). */
+  persona: string;
+  propia: boolean;
   item: string;
   descripcion: string | null;
   proyectos: string[]; // códigos
-  /** Proyectos con id (para editar la compra). */
-  proyecto_refs: ProyectoRef[];
+  /** Proyectos con id (para editar la compra) y lo que le toca a cada uno. */
+  proyecto_refs: ProyectoDeGasto[];
   /** Total pagado (compra + envío + impuesto). */
   monto_clp: number;
   /** Parte del total que fue envío (0 = sin envío). */
@@ -182,26 +193,29 @@ export function ausenciasDesde(db: DB, usuarioId: string, desde: string): Ausenc
     .all(usuarioId, desde) as Ausencia[];
 }
 
-/** Compras de la persona, de la más reciente a la más antigua; con `pago`, solo las de ese estado de pago. */
-export function gastosRecientes(db: DB, usuarioId: string, limite = 30, pago: EstadoPago | null = null): GastoResumen[] {
+/**
+ * Compras de la persona (o, con `todas`, de toda la empresa), de la más reciente a la más antigua; con `pago`, solo las
+ * de ese estado de pago.
+ */
+export function gastosRecientes(db: DB, usuarioId: string, limite = 30, pago: EstadoPago | null = null, todas = false): GastoResumen[] {
   const filas = db
     .prepare(
       `SELECT g.id, g.item, g.descripcion, g.monto_clp, g.envio_clp, g.impuesto_clp, g.monto_usd, g.envio_usd, g.impuesto_usd,
               g.tipo_cambio, g.tipo_cambio_fecha, g.tipo_costo, g.estado_pago, g.estado,
-              g.creado_en, g.editado_en, g.editado_por_nombre
-         FROM gastos g
-        WHERE g.usuario_id = ? AND (? IS NULL OR g.estado_pago = ?)
+              g.creado_en, g.editado_en, g.editado_por_nombre, u.nombre AS persona, g.usuario_id = ? AS propia
+         FROM gastos g JOIN usuarios u ON u.id = g.usuario_id
+        WHERE (? = 1 OR g.usuario_id = ?) AND (? IS NULL OR g.estado_pago = ?)
         ORDER BY g.creado_en DESC
         LIMIT ?`,
     )
-    .all(usuarioId, pago, pago, limite) as Omit<GastoResumen, "proyectos" | "proyecto_refs">[];
+    .all(usuarioId, todas ? 1 : 0, usuarioId, pago, pago, limite) as Omit<GastoResumen, "proyectos" | "proyecto_refs">[];
   const qProyectos = db.prepare(
-    `SELECT p.id, p.codigo, p.nombre FROM gasto_proyectos gp JOIN proyectos p ON p.id = gp.proyecto_id
+    `SELECT p.id, p.codigo, p.nombre, gp.monto_clp, gp.parte_compra FROM gasto_proyectos gp JOIN proyectos p ON p.id = gp.proyecto_id
       WHERE gp.gasto_id = ? ORDER BY p.codigo`,
   );
   return filas.map((g) => {
-    const refs = qProyectos.all(g.id) as ProyectoRef[];
-    return { ...g, proyectos: refs.map((r) => r.codigo), proyecto_refs: refs };
+    const refs = qProyectos.all(g.id) as ProyectoDeGasto[];
+    return { ...g, propia: Boolean(g.propia), proyectos: refs.map((r) => r.codigo), proyecto_refs: refs };
   });
 }
 

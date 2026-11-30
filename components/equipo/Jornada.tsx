@@ -1,22 +1,31 @@
 "use client";
 
-import { CircleCheck, X } from "lucide-react";
+import { CircleCheck, ListChecks, Receipt, X } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import ModalNoDisponible from "@/components/ModalNoDisponible";
 import type { EstadoDia } from "@/lib/dominio";
-import { api } from "@/lib/cliente";
+import { api, cx } from "@/lib/cliente";
 import Cabecera from "./Cabecera";
+import Compras from "./Compras";
 import FormTermino from "./FormTermino";
 import Tablero from "./Tablero";
+
+const PESTANAS = [
+  { clave: "jornada", nombre: "Jornada", Icono: ListChecks },
+  { clave: "compras", nombre: "Compras", Icono: Receipt },
+] as const;
+type Pestana = (typeof PESTANAS)[number]["clave"];
 
 /**
  * Inicio del integrante. Sin horario: siempre ve su tablero. Comenzar y terminar la jornada son eventos (botones,
  * una por día); los objetivos se agregan y editan en el tablero, también después de terminar, hasta comenzar la
- * próxima jornada. Nada se abre solo por la hora.
+ * próxima jornada. Nada se abre solo por la hora. Abajo, dos pestañas: «Jornada» (el tablero) y «Compras» (agregar
+ * una compra y ver las propias).
  */
 export default function Jornada({ inicial, nombre }: { inicial: EstadoDia; nombre: string }) {
   const [estado, setEstado] = useState(inicial);
   const [terminando, setTerminando] = useState(false);
+  const [pestana, setPestana] = useState<Pestana>("jornada");
   const [modal, setModal] = useState(false);
   const [aviso, setAviso] = useState<string | null>(null);
 
@@ -41,7 +50,7 @@ export default function Jornada({ inicial, nombre }: { inicial: EstadoDia; nombr
     return () => clearTimeout(t);
   }, [aviso]);
 
-  const vista = terminando && estado.fase === "en_curso" ? "terminar" : "tablero";
+  const vista = terminando && estado.fase === "en_curso" ? "terminar" : pestana === "compras" ? "compras" : "tablero";
 
   const cerrarModal = useCallback(() => setModal(false), []);
   const volver = () => {
@@ -50,8 +59,8 @@ export default function Jornada({ inicial, nombre }: { inicial: EstadoDia; nombr
   };
 
   return (
-    <div className="mx-auto min-h-dvh max-w-lg px-4 pb-16 pt-[max(env(safe-area-inset-top),1rem)]">
-      {vista === "tablero" && <Cabecera estado={estado} nombre={nombre} onNoDisponible={() => setModal(true)} />}
+    <div className="mx-auto min-h-dvh max-w-lg px-4 pb-28 pt-[max(env(safe-area-inset-top),1rem)]">
+      {vista !== "terminar" && <Cabecera estado={estado} nombre={nombre} onNoDisponible={() => setModal(true)} />}
 
       {aviso && (
         <div role="status" className="mb-4 flex animate-aparecer items-center gap-2 rounded-2xl bg-ok-fondo px-4 py-3 text-sm font-medium text-ok-tinta">
@@ -89,6 +98,35 @@ export default function Jornada({ inicial, nombre }: { inicial: EstadoDia; nombr
           onAviso={setAviso}
           onNoDisponible={() => setModal(true)}
         />
+      )}
+
+      {vista === "compras" && <Compras estado={estado} onCambio={setEstado} onAviso={setAviso} />}
+
+      {vista !== "terminar" && (
+        <nav aria-label="Secciones" className="fixed inset-x-0 bottom-0 z-20 border-t border-linea bg-superficie/95 pb-[env(safe-area-inset-bottom)] backdrop-blur">
+          <div className="mx-auto flex max-w-lg">
+            {PESTANAS.map(({ clave, nombre, Icono }) => (
+              <button
+                key={clave}
+                type="button"
+                aria-current={pestana === clave ? "page" : undefined}
+                onClick={() => {
+                  setPestana(clave);
+                  window.scrollTo({ top: 0 });
+                }}
+                className={cx(
+                  "flex flex-1 flex-col items-center gap-0.5 py-2.5 text-xs font-semibold transition",
+                  pestana === clave ? "text-indigo-tinta" : "text-tinta-3 hover:text-tinta",
+                )}
+              >
+                <span className={cx("flex h-8 w-14 items-center justify-center rounded-full transition", pestana === clave && "bg-indigo-suave")}>
+                  <Icono size={20} aria-hidden />
+                </span>
+                {nombre}
+              </button>
+            ))}
+          </div>
+        </nav>
       )}
 
       {modal && <ModalNoDisponible hoy={estado.hoy} dias={estado.no_disponible} onCambio={setEstado} onCerrar={cerrarModal} />}

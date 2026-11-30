@@ -10,7 +10,7 @@ import { calcularProgreso } from "../lib/metricas";
 import { empresaPorEmail } from "../lib/empresas";
 import { MAX_OBJETIVOS, esquemaGasto, esquemaGastoCambio } from "../lib/esquemas";
 import { FOTO_MAX_BYTES } from "../lib/chat/adjuntos";
-import { ErrorGasto, crearGasto, editarGasto, eliminarGasto, necesitaTipoCambio } from "../lib/gastos";
+import { ErrorGasto, crearGasto, editarGasto, eliminarGasto, necesitaTipoCambio, recalcularReparto } from "../lib/gastos";
 import { borrarTarea, crearTarea, marcarTarea, tareasAbiertas } from "../lib/tareas";
 import { AVISO_PROYECTOS_POR_ETAPA, type EstadoProyecto, leerEtapas, registrarCambioEtapa } from "../lib/etapas";
 import { errorDeHito, leerHitos } from "../lib/hitos";
@@ -63,7 +63,7 @@ import {
 } from "../lib/chat/salas";
 import { ErrorObjetivo, agregarObjetivo, agregarObjetivoJefatura, bitacoraEditable, comenzarJornada, cambiarBloqueo, cambiarObjetivo, quitarObjetivo } from "../lib/objetivos";
 import { cuentaDeRegistros, eliminarCuenta, idsHeredados } from "../lib/registros";
-import { repartirMonto } from "../lib/reparto";
+import { partesPorProyecto, repartirMonto, repartirProporcional } from "../lib/reparto";
 import { capacidad, comprasPorPago, equipoActivo, gastosEmpresa, metricasExec, standup } from "../lib/tableros";
 import { hashPin, motivoPinDebil, verificarPin } from "../lib/pin";
 import { METAS_DEFECTO, esquemaMetas, guardarMetas, leerMetas } from "../lib/metas";
@@ -556,16 +556,16 @@ async function main() {
     assert.equal(esquemaGastoCambio.safeParse({ impuesto_clp: 5000 }).success, true);
     assert.equal(esquemaGastoCambio.safeParse({}).success, false);
   });
-  await prueba("editar una compra aprobada: suma el impuesto, conserva el estado y vuelve a repartir", () => {
+  await prueba("el equipo edita una compra aprobada: suma el impuesto, vuelve a repartir y queda pendiente de validar otra vez", () => {
     const d = dbNueva();
     d.prepare("INSERT INTO proyectos (id, codigo, nombre, presupuesto_clp, fecha_inicio, fecha_entrega_objetivo) VALUES ('p2','AETH-02','Gateway',1,'2026-09-01','2026-12-31')").run();
     const id = crearGasto(d, { usuarioId: "u1", bitacoraId: null, datos: { proyecto_ids: ["p1", "p2"], item: "Módulo", monto_clp: 10001, envio_clp: 999 }, ahora: "2026-10-01T12:00:00Z" });
     assert.deepEqual(d.prepare("SELECT monto_clp, envio_clp, impuesto_clp, tipo_costo, estado FROM gastos").get(), { monto_clp: 11000, envio_clp: 999, impuesto_clp: 0, tipo_costo: "unico", estado: "pendiente" });
     d.prepare("UPDATE gastos SET estado = 'aprobado', validado_por = 'a1', validado_por_nombre = 'Jefa' WHERE id = ?").run(id);
     d.prepare("UPDATE proyectos SET estado = 'entregado' WHERE id = 'p2'").run(); // ya vinculado: se puede conservar
-    editarGasto(d, id, { impuesto_clp: 4001, tipo_costo: "anual" }, { nombre: "Ana", ahora: "2026-10-05T12:00:00Z", usuarioId: "u1" });
+    editarGasto(d, id, { impuesto_clp: 4001, tipo_costo: "anual" }, { nombre: "Ana", ahora: "2026-10-05T12:00:00Z", reabrir: true });
     assert.deepEqual(d.prepare("SELECT monto_clp, envio_clp, impuesto_clp, tipo_costo, estado, validado_por_nombre, editado_por_nombre FROM gastos").get(), {
-      monto_clp: 15001, envio_clp: 999, impuesto_clp: 4001, tipo_costo: "anual", estado: "aprobado", validado_por_nombre: "Jefa", editado_por_nombre: "Ana",
+      monto_clp: 15001, envio_clp: 999, impuesto_clp: 4001, tipo_costo: "anual", estado: "pendiente", validado_por_nombre: null, editado_por_nombre: "Ana",
     });
     assert.deepEqual(d.prepare("SELECT proyecto_id, monto_clp FROM gasto_proyectos ORDER BY proyecto_id").all(), [
       { proyecto_id: "p1", monto_clp: 7501 }, { proyecto_id: "p2", monto_clp: 7500 },
@@ -575,9 +575,22 @@ async function main() {
     assert.deepEqual(d.prepare("SELECT monto_clp, envio_clp, impuesto_clp FROM gastos").get(), { monto_clp: 24001, envio_clp: 0, impuesto_clp: 4001 });
     assert.deepEqual(d.prepare("SELECT proyecto_id, monto_clp FROM gasto_proyectos").all(), [{ proyecto_id: "p1", monto_clp: 24001 }]);
     // p2 ya no está vinculado ni activo: no se puede volver a agregar
-    assert.throws(() => editarGasto(d, id, { proyecto_ids: ["p1", "p2"] }, { nombre: "Ana", ahora: "x", usuarioId: "u1" }), ErrorGasto);
-    // Otra persona del equipo no puede editarla
-    assert.throws(() => editarGasto(d, id, { item: "x" }, { nombre: "Beto", ahora: "x", usuarioId: "u2" }), /no encontrada/);
+    assert.throws(() => editarGasto(d, id, { proyecto_ids: ["p1", "p2"] }, { nombre: "Ana", ahora: "x", reabrir: true }), ErrorGasto);
+    assert.throws(() => editarGasto(d, "no-existe", { item: "x" }, { nombre: "Ana", ahora: "x", reabrir: true }), /no encontrada/);
+    // Reabrir: solo las aprobadas, solo con ediciones del equipo y solo si cambian los datos
+    const estado = () => (d.prepare("SELECT estado, validado_por_nombre, editado_por_nombre FROM gastos").get() as Record<string, unknown>);
+    const aprobar = () => d.prepare("UPDATE gastos SET estado = 'aprobado', validado_por = 'a1', validado_por_nombre = 'Jefa', validado_en = 'x' WHERE id = ?").run(id);
+    aprobar();
+    editarGasto(d, id, { estado_pago: "esperando_pago" }, { nombre: "Beto", ahora: "x", reabrir: true }); // solo el pago
+    editarGasto(d, id, { item: "Módulo", monto_clp: 20000 }, { nombre: "Beto", ahora: "x", reabrir: true }); // mismos datos
+    assert.deepEqual(estado(), { estado: "aprobado", validado_por_nombre: "Jefa", editado_por_nombre: "Beto" });
+    editarGasto(d, id, { item: "Módulo v2" }, { nombre: "Jefa", ahora: "x" }); // la jefatura edita: sigue aprobada
+    assert.equal(estado().estado, "aprobado");
+    editarGasto(d, id, { item: "Módulo v3" }, { nombre: "Beto", ahora: "x", reabrir: true }); // otra persona del equipo
+    assert.deepEqual(estado(), { estado: "pendiente", validado_por_nombre: null, editado_por_nombre: "Beto" });
+    d.prepare("UPDATE gastos SET estado = 'rechazado' WHERE id = ?").run(id);
+    editarGasto(d, id, { item: "Módulo v4" }, { nombre: "Beto", ahora: "x", reabrir: true });
+    assert.equal(estado().estado, "rechazado", "una rechazada no se reabre sola");
     assert.deepEqual(d.prepare("PRAGMA foreign_key_check").all(), []);
   });
   await prueba("eliminar compra: equipo solo las propias (en cualquier estado), jefatura cualquiera; se borra su reparto", () => {
@@ -631,7 +644,7 @@ async function main() {
     d.prepare("UPDATE gastos SET estado = 'aprobado' WHERE id = ?").run(b);
     editarGasto(d, b, { estado_pago: "esperando_pago" }, { nombre: "Jefa", ahora: "2026-10-02T12:00:00Z" });
     assert.deepEqual(pago(b), { estado_pago: "esperando_pago", estado: "aprobado", monto_clp: 10000 });
-    editarGasto(d, b, { impuesto_clp: 500 }, { nombre: "Ana", ahora: "2026-10-03T12:00:00Z", usuarioId: "u1" });
+    editarGasto(d, b, { impuesto_clp: 500 }, { nombre: "Ana", ahora: "2026-10-03T12:00:00Z", reabrir: true });
     assert.equal(pago(b).estado_pago, "esperando_pago", "editar otro campo no cambia el estado de pago");
   });
   await prueba("jefatura filtra por estado de pago; gerencia ve los tres grupos sin rechazadas", () => {
@@ -662,6 +675,132 @@ async function main() {
     const [g] = comprasPorPago(d);
     assert.deepEqual([g.items[0].persona, g.items[0].fecha, g.items[0].proyectos], ["Ana", "2026-10-02", [{ codigo: "AETH-01", nombre: "Sensor" }]]);
     assert.equal(metricasExec(d, "2026-10-03").pagos.length, 3);
+  });
+
+  console.log("Compras: reparto por montos entre proyectos");
+  const conTresProyectos = () => {
+    const d = dbNueva();
+    const p = d.prepare("INSERT INTO proyectos (id, codigo, nombre, presupuesto_clp, fecha_inicio, fecha_entrega_objetivo) VALUES (?, ?, 'x', 1, '2026-09-01', '2026-12-31')");
+    p.run("p2", "AETH-02");
+    p.run("p3", "AETH-03");
+    return d;
+  };
+  const partesDe = (d: Database.Database) => d.prepare("SELECT proyecto_id, monto_clp, parte_compra FROM gasto_proyectos ORDER BY proyecto_id").all();
+  await prueba("reparto proporcional: la suma siempre cuadra; los extras van en partes iguales", () => {
+    assert.deepEqual(repartirProporcional(100000, [90000, 10000]), [90000, 10000]);
+    assert.deepEqual(repartirProporcional(100, [1, 1, 1]), [34, 33, 33]);
+    assert.deepEqual(repartirProporcional(97725, [9050, 950]), [88441, 9284]);
+    assert.deepEqual(repartirProporcional(10, [0, 0]), [5, 5]);
+    for (const [m, pesos] of [[1, [5, 3, 2]], [999_999_999, [99_999_999, 1, 33]], [1234567, [7, 11, 13, 17]]] as [number, number[]][]) {
+      assert.equal(repartirProporcional(m, pesos).reduce((x, y) => x + y, 0), m);
+    }
+    assert.deepEqual(partesPorProyecto(100000, 5001, [90000, 10000]), [92501, 12500]);
+    assert.deepEqual(partesPorProyecto(100000, 5001, null, 2), [52501, 52500]);
+  });
+  await prueba("esquema: el reparto es opcional; cada parte lleva proyecto y monto mayor a 0", () => {
+    const base = { proyecto_ids: ["p1", "p2"], item: "PCB", monto_clp: 10000 };
+    assert.equal(esquemaGasto.safeParse({ ...base, reparto: [{ proyecto_id: "p1", monto: 9000 }, { proyecto_id: "p2", monto: 1000 }] }).success, true);
+    assert.equal(esquemaGasto.safeParse({ ...base, reparto: null }).success, true);
+    assert.equal(esquemaGasto.safeParse({ ...base, reparto: [{ proyecto_id: "p1", monto: 10000 }, { proyecto_id: "p2", monto: 0 }] }).success, false);
+    assert.equal(esquemaGasto.safeParse({ ...base, reparto: [{ monto: 10000 }] }).success, false);
+    assert.equal(esquemaGastoCambio.safeParse({ reparto: null }).success, true);
+  });
+  await prueba("crear con reparto 90/10: la compra va según lo indicado; envío e impuesto en partes iguales", () => {
+    const d = conTresProyectos();
+    const datos = { proyecto_ids: ["p1", "p2"], item: "Fuente", monto_clp: 100000, envio_clp: 3001, impuesto_clp: 2000 };
+    const crear = (reparto: { proyecto_id: string; monto: number }[]) => crearGasto(d, { usuarioId: "u1", bitacoraId: null, datos: { ...datos, reparto }, ahora: "2026-10-01T12:00:00Z" });
+    assert.throws(() => crear([{ proyecto_id: "p1", monto: 90000 }, { proyecto_id: "p2", monto: 9000 }]), /no suma el monto de la compra/);
+    assert.throws(() => crear([{ proyecto_id: "p1", monto: 100000 }]), /cada proyecto elegido/);
+    assert.throws(() => crear([{ proyecto_id: "p1", monto: 90000 }, { proyecto_id: "p3", monto: 10000 }]), /cada proyecto elegido/);
+    assert.throws(() => crear([{ proyecto_id: "p1", monto: 90000.5 }, { proyecto_id: "p2", monto: 9999.5 }]), /no llevan decimales/);
+    assert.equal((d.prepare("SELECT COUNT(*) AS n FROM gastos").get() as { n: number }).n, 0, "nada se guarda si el reparto no cuadra");
+    crear([{ proyecto_id: "p2", monto: 10000 }, { proyecto_id: "p1", monto: 90000 }]);
+    assert.deepEqual(d.prepare("SELECT monto_clp, envio_clp, impuesto_clp FROM gastos").get(), { monto_clp: 105001, envio_clp: 3001, impuesto_clp: 2000 });
+    // Extras 5.001 en partes iguales: 2.501 al primero de la lista (p1) y 2.500 a p2
+    assert.deepEqual(partesDe(d), [
+      { proyecto_id: "p1", monto_clp: 92501, parte_compra: 90000 },
+      { proyecto_id: "p2", monto_clp: 12500, parte_compra: 10000 },
+    ]);
+    // Sin reparto, o con un solo proyecto, queda en partes iguales (parte_compra NULL)
+    const d2 = conTresProyectos();
+    crearGasto(d2, { usuarioId: "u1", bitacoraId: null, datos, ahora: "x" });
+    assert.deepEqual(partesDe(d2), [
+      { proyecto_id: "p1", monto_clp: 52501, parte_compra: null },
+      { proyecto_id: "p2", monto_clp: 52500, parte_compra: null },
+    ]);
+    const d3 = conTresProyectos();
+    crearGasto(d3, { usuarioId: "u1", bitacoraId: null, datos: { proyecto_ids: ["p1"], item: "x", monto_clp: 5000, reparto: [{ proyecto_id: "p1", monto: 5000 }] }, ahora: "x" });
+    assert.deepEqual(partesDe(d3), [{ proyecto_id: "p1", monto_clp: 5000, parte_compra: null }]);
+  });
+  await prueba("editar: el reparto se conserva al agregar impuesto o cambiar el pago; cambia en proporción con el monto", () => {
+    const d = conTresProyectos();
+    const editor = { nombre: "Ana", ahora: "2026-10-05T12:00:00Z", reabrir: true };
+    const id = crearGasto(d, {
+      usuarioId: "u1", bitacoraId: null, ahora: "x",
+      datos: { proyecto_ids: ["p1", "p2"], item: "Fuente", monto_clp: 100000, reparto: [{ proyecto_id: "p1", monto: 90000 }, { proyecto_id: "p2", monto: 10000 }] },
+    });
+    editarGasto(d, id, { estado_pago: "esperando_pago" }, editor);
+    editarGasto(d, id, { impuesto_clp: 4000 }, editor); // aduana que llega después
+    assert.deepEqual(partesDe(d), [
+      { proyecto_id: "p1", monto_clp: 92000, parte_compra: 90000 },
+      { proyecto_id: "p2", monto_clp: 12000, parte_compra: 10000 },
+    ]);
+    // Cambia el monto sin nuevo reparto: se mantiene la proporción 90/10
+    editarGasto(d, id, { monto_clp: 200000 }, editor);
+    assert.deepEqual(partesDe(d), [
+      { proyecto_id: "p1", monto_clp: 182000, parte_compra: 180000 },
+      { proyecto_id: "p2", monto_clp: 22000, parte_compra: 20000 },
+    ]);
+    // Nuevo reparto: debe sumar el monto nuevo y traer los proyectos nuevos
+    assert.throws(() => editarGasto(d, id, { monto_clp: 50000, reparto: [{ proyecto_id: "p1", monto: 180000 }, { proyecto_id: "p2", monto: 20000 }] }, editor), /no suma/);
+    editarGasto(d, id, { proyecto_ids: ["p1", "p2", "p3"], reparto: [{ proyecto_id: "p1", monto: 100000 }, { proyecto_id: "p2", monto: 60000 }, { proyecto_id: "p3", monto: 40000 }] }, editor);
+    assert.deepEqual(partesDe(d).map((f) => (f as { monto_clp: number }).monto_clp), [101334, 61333, 41333]);
+    // Cambian los proyectos sin reparto: partes iguales. Y `reparto: null` también vuelve a partes iguales.
+    editarGasto(d, id, { proyecto_ids: ["p1", "p3"] }, editor);
+    assert.deepEqual(partesDe(d), [
+      { proyecto_id: "p1", monto_clp: 102000, parte_compra: null },
+      { proyecto_id: "p3", monto_clp: 102000, parte_compra: null },
+    ]);
+    editarGasto(d, id, { reparto: [{ proyecto_id: "p1", monto: 150000 }, { proyecto_id: "p3", monto: 50000 }] }, editor);
+    editarGasto(d, id, { reparto: null }, editor);
+    assert.deepEqual(partesDe(d).map((f) => (f as { parte_compra: number | null }).parte_compra), [null, null]);
+  });
+  await prueba("reparto en dólares: lo asignado va en US$ y los pesos de la compra se reparten en esa proporción", () => {
+    const d = conTresProyectos();
+    const tc = { valor: 977.25, fecha: "2026-10-06" };
+    const datos = { proyecto_ids: ["p1", "p2"], item: "Módulo", monto_usd: 100, envio_clp: 1000 };
+    assert.throws(
+      () => crearGasto(d, { usuarioId: "u1", bitacoraId: null, ahora: "x", tipoCambio: tc, datos: { ...datos, reparto: [{ proyecto_id: "p1", monto: 90.5 }, { proyecto_id: "p2", monto: 9.51 }] } }),
+      /US\$100,01.*US\$100,00/,
+    );
+    const id = crearGasto(d, { usuarioId: "u1", bitacoraId: null, ahora: "x", tipoCambio: tc, datos: { ...datos, reparto: [{ proyecto_id: "p1", monto: 90.5 }, { proyecto_id: "p2", monto: 9.5 }] } });
+    // US$ 100 × 977,25 = $97.725 → 88.441 + 9.284; envío $1.000 en partes iguales
+    assert.deepEqual(partesDe(d), [
+      { proyecto_id: "p1", monto_clp: 88941, parte_compra: 90.5 },
+      { proyecto_id: "p2", monto_clp: 9784, parte_compra: 9.5 },
+    ]);
+    // Se edita el envío: la compra se reconvierte con el dólar de hoy y conserva el reparto en dólares
+    editarGasto(d, id, { envio_clp: 2000 }, { nombre: "Ana", ahora: "x" }, { valor: 1000, fecha: "2026-10-07" });
+    assert.deepEqual(partesDe(d), [
+      { proyecto_id: "p1", monto_clp: 91500, parte_compra: 90.5 },
+      { proyecto_id: "p2", monto_clp: 10500, parte_compra: 9.5 },
+    ]);
+  });
+  await prueba("al quitar un proyecto de una compra con reparto por montos, los que quedan conservan su proporción", () => {
+    const d = conTresProyectos();
+    const id = crearGasto(d, {
+      usuarioId: "u1", bitacoraId: null, ahora: "x",
+      datos: { proyecto_ids: ["p1", "p2", "p3"], item: "Rack", monto_clp: 100000, envio_clp: 3000, reparto: [{ proyecto_id: "p1", monto: 60000 }, { proyecto_id: "p2", monto: 30000 }, { proyecto_id: "p3", monto: 10000 }] },
+    });
+    d.prepare("DELETE FROM gasto_proyectos WHERE proyecto_id = 'p3'").run();
+    recalcularReparto(d, id);
+    assert.deepEqual(partesDe(d), [
+      { proyecto_id: "p1", monto_clp: 66667 + 1500, parte_compra: 66667 },
+      { proyecto_id: "p2", monto_clp: 33333 + 1500, parte_compra: 33333 },
+    ]);
+    d.prepare("DELETE FROM gasto_proyectos WHERE proyecto_id = 'p2'").run();
+    recalcularReparto(d, id);
+    assert.deepEqual(partesDe(d), [{ proyecto_id: "p1", monto_clp: 103000, parte_compra: null }]);
   });
 
   console.log("Compras en dólares: conversión a pesos con el dólar del día");

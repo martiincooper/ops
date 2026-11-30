@@ -72,7 +72,18 @@ estados siempre llevan ícono y texto, no solo color.
 Nombre, descripción (opcional), monto en **pesos chilenos (CLP, sin decimales)** y **uno o más proyectos**. El
 interruptor **Agregar envío** permite indicar aparte el costo de despacho (también en CLP); la compra guarda el
 total (compra + envío) y muestra el envío por separado («incl. envío $3.500»). Si son varios proyectos, el total,
-envío incluido, se reparte en partes iguales (los pesos que sobran van a los primeros). La jefatura aprueba o rechaza (con motivo) en
+envío incluido, se reparte en partes iguales (los pesos que sobran van a los primeros) o **por montos**: en el
+formulario, «Reparto entre proyectos» → **Por montos** permite escribir cuánto de la compra (sin envío ni impuesto) va
+a cada proyecto, en la moneda del monto; abajo se ve cuánto falta o sobra y no se guarda hasta que suma el monto. El
+envío y el impuesto siempre se reparten en partes iguales entre los proyectos de la compra. El reparto se conserva al
+editar (p. ej. al agregar el impuesto de aduana); si cambia el monto sin indicar un reparto nuevo, se mantiene la
+proporción, y si se elimina uno de los proyectos, los que quedan conservan la suya (`gasto_proyectos.parte_compra`,
+migración v12; API: `reparto: [{ proyecto_id, monto }]`, `null` = partes iguales). En el teléfono, el integrante
+registra y revisa las compras en la pestaña **Compras** de `/checkin` (barra inferior: Jornada · Compras). Ahí ve
+**todas las compras de la empresa** («Del equipo») o solo las suyas («Mías») y puede editar cualquiera, aprobada o no
+(eliminar, solo las propias). Si alguien del equipo cambia los datos de una compra **aprobada** (nombre, descripción,
+montos, tipo de costo, proyectos o reparto), vuelve a **pendiente** y la jefatura la valida de nuevo; cambiar solo el
+estado de pago no la reabre, y las ediciones de la jefatura en `/admin` tampoco. La jefatura aprueba o rechaza (con motivo) en
 `/admin` → **Compras**; gerencia ve el costo acumulado de cada proyecto frente a su estimación BOM (las
 rechazadas no cuentan).
 
@@ -82,9 +93,9 @@ registrado es el de un día, un mes o un año, según el tipo). Gerencia lo usa 
 Cada compra tiene también un **estado de pago**, aparte de la validación: **por enviar a pago** (se enviará a
 procesar más adelante), **esperando pago** (ya enviada, falta pagarla) o **comprada** (ya pagada; es el valor por
 defecto y el de las compras anteriores a este cambio). Lo elige quien registra la compra y lo mueve sobre todo la
-propia persona: en `/checkin` → Compras → **Todas** (y en `/mi-progreso`) ve el historial completo de sus compras,
-filtrable por estado de pago, cambia el estado de pago en la misma lista y edita todos los campos de cualquier compra
-con **Editar**, aunque ya esté aprobada (la aprobación de la jefatura es solo una confirmación y se conserva). La
+equipo: en `/checkin` → pestaña **Compras** (y, solo las propias, en `/mi-progreso`) se ve el historial completo,
+filtrable por estado de pago; ahí se cambia el estado de pago en la misma lista y se editan todos los campos de
+cualquier compra con **Editar**, aunque ya esté aprobada (si cambian sus datos vuelve a pendiente; ver arriba). La
 jefatura edita todos los campos de cualquier compra y cambia el pago en la columna **Pago** de `/admin` → **Compras**,
 que además filtra por estado de pago.
 Gerencia ve la sección **Estado de pago de las compras**: las tres listas con su cantidad y total (sin rechazadas).

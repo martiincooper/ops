@@ -1,9 +1,9 @@
 import { NextResponse } from "next/server";
 import { contexto } from "@/lib/auth";
 import { NOMBRE_ESTADO, leerEtapas, registrarCambioEtapa } from "@/lib/etapas";
+import { recalcularReparto } from "@/lib/gastos";
 import { esquemaProyectoCambio } from "@/lib/esquemas";
 import { HttpError, leerJson, manejar } from "@/lib/http";
-import { repartirMonto } from "@/lib/reparto";
 import { hoyLocal } from "@/lib/tiempo";
 
 type Ctx = { params: Promise<{ id: string }> };
@@ -55,8 +55,8 @@ export const PATCH = manejar<Ctx>(async (req, { params }) => {
 /**
  * Elimina el proyecto y lo que se registró solo para él. Irreversible.
  *  - Objetivos y compras exclusivos del proyecto se borran.
- *  - Los compartidos con otros proyectos solo lo pierden; el monto de la compra se reparte de nuevo
- *    en partes iguales entre los proyectos que quedan.
+ *  - Los compartidos con otros proyectos solo lo pierden; el monto de la compra se reparte de nuevo entre los
+ *    proyectos que quedan: en partes iguales o, si la compra tenía reparto por montos, en la misma proporción.
  *  - Una bitácora abierta que queda sin objetivos se borra, para que la persona pueda registrar de nuevo.
  */
 export const DELETE = manejar<Ctx>(async (req, { params }) => {
@@ -83,15 +83,11 @@ export const DELETE = manejar<Ctx>(async (req, { params }) => {
       )
       .run(id).changes;
     const compartidas = db
-      .prepare("SELECT g.id, g.monto_clp FROM gastos g JOIN gasto_proyectos gp ON gp.gasto_id = g.id WHERE gp.proyecto_id = ?")
-      .all(id) as { id: string; monto_clp: number }[];
+      .prepare("SELECT gasto_id AS id FROM gasto_proyectos WHERE proyecto_id = ?")
+      .all(id) as { id: string }[];
     db.prepare("DELETE FROM gasto_proyectos WHERE proyecto_id = ?").run(id);
-    const restantes = db.prepare("SELECT proyecto_id FROM gasto_proyectos WHERE gasto_id = ? ORDER BY monto_clp DESC, proyecto_id");
-    const fijar = db.prepare("UPDATE gasto_proyectos SET monto_clp = ? WHERE gasto_id = ? AND proyecto_id = ?");
-    for (const g of compartidas) {
-      const filas = restantes.all(g.id) as { proyecto_id: string }[];
-      repartirMonto(g.monto_clp, filas.length).forEach((m, i) => fijar.run(m, g.id, filas[i].proyecto_id));
-    }
+    // Lo del proyecto eliminado pasa a los que quedan: en partes iguales o, con reparto por montos, en su proporción
+    for (const g of compartidas) recalcularReparto(db, g.id);
 
     db.prepare(
       `DELETE FROM bitacoras WHERE checkout_tarde IS NULL

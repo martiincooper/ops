@@ -120,6 +120,18 @@ const camposGasto = {
   impuesto_usd: montoUsd.optional().nullable(),
   tipo_costo: z.enum(TIPOS_COSTO, { error: "Tipo de costo inválido" }).optional(),
   estado_pago: z.enum(ESTADOS_PAGO, { error: "Estado de pago inválido" }).optional(),
+  // Reparto por montos: lo asignado de la compra a cada proyecto, en la moneda del monto (null = partes iguales).
+  // Que traiga los proyectos de la compra y sume el monto se valida al guardar (lib/gastos).
+  reparto: z
+    .array(
+      z.object({
+        proyecto_id: z.string().min(1),
+        monto: z.coerce.number({ error: "Monto inválido" }).positive("Cada proyecto debe llevar un monto mayor a 0").max(1_000_000_000, "Monto fuera de rango"),
+      }),
+    )
+    .max(10, "Máximo 10 proyectos")
+    .optional()
+    .nullable(),
 };
 
 const totalEnRango = (g: { monto_clp?: number; envio_clp?: number | null; impuesto_clp?: number | null }) =>

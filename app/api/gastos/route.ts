@@ -11,11 +11,14 @@ export const dynamic = "force-dynamic";
 
 const HISTORIAL = 1000;
 
-/** Historial de compras propias (todas, hasta HISTORIAL). ?pago=por_enviar|esperando_pago|comprada filtra por estado de pago. */
+/**
+ * Historial de compras (hasta HISTORIAL): las propias o, con ?de=todos, las de toda la empresa (cualquiera del equipo
+ * las ve y las edita). ?pago=por_enviar|esperando_pago|comprada filtra por estado de pago.
+ */
 export const GET = manejar(async (req: NextRequest) => {
   const { u, db } = await contexto(req, ["team"]);
   const pago = ESTADOS_PAGO.find((e) => e === req.nextUrl.searchParams.get("pago")) ?? null;
-  return NextResponse.json({ gastos: gastosRecientes(db, u.id, HISTORIAL, pago) });
+  return NextResponse.json({ gastos: gastosRecientes(db, u.id, HISTORIAL, pago, req.nextUrl.searchParams.get("de") === "todos") });
 });
 
 /**

@@ -512,18 +512,35 @@ async function main() {
     ]);
     assert.equal(m.costo.total_clp, 43435 + 90001 + 11900, "el costo no cambia con el estado de pago");
   });
-  await prueba("el equipo edita todos los campos de una compra antigua y aprobada; sigue aprobada", async () => {
+  await prueba("cualquiera del equipo ve y edita las compras de la empresa; una aprobada que cambia vuelve a pendiente", async () => {
     const r = await ana.cliente.pedir(`/api/gastos/${anaGastoId}`, {
       metodo: "PATCH",
       json: { item: "ST-Link V3", descripcion: "Precio final", monto_clp: 40000, envio_clp: 2000, impuesto_clp: 1435, tipo_costo: "unico", estado_pago: "esperando_pago", proyecto_ids: [pA] },
     });
     assert.equal(r.status, 200, JSON.stringify(r.datos));
     const g = (await admin.pedir(q("/api/admin/gastos", A, "&alcance=todos&estado=todos"))).datos.gastos.find((x) => x.id === anaGastoId);
-    assert.deepEqual([g.item, g.monto_clp, g.estado_pago, g.estado], ["ST-Link V3", 43435, "esperando_pago", "aprobado"]);
+    assert.deepEqual([g.item, g.monto_clp, g.estado_pago, g.estado, g.validado_por_nombre], ["ST-Link V3", 43435, "esperando_pago", "pendiente", null]);
+    const aprobar = async () => assert.equal((await admin.pedir(q(`/api/admin/gastos/${anaGastoId}`, A), { metodo: "PATCH", json: { estado: "aprobado" } })).status, 200);
+    const estado = async () => (await admin.pedir(q("/api/admin/gastos", A, "&alcance=todos&estado=todos"))).datos.gastos.find((x) => x.id === anaGastoId).estado;
+    await aprobar();
+    // Otra persona de la misma empresa la ve (?de=todos), no la puede eliminar y la puede editar
+    assert.ok(!(await beto.cliente.pedir("/api/gastos")).datos.gastos.some((x) => x.id === anaGastoId), "sin ?de=todos, solo las propias");
+    const vista = (await beto.cliente.pedir("/api/gastos?de=todos")).datos.gastos.find((x) => x.id === anaGastoId);
+    assert.deepEqual([vista.persona, vista.propia, vista.estado], ["Ana Rojas", false, "aprobado"]);
+    assert.equal((await beto.cliente.pedir(`/api/gastos/${anaGastoId}`, { metodo: "DELETE" })).status, 404);
+    assert.equal((await beto.cliente.pedir(`/api/gastos/${anaGastoId}`, { metodo: "PATCH", json: { estado_pago: "comprada" } })).status, 200);
+    assert.equal(await estado(), "aprobado", "cambiar solo el estado de pago no la reabre");
+    assert.equal((await beto.cliente.pedir(`/api/gastos/${anaGastoId}`, { metodo: "PATCH", json: { descripcion: "Revisado por Beto" } })).status, 200);
+    assert.equal(await estado(), "pendiente");
+    // La jefatura edita una aprobada: sigue aprobada
+    await aprobar();
+    assert.equal((await admin.pedir(q(`/api/admin/gastos/${anaGastoId}/datos`, A), { metodo: "PATCH", json: { descripcion: "Precio final" } })).status, 200);
+    assert.equal(await estado(), "aprobado");
     // Vuelve a sus datos originales para las pruebas siguientes
     const original = { item: "ST-Link V3 Mini", descripcion: "Programador para el sensor", monto_clp: 43435, envio_clp: null, impuesto_clp: null, estado_pago: "por_enviar" };
     assert.equal((await ana.cliente.pedir(`/api/gastos/${anaGastoId}`, { metodo: "PATCH", json: original })).status, 200);
-    // Otra persona no puede editarla
+    await aprobar();
+    // Una persona de otra empresa no puede editarla
     assert.equal((await dora.cliente.pedir(`/api/gastos/${anaGastoId}`, { metodo: "PATCH", json: { estado_pago: "comprada" } })).status, 404);
   });
   await prueba("montos en dólares: se convierten a pesos con el dólar del día (TIPO_CAMBIO_USD=950); los tableros ven pesos", async () => {
@@ -548,6 +565,28 @@ async function main() {
     g = r.datos.gastos.find((x) => x.id === gastoDobleId);
     assert.deepEqual([g.monto_clp, g.envio_clp, g.monto_usd, g.tipo_cambio], [90001, 5000, null, null]);
     assert.equal((await ggA.cliente.pedir("/api/exec")).datos.costo.total_clp, antes);
+  });
+  await prueba("reparto por montos: 90/10 entre dos proyectos; envío en partes iguales; debe sumar el monto", async () => {
+    const datos = compra({ item: "Fuente de laboratorio", monto_clp: 100000, envio_clp: 3000, proyecto_ids: [pA, pA2] });
+    const mal = await ana.cliente.pedir("/api/gastos", { metodo: "POST", json: { ...datos, reparto: [{ proyecto_id: pA, monto: 90000 }, { proyecto_id: pA2, monto: 9000 }] } });
+    assert.equal(mal.status, 400);
+    assert.match(mal.datos.error, /no suma el monto de la compra/);
+    const r = await ana.cliente.pedir("/api/gastos", { metodo: "POST", json: { ...datos, reparto: [{ proyecto_id: pA, monto: 90000 }, { proyecto_id: pA2, monto: 10000 }] } });
+    assert.equal(r.status, 201, JSON.stringify(r.datos));
+    const id = r.datos.id;
+    const propia = r.datos.gastos.find((x) => x.id === id);
+    assert.deepEqual(Object.fromEntries(propia.proyecto_refs.map((p) => [p.codigo, [p.monto_clp, p.parte_compra]])), {
+      "AETH-SEN-01": [91500, 90000], "AETH-GW-03": [11500, 10000],
+    });
+    // La jefatura agrega el impuesto de aduana: el reparto se conserva y el impuesto va en partes iguales
+    assert.equal((await admin.pedir(q(`/api/admin/gastos/${id}/datos`, A), { metodo: "PATCH", json: { impuesto_clp: 2000 } })).status, 200);
+    const fila = (await admin.pedir(q("/api/admin/gastos", A, "&alcance=todos&estado=todos"))).datos.gastos.find((x) => x.id === id);
+    assert.equal(fila.monto_clp, 105000);
+    assert.deepEqual(Object.fromEntries(fila.proyectos.map((p) => [p.codigo, p.monto_clp])), { "AETH-SEN-01": 92500, "AETH-GW-03": 12500 });
+    // La persona vuelve a partes iguales
+    const igual = await ana.cliente.pedir(`/api/gastos/${id}`, { metodo: "PATCH", json: { reparto: null } });
+    assert.deepEqual(igual.datos.gastos.find((x) => x.id === id).proyecto_refs.map((p) => [p.monto_clp, p.parte_compra]), [[52500, null], [52500, null]]);
+    assert.equal((await ana.cliente.pedir(`/api/gastos/${id}`, { metodo: "DELETE" })).status, 200);
   });
   await prueba("eliminar compra: la persona borra las suyas, la jefatura cualquiera; otra empresa no", async () => {
     const nueva = async () => (await ana.cliente.pedir("/api/gastos", { metodo: "POST", json: compra({ item: "Para borrar" }) })).datos.id;
@@ -830,7 +869,7 @@ async function main() {
 
   console.log("Compras editables, impuesto, tipo de costo, costos de jefatura, objetivos y tareas de jefatura");
   let fer;
-  await prueba("editar compra aprobada: el impuesto de aduana suma al costo y la compra sigue aprobada", async () => {
+  await prueba("editar compra aprobada: el impuesto de aduana suma al costo y la compra vuelve a pendiente; la jefatura la edita sin reabrirla", async () => {
     fer = await cuenta(admin, A, "fer@aether-tech.dev", "Fer Soto", "team", "640297");
     const sen = async () => (await ggA.cliente.pedir("/api/exec")).datos.costo.proyectos.find((p) => p.codigo === "AETH-SEN-01").total_clp;
     const antes = await sen();
@@ -843,15 +882,16 @@ async function main() {
     r = await fer.cliente.pedir(`/api/gastos/${id}`, { metodo: "PATCH", json: { impuesto_clp: 7500 } });
     assert.equal(r.status, 200, JSON.stringify(r.datos));
     g = r.datos.gastos.find((x) => x.id === id);
-    assert.deepEqual([g.monto_clp, g.impuesto_clp, g.estado, g.editado_por_nombre], [30500, 7500, "aprobado", "Fer Soto"]);
+    assert.deepEqual([g.monto_clp, g.impuesto_clp, g.estado, g.editado_por_nombre], [30500, 7500, "pendiente", "Fer Soto"]);
     assert.equal(await sen(), antes + 30500);
-    // Ajena, gerencia y validaciones
-    assert.equal((await ana.cliente.pedir(`/api/gastos/${id}`, { metodo: "PATCH", json: { item: "x" } })).status, 404);
+    // Inexistente, gerencia y validaciones
+    assert.equal((await ana.cliente.pedir("/api/gastos/no-existe", { metodo: "PATCH", json: { item: "x" } })).status, 404);
     assert.equal((await ggA.cliente.pedir(`/api/gastos/${id}`, { metodo: "PATCH", json: { item: "x" } })).status, 403);
     assert.equal((await ggA.cliente.pedir(q(`/api/admin/gastos/${id}/datos`, A), { metodo: "PATCH", json: { item: "x" } })).status, 403);
     assert.equal((await fer.cliente.pedir(`/api/gastos/${id}`, { metodo: "PATCH", json: { impuesto_clp: -1 } })).status, 400);
     assert.equal((await fer.cliente.pedir(`/api/gastos/${id}`, { metodo: "PATCH", json: { tipo_costo: "semanal" } })).status, 400);
-    // La jefatura corrige el precio final y el tipo
+    // La jefatura la aprueba de nuevo y después corrige el precio final y el tipo: sigue aprobada
+    assert.equal((await admin.pedir(q(`/api/admin/gastos/${id}`, A), { metodo: "PATCH", json: { estado: "aprobado" } })).status, 200);
     r = await admin.pedir(q(`/api/admin/gastos/${id}/datos`, A), { metodo: "PATCH", json: { monto_clp: 18000, tipo_costo: "mensual" } });
     assert.equal(r.status, 200, JSON.stringify(r.datos));
     const fila = (await admin.pedir(q("/api/admin/gastos", A, "&alcance=todos&estado=todos"))).datos.gastos.find((x) => x.id === id);
