@@ -347,8 +347,16 @@ async function main() {
       "El código debe tener entre 2 y 24 caracteres: letras, números y guiones (ej. AET-SEN-01)",
     );
     limpio(await admin.pedir(q(`/api/admin/gastos/${anaGastoId}`, A), { metodo: "PATCH", json: { estado: "rechazado", observacion: "   " } }), "Escribe el motivo del rechazo");
-    limpio(await admin.pedir(q("/api/admin/metas", A), { metodo: "PUT", json: { tolerancia_costo_pct: 12.5 } }), "Usa un número entero (sin decimales)");
+    limpio(await admin.pedir(q("/api/admin/metas", A), { metodo: "PUT", json: { tolerancia_costo_pct: 12.5 } }), "Usa un número entero entre 0 y 100");
     limpio(await ana.cliente.pedir("/api/gastos", { metodo: "POST", json: compra({ monto_clp: 99_999_999_999 }) }), "El monto no puede superar $1.000.000.000");
+  });
+  await prueba("tolerance: vacío, null, decimal y fuera de rango se rechazan y no cambian lo guardado", async () => {
+    const antes = (await admin.pedir(q("/api/admin/metas", A))).datos;
+    for (const v of ["", null, 12.5, -5, 150]) {
+      const r = await admin.pedir(q("/api/admin/metas", A), { metodo: "PUT", json: { tolerancia_costo_pct: v } });
+      assert.deepEqual([r.status, r.datos.error], [400, "Usa un número entero entre 0 y 100"], JSON.stringify(v));
+    }
+    assert.deepEqual((await admin.pedir(q("/api/admin/metas", A))).datos, antes);
   });
   await prueba("compra + envío sobre el tope: el error habla del total", async () => {
     const r = await ana.cliente.pedir("/api/gastos", { metodo: "POST", json: compra({ monto_clp: 1_000_000_000, envio_clp: 5000 }) });

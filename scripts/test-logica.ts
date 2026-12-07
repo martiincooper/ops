@@ -2694,7 +2694,9 @@ async function main() {
     const r = esquemaMetas.safeParse({ tolerancia_costo_pct: 12.5 });
     assert.ok(!r.success);
     assert.equal(r.error.issues[0].path.join("."), "tolerancia_costo_pct");
-    assert.equal(mensajeZod(r.error), "Usa un número entero (sin decimales)");
+    assert.equal(mensajeZod(r.error), "Usa un número entero entre 0 y 100");
+    for (const v of ["", null, undefined, -5, 150, "abc"]) assert.ok(!esquemaMetas.safeParse({ tolerancia_costo_pct: v }).success, String(v));
+    assert.deepEqual(esquemaMetas.parse({ tolerancia_costo_pct: 0 }), { tolerancia_costo_pct: 0 });
     assert.equal(mensajeZod(z.object({ a: z.string() }).safeParse({ a: 5 }).error!), "Escribe un texto válido");
     assert.equal(mensajeZod(z.object({ a: z.number() }).safeParse({}).error!), "Falta un dato obligatorio");
     assert.equal(mensajeZod(z.object({ a: z.string().min(3) }).safeParse({ a: "x" }).error!), "Debe tener al menos 3 caracteres");
