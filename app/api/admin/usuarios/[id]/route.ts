@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { contexto } from "@/lib/auth";
 import { esquemaUsuarioCambio } from "@/lib/esquemas";
+import { colorParaNuevoUsuario } from "@/lib/gantt";
 import { getDbControl } from "@/lib/db";
 import { HttpError, leerJson, manejar } from "@/lib/http";
 import { eliminarCuenta, tieneRegistros } from "@/lib/registros";
@@ -22,6 +23,8 @@ export const PATCH = manejar<Ctx>(async (req, { params }) => {
     // Cambiar rol o desactivar invalida las sesiones abiertas.
     if (c.rol && c.rol !== u.rol) {
       db.prepare("UPDATE usuarios SET rol = ?, version_sesion = version_sesion + 1 WHERE id = ?").run(c.rol, id);
+      // Quien pasa a ser del equipo y nunca tuvo color lo recibe ahora, y lo conserva (también si vuelve a cambiar de rol).
+      db.prepare("UPDATE usuarios SET color = ? WHERE id = ? AND color IS NULL AND rol = 'team'").run(colorParaNuevoUsuario(db), id);
     }
     if (c.activo !== undefined && (c.activo ? 1 : 0) !== u.activo) {
       db.prepare("UPDATE usuarios SET activo = ?, version_sesion = version_sesion + 1 WHERE id = ?").run(c.activo ? 1 : 0, id);

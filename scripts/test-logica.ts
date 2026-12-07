@@ -17,7 +17,7 @@ import { FOTO_MAX_BYTES } from "../lib/chat/adjuntos";
 import { ErrorGasto, crearGasto, editarGasto, eliminarGasto, necesitaTipoCambio, recalcularReparto } from "../lib/gastos";
 import { AVISO_PROYECTOS_POR_ETAPA, type EstadoProyecto, leerEtapas, registrarCambioEtapa } from "../lib/etapas";
 import { borradorCompleto, mesesDelRango, tocarDia } from "../lib/calendario";
-import { ErrorGantt, objetivosEntregados, anteriorPendiente, cartaStandup, cerrarObjetivo, comenzarObjetivo, marcarSubtarea, cambiarBloqueoSubtarea, borrarSubtareaAdmin, cambiarSubtareaAdmin, crearSubtareaAdmin, borrarObjetivo, cambiarObjetivo as cambiarObjetivoGantt, borrarSubtarea, cambiarSubtarea, colorDeUsuario, crearSubtarea, objetivosDePersona, resumenObjetivos, validarSubtarea, colorDePersona, crearObjetivo, diasHabilesEntre, feriadosEntre, leerObjetivos, ventana } from "../lib/gantt";
+import { ErrorGantt, objetivosEntregados, anteriorPendiente, cartaStandup, cerrarObjetivo, comenzarObjetivo, marcarSubtarea, cambiarBloqueoSubtarea, borrarSubtareaAdmin, cambiarSubtareaAdmin, crearSubtareaAdmin, borrarObjetivo, cambiarObjetivo as cambiarObjetivoGantt, borrarSubtarea, cambiarSubtarea, colorDeUsuario, crearSubtarea, objetivosDePersona, resumenObjetivos, validarSubtarea, COLORES_PERSONA, asignarColor, colorParaNuevoUsuario, crearObjetivo, diasHabilesEntre, feriadosEntre, leerObjetivos, ventana } from "../lib/gantt";
 import { errorDeHito, leerHitos } from "../lib/hitos";
 import { esquemaHito } from "../lib/esquemas";
 import { MIGRACIONES_CONTROL, MIGRACIONES_EMPRESA } from "../lib/migraciones";
@@ -94,13 +94,13 @@ function dbNueva() {
   db.pragma("foreign_keys = ON");
   MIGRACIONES_EMPRESA.forEach((m) => db.exec(m));
   db.prepare("INSERT INTO proyectos (id, codigo, nombre, presupuesto_clp, fecha_inicio, fecha_entrega_objetivo) VALUES ('p1','AETH-01','Sensor',1000000,'2026-09-01','2026-12-31')").run();
-  db.prepare("INSERT INTO usuarios (id, nombre, email, rol, creado_en) VALUES ('u1','Ana','ana@aether.cl','team','2026-09-01T12:00:00.000Z')").run();
+  db.prepare("INSERT INTO usuarios (id, nombre, email, rol, color, creado_en) VALUES ('u1','Ana','ana@aether.cl','team','cielo','2026-09-01T12:00:00.000Z')").run();
   return db;
 }
 
 /** Agrega a Beto (activo) y Cata (inactiva) a la base de pruebas. */
 function db2(db: Database.Database) {
-  db.prepare("INSERT INTO usuarios (id, nombre, email, rol, creado_en) VALUES ('u2','Beto','beto@aether.cl','team','2026-09-01T12:00:00.000Z')").run();
+  db.prepare("INSERT INTO usuarios (id, nombre, email, rol, color, creado_en) VALUES ('u2','Beto','beto@aether.cl','team','mango','2026-09-01T12:00:00.000Z')").run();
   db.prepare("INSERT INTO usuarios (id, nombre, email, rol, activo, creado_en) VALUES ('u3','Cata','cata@aether.cl','team',0,'2026-09-01T12:00:00.000Z')").run();
 }
 
@@ -206,7 +206,7 @@ async function main() {
     assert.deepEqual(t.objetivos.map((o) => o.nombre).sort(), ["Vacío", "Viejo"]); // ventana: Viejo entra por tener pendientes
     // alcance: solo u2; el color sigue siendo el de todo el equipo
     const m = cartaStandup(g, "2026-12-07", v, new Set(["u2"]));
-    assert.deepEqual(m.equipo.map((p) => [p.id, p.color]), [["u2", colorDePersona(1)]]);
+    assert.deepEqual(m.equipo.map((p) => [p.id, p.color]), [["u2", "mango"]]);
     assert.deepEqual(m.objetivos.map((o) => [o.nombre, o.personas, o.subtareas.map((s) => s.id)]), [["Viejo", ["u2"], ["s3"]]]);
     assert.deepEqual(m.kpis.subtareas_atrasadas, { cantidad: 0, nombres: [] });
     assert.deepEqual(m.kpis.objetivos_atrasados, { cantidad: 1, nombres: ["Viejo"] });
@@ -233,8 +233,62 @@ async function main() {
     assert.equal(diasHabilesEntre("2026-12-07", "2026-12-07", fer), 0);
     assert.equal(diasHabilesEntre("2026-12-09", "2026-12-07", fer), 0);
   });
-  await prueba("colorDePersona recorre los seis colores", () => {
-    assert.deepEqual([0, 1, 2, 3, 4, 5, 6, 7].map(colorDePersona), ["cielo", "mango", "rosa", "menta", "violeta", "lima", "cielo", "mango"]);
+  await prueba("asignarColor: el menos usado primero, empates por orden de paleta, la 13.ª persona repite el menos usado", () => {
+    assert.equal(COLORES_PERSONA.length, 12);
+    assert.equal(asignarColor([]), "cielo");
+    assert.equal(asignarColor(["cielo"]), "mango");
+    assert.equal(asignarColor(["cielo", "rosa"]), "mango"); // hueco: el primero libre de la paleta
+    assert.equal(asignarColor(["cielo", "mango", "cielo"]), "rosa");
+    assert.equal(asignarColor([null, "no-existe", undefined]), "cielo");
+    const asignados: string[] = [];
+    for (let i = 0; i < 12; i++) asignados.push(asignarColor(asignados));
+    assert.deepEqual(asignados, [...COLORES_PERSONA]); // 12 personas, 12 colores distintos
+    assert.equal(asignarColor(asignados), "cielo"); // la 13.ª
+    assert.equal(asignarColor([...asignados, "cielo"]), "mango"); // la 14.ª
+    assert.equal(asignarColor(asignados.filter((c) => c !== "uva")), "uva"); // alguien salió: su color queda libre
+  });
+  await prueba("colorParaNuevoUsuario: el color guardado no cambia cuando entra alguien que ordena antes", () => {
+    const g = dbNueva();
+    db2(g);
+    const antes = g.prepare("SELECT id, color FROM usuarios ORDER BY id").all();
+    const nuevo = colorParaNuevoUsuario(g);
+    assert.equal(nuevo, "rosa");
+    g.prepare("INSERT INTO usuarios (id, nombre, email, rol, color) VALUES ('u0','Aaron','aaron@aether.cl','team',?)").run(nuevo);
+    assert.deepEqual(g.prepare("SELECT id, color FROM usuarios WHERE id <> 'u0' ORDER BY id").all(), antes);
+    const m = cartaStandup(g, "2026-12-07", ventana("2026-12-07"), null);
+    assert.deepEqual(m.equipo.map((p) => [p.nombre, p.color]), [["Aaron", "rosa"], ["Ana", "cielo"], ["Beto", "mango"]]);
+  });
+  await prueba("migración v15: los usuarios existentes reciben colores en orden de creación", () => {
+    const db = new Database(":memory:");
+    db.pragma("foreign_keys = ON");
+    MIGRACIONES_EMPRESA.slice(0, 14).forEach((m) => db.exec(m));
+    const ins = db.prepare("INSERT INTO usuarios (id, nombre, email, rol, creado_en) VALUES (?, ?, ?, ?, ?)");
+    // nombres al revés del orden de creación, y un ejecutivo que no usa color
+    for (let i = 0; i < 14; i++) ins.run(`u${i}`, `Persona ${String(20 - i).padStart(2, "0")}`, `p${i}@aether.cl`, "team", `2026-09-${String(i + 1).padStart(2, "0")}T12:00:00.000Z`);
+    ins.run("ex", "Gerente", "g@aether.cl", "executive", "2026-09-02T12:00:00.000Z");
+    db.exec(MIGRACIONES_EMPRESA[14]);
+    const colores = db.prepare("SELECT color FROM usuarios WHERE rol = 'team' ORDER BY creado_en").all() as { color: string }[];
+    assert.deepEqual(colores.map((c) => c.color), [...COLORES_PERSONA, "cielo", "mango"]);
+    assert.equal((db.prepare("SELECT color FROM usuarios WHERE id = 'ex'").get() as { color: string | null }).color, null);
+  });
+  await prueba("paleta: barra ≥3:1 contra bg-superficie, texto sobre la barra ≥4.5:1, tinta sobre su fondo ≥4.5:1", () => {
+    const css = fs.readFileSync(new URL("../app/globals.css", import.meta.url), "utf8");
+    const hex = (n: string) => css.match(new RegExp(`--color-${n}:\\s*(#[0-9a-f]{6})`, "i"))?.[1];
+    const lum = (h: string) => {
+      const [r, g, b] = [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    };
+    const cr = (a: string, b: string) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
+    const superficie = hex("superficie")!;
+    const tinta = hex("emerald-950")!; // text-tinta del tema
+    assert.ok(superficie && tinta);
+    for (const c of COLORES_PERSONA) {
+      const f = hex(`persona-${c}`), fondo = hex(`persona-${c}-fondo`), t = hex(`persona-${c}-tinta`);
+      assert.ok(f && fondo && t, c);
+      assert.ok(cr(f, superficie) >= 3, `${c} barra ${cr(f, superficie)}`);
+      assert.ok(cr(f, tinta) >= 4.5, `${c} texto sobre barra ${cr(f, tinta)}`);
+      assert.ok(cr(t, fondo) >= 4.5, `${c} tinta ${cr(t, fondo)}`);
+    }
   });
   await prueba("reglas de objetivos: nombre, fechas, personas, subtareas y atraso", () => {
     const g = dbNueva();

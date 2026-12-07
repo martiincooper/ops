@@ -27,6 +27,12 @@ const BARRA: Record<ColorPersona, string> = {
   menta: "border-persona-menta bg-persona-menta/45",
   violeta: "border-persona-violeta bg-persona-violeta/45",
   lima: "border-persona-lima bg-persona-lima/45",
+  coral: "border-persona-coral bg-persona-coral/45",
+  turquesa: "border-persona-turquesa bg-persona-turquesa/45",
+  ambar: "border-persona-ambar bg-persona-ambar/45",
+  indigo: "border-persona-indigo bg-persona-indigo/45",
+  uva: "border-persona-uva bg-persona-uva/45",
+  oliva: "border-persona-oliva bg-persona-oliva/45",
 };
 const SOLIDA: Record<ColorPersona, string> = {
   cielo: "border-persona-cielo bg-persona-cielo",
@@ -35,6 +41,12 @@ const SOLIDA: Record<ColorPersona, string> = {
   menta: "border-persona-menta bg-persona-menta",
   violeta: "border-persona-violeta bg-persona-violeta",
   lima: "border-persona-lima bg-persona-lima",
+  coral: "border-persona-coral bg-persona-coral",
+  turquesa: "border-persona-turquesa bg-persona-turquesa",
+  ambar: "border-persona-ambar bg-persona-ambar",
+  indigo: "border-persona-indigo bg-persona-indigo",
+  uva: "border-persona-uva bg-persona-uva",
+  oliva: "border-persona-oliva bg-persona-oliva",
 };
 const INICIAL = ["D", "L", "M", "M", "J", "V", "S"];
 

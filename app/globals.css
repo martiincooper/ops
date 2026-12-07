@@ -9,7 +9,7 @@
  *   marca        bg-marca · bg-marca-hondo · bg-marca-suave · text-marca-tinta
  *   pasteles     bg-pastel-{azul,lila,durazno,rosa,menta} · text-pastel-*-tinta   (tarjetas de objetivos, avatares: categóricos)
  *   estado       {ok,alerta,error} + -tinta (texto) + -fondo (fondo)   — siempre con ícono y texto
- *   personas     bg-persona-{cielo,mango,rosa,menta,violeta,lima} (fuerte) · bg-persona-*-fondo (suave) · text-persona-*-tinta — carta Gantt
+ *   personas     bg-persona-{cielo,mango,rosa,menta,violeta,lima,coral,turquesa,ambar,indigo,uva,oliva} (fuerte) · bg-persona-*-fondo (suave) · text-persona-*-tinta — carta Gantt
  *   atraso       bg-atraso (días de atraso de un objetivo en la carta Gantt)
  *   costo        bg-recurrente · text-recurrente-tinta · bg-recurrente-fondo (único usa bg-marca)
  */
@@ -82,26 +82,44 @@
   --color-recurrente-tinta: #4440c9;
   --color-recurrente-fondo: #e9e8fe;
 
-  /* Carta Gantt: un color por persona del equipo (fuerte = barra/punto, fondo = barra planificada, tinta = texto) y el atraso.
-     Fuerte con la luminosidad del emerald-400, fondo con la del 100 y tinta con la del 800 */
-  --color-persona-cielo: #56c5ff;
-  --color-persona-cielo-fondo: #dff2fe;
-  --color-persona-cielo-tinta: #02597d;
-  --color-persona-mango: #efa832;
-  --color-persona-mango-fondo: #feecd3;
-  --color-persona-mango-tinta: #6f4901;
-  --color-persona-rosa: #ff8fbd;
-  --color-persona-rosa-fondo: #fee8f0;
-  --color-persona-rosa-tinta: #7f3455;
-  --color-persona-menta: #00d3c8;
-  --color-persona-menta-fondo: #cafaf5;
-  --color-persona-menta-tinta: #015f5a;
-  --color-persona-violeta: #bea8ff;
-  --color-persona-violeta-fondo: #f0ecfe;
-  --color-persona-violeta-tinta: #574387;
-  --color-persona-lima: #a2c854;
-  --color-persona-lima-fondo: #e7f5d1;
-  --color-persona-lima-tinta: #445c00;
+  /* Carta Gantt: un color por persona del equipo, 12 en total (fuerte = barra/punto, fondo = barra planificada, tinta = texto) y el atraso.
+     Fuerte: ≥3:1 contra bg-superficie y ≥4.5:1 con texto text-tinta encima; fondo claro; tinta ≥7:1 sobre su fondo (lo verifica scripts/test-logica.ts) */
+  --color-persona-cielo: #2499ed;
+  --color-persona-cielo-fondo: #e7f4fd;
+  --color-persona-cielo-tinta: #0f5485;
+  --color-persona-mango: #e57506;
+  --color-persona-mango-fondo: #fef2e7;
+  --color-persona-mango-tinta: #7c450e;
+  --color-persona-rosa: #ee629c;
+  --color-persona-rosa-fondo: #fce8f1;
+  --color-persona-rosa-tinta: #971149;
+  --color-persona-menta: #04a77e;
+  --color-persona-menta-fondo: #e7fef8;
+  --color-persona-menta-tinta: #0b604b;
+  --color-persona-violeta: #aa7ee8;
+  --color-persona-violeta-fondo: #f1e9fb;
+  --color-persona-violeta-tinta: #5a1fad;
+  --color-persona-lima: #65a40d;
+  --color-persona-lima-fondo: #f4fde7;
+  --color-persona-lima-tinta: #3a5c0a;
+  --color-persona-coral: #ed6b5f;
+  --color-persona-coral-fondo: #fceae8;
+  --color-persona-coral-tinta: #971c11;
+  --color-persona-turquesa: #00a2b8;
+  --color-persona-turquesa-fondo: #e7fbfe;
+  --color-persona-turquesa-tinta: #0b5b65;
+  --color-persona-ambar: #ad9000;
+  --color-persona-ambar-fondo: #fefae7;
+  --color-persona-ambar-tinta: #60520b;
+  --color-persona-indigo: #858ce0;
+  --color-persona-indigo-fondo: #ebecfa;
+  --color-persona-indigo-tinta: #2933a3;
+  --color-persona-uva: #cd70d5;
+  --color-persona-uva-fondo: #f8ebf9;
+  --color-persona-uva-tinta: #7e2786;
+  --color-persona-oliva: #2aa92a;
+  --color-persona-oliva-fondo: #ebfaeb;
+  --color-persona-oliva-tinta: #175e17;
   --color-atraso: var(--color-red-500);
 
   --color-ok: var(--color-emerald-600);

@@ -25,13 +25,14 @@ export interface Persona {
   nombre: string;
   email: string;
   creado_en: string;
+  color: string | null;
 }
 
 /** Integrantes activos del equipo (rol team). Si se pasa `ids`, solo esos. */
 export function equipoActivo(db: DB, ids?: Set<string> | null): Persona[] {
   const todos = db
     .prepare(
-      "SELECT id, nombre, email, creado_en FROM usuarios WHERE rol = 'team' AND activo = 1 ORDER BY nombre COLLATE NOCASE",
+      "SELECT id, nombre, email, creado_en, color FROM usuarios WHERE rol = 'team' AND activo = 1 ORDER BY nombre COLLATE NOCASE",
     )
     .all() as Persona[];
   return ids ? todos.filter((p) => ids.has(p.id)) : todos;

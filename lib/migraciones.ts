@@ -654,4 +654,18 @@ export const MIGRACIONES_EMPRESA: string[] = [
   UPDATE gastos SET rechazo_motivo = observacion, rechazo_por_nombre = validado_por_nombre, rechazo_en = validado_en
    WHERE estado = 'rechazado' AND observacion IS NOT NULL;
   `,
+
+  // v15 — cada persona del equipo conserva un color de la carta Gantt para siempre (paleta de 12, ver COLORES_PERSONA en lib/gantt.ts).
+  //       Las personas existentes reciben los colores en orden de creación: el menos usado con empates por orden de paleta
+  //       equivale a recorrer la paleta en ciclo.
+  `
+  ALTER TABLE usuarios ADD COLUMN color TEXT;
+  UPDATE usuarios SET color = (
+    SELECT CASE (n.pos - 1) % 12
+      WHEN 0 THEN 'cielo' WHEN 1 THEN 'mango' WHEN 2 THEN 'rosa' WHEN 3 THEN 'menta' WHEN 4 THEN 'violeta' WHEN 5 THEN 'lima'
+      WHEN 6 THEN 'coral' WHEN 7 THEN 'turquesa' WHEN 8 THEN 'ambar' WHEN 9 THEN 'indigo' WHEN 10 THEN 'uva' ELSE 'oliva' END
+    FROM (SELECT id, ROW_NUMBER() OVER (ORDER BY creado_en, rowid) AS pos FROM usuarios WHERE rol = 'team') n
+    WHERE n.id = usuarios.id)
+  WHERE rol = 'team';
+  `,
 ];
