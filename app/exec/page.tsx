@@ -219,31 +219,24 @@ function Leyenda({ conPlan = false }: { conPlan?: boolean }) {
  * la banda sombreada, la tolerancia. La escala es compartida por la sección. Con `desborda`, el valor pasa el tope y se
  * dibuja una flecha al final con la etiqueta del porcentaje.
  */
-function BarraCosto({ pct, escala, estado, titulo, pausado }: { pct: number; escala: EscalaCosto; estado: EstadoKpi; titulo: string; pausado?: boolean }) {
+function BarraCosto({ pct, escala, estado, titulo }: { pct: number; escala: EscalaCosto; estado: EstadoKpi; titulo: string }) {
   const { barra } = ESTADO[estado];
   const { ancho, desborda } = rellenoCosto(pct, escala);
   return (
-    <div className="flex items-center gap-2">
-      <div className="relative h-3 min-w-0 flex-1 rounded-full" title={titulo} role="img" aria-label={pausado ? `${titulo}, proyecto en pausa` : titulo}>
-        <div className={cx("absolute inset-0 rounded-full opacity-20", barra)} />
-        <div
-          className="absolute inset-y-0 rounded-r-full bg-tinta/10"
-          style={{ left: `${escala.marca}%`, width: `${Math.max(0, escala.banda - escala.marca)}%` }}
-          data-banda-tolerancia
-          aria-hidden
-        />
-        <div className={cx("absolute inset-y-0 left-0 rounded-full", barra)} style={{ width: `${ancho}%`, minWidth: pct > 0 ? 6 : 0 }} />
-        <div className="absolute -top-1 h-5 w-[3px] rounded-full bg-tinta ring-2 ring-white" style={{ left: `calc(${escala.marca}% - 1.5px)` }} data-marca-100 aria-hidden />
-        {desborda && (
-          <span className="absolute -right-1 top-1/2 -translate-y-1/2 rounded-full bg-white px-0.5 text-tinta" data-desborde aria-hidden>
-            <ChevronsRight size={14} />
-          </span>
-        )}
-      </div>
-      {desborda && <span className="shrink-0 text-[11px] font-semibold tabular-nums text-tinta-2">{`>${escala.max}%`}</span>}
-      {pausado && (
-        <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-suave px-2 py-0.5 text-[11px] font-medium text-tinta-2">
-          <PauseCircle size={12} aria-hidden /> En pausa
+    <div className="relative h-3 rounded-full" title={titulo} role="img" aria-label={titulo}>
+      <div className={cx("absolute inset-0 rounded-full opacity-20", barra)} />
+      <div
+        className="absolute inset-y-0 rounded-r-full bg-tinta/10"
+        style={{ left: `${escala.marca}%`, width: `${Math.max(0, escala.banda - escala.marca)}%` }}
+        data-banda-tolerancia
+        aria-hidden
+      />
+      <div className={cx("absolute inset-y-0 left-0 rounded-full", barra)} style={{ width: `${ancho}%`, minWidth: pct > 0 ? 6 : 0 }} />
+      <div className="absolute -top-1 h-5 w-[3px] rounded-full bg-tinta ring-2 ring-white" style={{ left: `calc(${escala.marca}% - 1.5px)` }} data-marca-100 aria-hidden />
+      {desborda && (
+        <span className="absolute -top-1 right-0 inline-flex h-5 items-center rounded-full bg-white px-1 text-[11px] font-semibold tabular-nums text-tinta ring-1 ring-linea" data-desborde aria-hidden>
+          <ChevronsRight size={12} />
+          {`>${escala.max}%`}
         </span>
       )}
     </div>
@@ -580,7 +573,12 @@ export default async function Exec({ searchParams }: { searchParams: Promise<{ e
                         <span className="whitespace-nowrap font-mono text-xs font-semibold text-marca-tinta">{p.codigo}</span>{" "}
                         <span className="text-tinta-2">{p.nombre}</span>
                       </span>
-                      <span className="shrink-0 tabular-nums">
+                      <span className="flex shrink-0 items-baseline gap-1.5 tabular-nums">
+                        {p.estado === "pausado" && (
+                          <span className="inline-flex items-center gap-1 self-center rounded-full bg-suave px-2 py-0.5 text-[11px] font-medium text-tinta-2">
+                            <PauseCircle size={12} aria-hidden /> En pausa
+                          </span>
+                        )}
                         {sinCompras ? (
                           <span className="text-xs text-tinta-3">Sin compras</span>
                         ) : (
@@ -596,7 +594,6 @@ export default async function Exec({ searchParams }: { searchParams: Promise<{ e
                         pct={p.pct}
                         escala={escalaCostos}
                         estado={KPI_COSTO[p.situacion]}
-                        pausado={p.estado === "pausado"}
                         titulo={sinCompras ? "Sin compras" : `${clp(p.total_clp)} de ${clp(p.estimado_clp)} (${p.pct}%)`}
                       />
                     ) : (
