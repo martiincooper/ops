@@ -1,5 +1,7 @@
 import {
   AlertTriangle,
+  ArrowDown,
+  ArrowUp,
   ChevronDown,
   CircleCheck,
   CircleX,
@@ -30,6 +32,7 @@ import { EMPRESAS } from "@/lib/empresas";
 import { type DiasPorEtapa, ETAPAS_DESARROLLO, NOMBRE_ESTADO, diasEntre } from "@/lib/etapas";
 import { METAS_DEFECTO } from "@/lib/metas";
 import {
+  DIAS_POR_VENCER,
   type EstadoKpi,
   type HitoExec,
   type MontoPorPeriodo,
@@ -249,6 +252,7 @@ function Tile({
   etiqueta,
   extra,
   extraEnEtiqueta = false,
+  nota,
 }: {
   href: string;
   icono: typeof Clock;
@@ -258,6 +262,7 @@ function Tile({
   etiqueta: string;
   extra?: React.ReactNode;
   extraEnEtiqueta?: boolean;
+  nota?: string;
 }) {
   return (
     <a href={href} className="tarjeta flex items-center gap-3 p-4 transition hover:-translate-y-0.5 sm:flex-col sm:items-stretch sm:p-5">
@@ -277,6 +282,11 @@ function Tile({
             </span>
           ) : (
             <span className="block text-sm text-tinta-3">{etiqueta}</span>
+          )}
+          {nota && (
+            <span className="mt-0.5 inline-flex items-center gap-1 text-sm font-semibold text-alerta-tinta">
+              <AlertTriangle size={14} aria-hidden /> {nota}
+            </span>
           )}
         </span>
         {extra && !extraEnEtiqueta && <span className="hidden sm:mb-1 sm:flex sm:w-1/2 sm:justify-end [&>*]:w-full">{extra}</span>}
@@ -477,6 +487,7 @@ export default async function Exec({ searchParams }: { searchParams: Promise<{ e
             chip={<Chip e={tiempo.estado} />}
             valor={tiempo.en_desarrollo ? `${tiempo.en_plazo}/${tiempo.en_desarrollo}` : "—"}
             etiqueta="a tiempo para su entrega"
+            nota={tiempo.por_vencer > 0 ? `${tiempo.por_vencer} por vencer` : undefined}
           />
           <Tile
             href="#pipeline"
@@ -512,7 +523,21 @@ export default async function Exec({ searchParams }: { searchParams: Promise<{ e
           <p className="mb-5 flex flex-wrap items-baseline gap-x-4 gap-y-1">
             <span className="text-3xl font-bold tracking-tight text-tinta">{compacto(costo.total_clp)}</span>
             <span className="text-sm text-tinta-3">de {compacto(costo.estimado_clp)} estimados</span>
-            <span className="rounded-full bg-suave px-2.5 py-0.5 text-xs font-medium text-tinta-2">+{compacto(costo.periodo_clp)} en 14 días</span>
+            <span className="inline-flex flex-wrap items-center gap-x-1.5 rounded-full bg-suave px-2.5 py-0.5 text-xs font-medium text-tinta-2">
+              <span>{`+${clp(costo.periodo_clp)} en 14 días`}</span>
+              <span aria-hidden>·</span>
+              <span>{`${clp(costo.periodo_anterior_clp)} los 14 anteriores`}</span>
+              <span className="inline-flex items-center gap-1 font-semibold text-tinta">
+                {costo.periodo_clp > costo.periodo_anterior_clp ? (
+                  <ArrowUp size={13} aria-hidden />
+                ) : costo.periodo_clp < costo.periodo_anterior_clp ? (
+                  <ArrowDown size={13} aria-hidden />
+                ) : (
+                  <Minus size={13} aria-hidden />
+                )}
+                {`${costo.periodo_clp > costo.periodo_anterior_clp ? "más que" : costo.periodo_clp < costo.periodo_anterior_clp ? "menos que" : "igual que"} los 14 anteriores`}
+              </span>
+            </span>
           </p>
           {costo.proyectos.length === 0 ? (
             <p className="text-sm text-tinta-3">Sin proyectos en curso.</p>
@@ -898,6 +923,9 @@ export default async function Exec({ searchParams }: { searchParams: Promise<{ e
               <div className="mt-5 flex flex-wrap items-center gap-x-4 gap-y-2">
                 <Leyenda conPlan />
                 <span className="flex items-center gap-1.5 text-xs text-tinta-3">
+                  <AlertTriangle size={13} className="text-alerta-tinta" aria-hidden /> vence en ≤14 días
+                </span>
+                <span className="flex items-center gap-1.5 text-xs text-tinta-3">
                   <span aria-hidden className="inline-block h-3 w-[3px] rounded-full bg-error" /> Entrega estimada vencida
                 </span>
                 <span className="flex items-center gap-1.5 text-xs text-tinta-3">
@@ -1062,8 +1090,24 @@ export default async function Exec({ searchParams }: { searchParams: Promise<{ e
           </summary>
           <ul className="mt-3 space-y-2 text-sm leading-relaxed text-tinta-2">
             <li>
-              <b className="text-tinta">Costo vs BOM:</b> compras aprobadas y por validar (envío incluido) frente a la estimación BOM de cada proyecto no
+              <b className="text-tinta">Costo vs BOM:</b> compras aprobadas y por validar (envío e impuesto incluidos; sin rechazadas) frente a la estimación BOM de cada proyecto no
               entregado. Hasta +{metas.tolerancia_costo_pct}% es «en riesgo»; más, «fuera de meta».
+            </li>
+            <li>
+              <b className="text-tinta">Chip de 14 días:</b> lo comprado (aprobado y por validar, con envío e impuesto) en los últimos 14 días,
+              incluido hoy, frente a los 14 días inmediatamente anteriores. Dice «más que», «menos que» o «igual que» los 14 anteriores.
+            </li>
+            <li>
+              <b className="text-tinta">A tiempo y por vencer:</b> un proyecto en desarrollo está a tiempo si su entrega estimada no ha pasado.
+              «Por vencer» (⚠) es el que está a tiempo pero vence en {DIAS_POR_VENCER} días o menos; sigue contando como a tiempo.
+            </li>
+            <li>
+              <b className="text-tinta">Proyectos en pausa:</b> no cuentan en «a tiempo», ni en «en desarrollo» ni en el pipeline; se listan aparte.
+              Sus compras sí suman al costo: aparecen en «Costo vs BOM» mientras tengan gasto y en el desglose.
+            </li>
+            <li>
+              <b className="text-tinta">Porcentajes:</b> se redondean al entero más cercano; un costo mayor que cero pero menor a 1% del BOM se
+              muestra como «&lt;1%».
             </li>
             <li>
               <b className="text-tinta">Desglose de costos:</b> todas las compras aprobadas y por validar (envío e impuesto incluidos) de
