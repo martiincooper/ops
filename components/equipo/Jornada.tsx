@@ -79,7 +79,7 @@ export default function Jornada({ inicial, nombre }: { inicial: EstadoDia; nombr
           </div>
         </nav>
 
-      {modal && <ModalNoDisponible hoy={estado.hoy} dias={estado.no_disponible} onCambio={setEstado} onCerrar={cerrarModal} />}
+      {modal && <ModalNoDisponible hoy={estado.hoy} dias={estado.no_disponible} feriados={estado.feriados} onCambio={setEstado} onCerrar={cerrarModal} />}
     </div>
   );
 }

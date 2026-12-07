@@ -3,7 +3,7 @@ import type { DB } from "./db";
 import type { Usuario } from "./auth";
 import type { Empresa } from "./empresas";
 import type { EstadoPago, TipoCosto } from "./esquemas";
-import { TZ_NEGOCIO, fechaLarga, fechaLocal, hoyLocal } from "./tiempo";
+import { TZ_NEGOCIO, fechaLarga, fechaLocal, hoyLocal, sumarDias } from "./tiempo";
 
 export interface ProyectoActivo {
   id: string;
@@ -76,6 +76,8 @@ export interface EstadoDia {
   /** Proyecto activo usado más recientemente: preselección en los formularios. */
   ultimo_proyecto_id: string | null;
   gastos_hoy: GastoResumen[];
+  /** Feriados desde hoy hasta un año adelante (para avisar al marcar un día no disponible). */
+  feriados: { fecha: string; nombre: string }[];
 }
 
 export function proyectosActivos(db: DB): ProyectoActivo[] {
@@ -148,5 +150,9 @@ export function estadoDia(db: DB, u: Usuario, empresa: Empresa): EstadoDia {
     proyectos,
     ultimo_proyecto_id: recientes.find((r) => activos.has(r.proyecto_id))?.proyecto_id ?? null,
     gastos_hoy: gastosRecientes(db, u.id, 20).filter((g) => fechaLocal(g.creado_en) === hoy),
+    feriados: db.prepare("SELECT fecha, nombre FROM feriados WHERE fecha BETWEEN ? AND ? ORDER BY fecha").all(hoy, sumarDias(hoy, 365)) as {
+      fecha: string;
+      nombre: string;
+    }[],
   };
 }

@@ -242,6 +242,12 @@ async function main() {
     assert.equal((await ana.cliente.pedir("/api/no-disponible", { metodo: "POST", json: { fecha: f, dia_completo: true } })).status, 409);
     assert.equal((await ana.cliente.pedir("/api/no-disponible", { metodo: "POST", json: { fecha: sumar(hoy, -1) } })).status, 400);
   });
+  await prueba("el estado del día trae los feriados del próximo año (para avisar al marcar)", async () => {
+    const r = await ana.cliente.pedir("/api/jornada");
+    assert.ok(Array.isArray(r.datos.feriados));
+    assert.ok(r.datos.feriados.every((f) => f.fecha >= hoy && f.fecha <= sumar(hoy, 365) && f.nombre));
+    assert.equal((await ana.cliente.pedir("/api/no-disponible", { metodo: "POST", json: { fecha: sumar(hoy, 400) } })).status, 400);
+  });
   await prueba("un día se puede marcar no disponible aunque haya jornadas antiguas; quitar la marca lo libera", async () => {
     const r = await dora.cliente.pedir("/api/no-disponible", { metodo: "POST", json: { fecha: hoy, motivo: "Otro cliente" } });
     assert.equal(r.status, 201);
@@ -257,7 +263,7 @@ async function main() {
     }
     assert.equal((await ana.cliente.pedir("/api/jornada", { metodo: "PATCH", json: { bloqueo: "x" } })).status, 405);
     const e = (await ana.cliente.pedir("/api/jornada")).datos;
-    assert.deepEqual(Object.keys(e).sort(), ["empresa", "gastos_hoy", "hoy", "hoy_texto", "no_disponible", "no_disponible_hoy", "proyectos", "tz", "ultimo_proyecto_id"]);
+    assert.deepEqual(Object.keys(e).sort(), ["empresa", "feriados", "gastos_hoy", "hoy", "hoy_texto", "no_disponible", "no_disponible_hoy", "proyectos", "tz", "ultimo_proyecto_id"]);
   });
 
   console.log("Compras");

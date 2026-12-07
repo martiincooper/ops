@@ -72,7 +72,7 @@ import { partesPorProyecto, repartirMonto, repartirProporcional } from "../lib/r
 import { comprasPorPago, equipoActivo, gastosEmpresa, metricasExec } from "../lib/tableros";
 import { hashPin, motivoPinDebil, verificarPin } from "../lib/pin";
 import { METAS_DEFECTO, esquemaMetas, guardarMetas, leerMetas } from "../lib/metas";
-import { fechaLocal, horaLocal, rangoCorto, sumarDias } from "../lib/tiempo";
+import { avisoDiaNoHabil, fechaCortaAnio, fechaLocal, horaLocal, rangoCorto, sumarDias } from "../lib/tiempo";
 
 // Salas de prueba: las pruebas de salas usan varias, todas con repositorio verificado (las crea `dbControl`)
 const SALAS_PRUEBA = ["C-Legal", "C-Controla", "C-Previene", "C-Lidera", "C-Acredita", "C-Capacita", "C-Investiga"];
@@ -2673,6 +2673,15 @@ async function main() {
     assert.equal(campoDeErrorCompra("Algo raro", false), "general");
     assert.equal(errorMontoNoPositivo("0"), "El monto debe ser mayor a 0");
     assert.equal(errorMontoNoPositivo(""), "Ingresa el monto de la compra");
+  });
+
+  await prueba("días no disponibles: año solo si no es el actual; aviso de feriado o fin de semana", async () => {
+    assert.equal(fechaCortaAnio("2026-12-14", "2026-12-07"), "lun 14 dic");
+    assert.equal(fechaCortaAnio("2027-06-01", "2026-12-07"), "mar 1 jun 2027");
+    const fer = [{ fecha: "2026-12-08", nombre: "Inmaculada Concepción" }];
+    assert.equal(avisoDiaNoHabil("2026-12-08", fer), "Ese día es feriado (Inmaculada Concepción): no hace falta marcarlo");
+    assert.match(avisoDiaNoHabil("2026-12-12", fer)!, /^Ese día es fin de semana/);
+    assert.equal(avisoDiaNoHabil("2026-12-09", fer), null);
   });
 
   console.log(`\n${ok} pruebas OK${process.exitCode ? " — HAY FALLOS" : ""}`);
