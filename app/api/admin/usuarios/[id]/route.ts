@@ -9,7 +9,7 @@ import { borrarSupervisionDe, fijarSupervisores } from "@/lib/supervision";
 type Ctx = { params: Promise<{ id: string }> };
 
 export const PATCH = manejar<Ctx>(async (req, { params }) => {
-  const { empresa, db } = await contexto(req, ["admin"]);
+  const { u: admin, empresa, db } = await contexto(req, ["admin"]);
   const { id } = await params;
   const c = await leerJson(req, esquemaUsuarioCambio);
   const u = db.prepare("SELECT id, rol, activo FROM usuarios WHERE id = ? AND admin_id IS NULL").get(id) as
@@ -37,6 +37,8 @@ export const PATCH = manejar<Ctx>(async (req, { params }) => {
   const rolFinal = c.rol ?? u.rol;
   if (rolFinal !== "team") borrarSupervisionDe(empresa.clave, id);
   else if (c.supervisores) fijarSupervisores(empresa.clave, id, c.supervisores);
+  // Volver a Equipo desde Gerencia: quien hace el cambio pasa a supervisarla, para que no quede invisible.
+  else if (c.rol && u.rol !== "team") fijarSupervisores(empresa.clave, id, [admin.id]);
 
   return NextResponse.json({ ok: true });
 });
