@@ -1,7 +1,7 @@
 "use client";
 
 import { Ban, LoaderCircle, Lock, RotateCcw, ShieldCheck, Trash2, UserPlus } from "lucide-react";
-import { Fragment, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { ConfirmarEnLinea } from "@/components/ConfirmarEnLinea";
 import { Avatar } from "@/components/ui";
 import { api, cx } from "@/lib/cliente";
@@ -36,6 +36,7 @@ export default function Administradores({ yo }: { yo: Yo }) {
   const [errorReemplazo, setErrorReemplazo] = useState(false);
   const disparador = useRef<HTMLButtonElement>(null);
   const admins = datos?.admins ?? [];
+  const pendiente = admins.find((x) => x.id === confirmar && x.id !== yo.id);
 
   const patch = (a: Admin, cambios: Record<string, unknown>, texto: string) =>
     ejecutar(a.id, async () => {
@@ -100,8 +101,7 @@ export default function Administradores({ yo }: { yo: Yo }) {
                 const est = estado(a);
                 const soyYo = a.id === yo.id;
                 return (
-                  <Fragment key={a.id}>
-                  <tr className={cx(!a.activo && "opacity-60")}>
+                  <tr key={a.id} className={cx(!a.activo && "opacity-60")}>
                     <td>
                       <span className="flex items-center gap-2.5">
                         <Avatar nombre={a.nombre} tamano={36} />
@@ -174,73 +174,71 @@ export default function Administradores({ yo }: { yo: Yo }) {
                       )}
                     </td>
                   </tr>
-                  {confirmar === a.id && !soyYo && (
-                    <tr>
-                      <td colSpan={5}>
-                        <ConfirmarEnLinea
-                          etiqueta="Eliminar definitivamente"
-                          ocupado={ocupado === a.id}
-                          disparador={disparador}
-                          onCancelar={() => setConfirmar(null)}
-                          onConfirmar={() => {
-                            if (a.exclusivos.length > 0 && !reemplazo) {
-                              limpiarAviso();
-                              setErrorReemplazo(true);
-                              return;
-                            }
-                            ejecutar(a.id, async () => {
-                              await api(`/api/admin/administradores/${a.id}`, {
-                                method: "DELETE",
-                                ...(a.exclusivos.length > 0 ? { json: { reemplazo } } : {}),
-                              });
-                              setConfirmar(null);
-                              await recargar();
-                              const nuevo = admins.find((x) => x.id === reemplazo);
-                              return `${a.email} eliminado definitivamente${nuevo ? `; ${nuevo.nombre} supervisa ahora a sus supervisados exclusivos` : "; sus supervisiones se quitaron"} (las validaciones que hizo conservan su nombre).`;
-                            });
-                          }}
-                        >
-                          <p className="font-semibold">¿Eliminar definitivamente a {a.nombre}?</p>
-                          {a.exclusivos.length > 0 ? (
-                            <>
-                              <p>
-                                {a.exclusivos.length === 1 ? "1 integrante quedará sin supervisor" : `${a.exclusivos.length} integrantes quedarán sin supervisor`}:{" "}
-                                {a.exclusivos.map((x) => x.nombre).join(", ")}. Elige quién los supervisa.
-                              </p>
-                              <label htmlFor={`reemplazo-${a.id}`} className="etiqueta">Nuevo supervisor</label>
-                              <select
-                                id={`reemplazo-${a.id}`}
-                                value={reemplazo}
-                                onChange={(e) => {
-                                  setReemplazo(e.target.value);
-                                  setErrorReemplazo(false);
-                                }}
-                                aria-invalid={errorReemplazo && !reemplazo}
-                                className="campo min-h-11 text-base sm:text-sm"
-                              >
-                                <option value="">Elegir administrador…</option>
-                                {admins
-                                  .filter((x) => x.id !== a.id && x.activo)
-                                  .map((x) => (
-                                    <option key={x.id} value={x.id}>
-                                      {x.nombre}{x.id === yo.id ? " (tú)" : ""}
-                                    </option>
-                                  ))}
-                              </select>
-                              {errorReemplazo && !reemplazo && <p className="text-error-tinta">Elige un administrador para continuar.</p>}
-                            </>
-                          ) : (
-                            <p>Nadie quedará sin supervisor. Sus supervisiones se quitan; las validaciones que hizo conservan su nombre.</p>
-                          )}
-                        </ConfirmarEnLinea>
-                      </td>
-                    </tr>
-                  )}
-                  </Fragment>
                 );
               })}
             </tbody>
           </table>
+        </div>
+      )}
+      {pendiente && (
+        <div className="mt-4">
+          <ConfirmarEnLinea
+            key={pendiente.id}
+            etiqueta="Eliminar definitivamente"
+            ocupado={ocupado === pendiente.id}
+            disparador={disparador}
+            onCancelar={() => setConfirmar(null)}
+            onConfirmar={() => {
+              if (pendiente.exclusivos.length > 0 && !reemplazo) {
+                limpiarAviso();
+                setErrorReemplazo(true);
+                return;
+              }
+              ejecutar(pendiente.id, async () => {
+                await api(`/api/admin/administradores/${pendiente.id}`, {
+                  method: "DELETE",
+                  ...(pendiente.exclusivos.length > 0 ? { json: { reemplazo } } : {}),
+                });
+                setConfirmar(null);
+                await recargar();
+                const nuevo = admins.find((x) => x.id === reemplazo);
+                return `${pendiente.email} eliminado definitivamente${nuevo ? `; ${nuevo.nombre} supervisa ahora a sus supervisados exclusivos` : "; sus supervisiones se quitaron"} (las validaciones que hizo conservan su nombre).`;
+              });
+            }}
+          >
+            <p className="font-semibold">¿Eliminar definitivamente a {pendiente.nombre}?</p>
+            {pendiente.exclusivos.length > 0 ? (
+              <>
+                <p>
+                  {pendiente.exclusivos.length === 1 ? "1 integrante quedará sin supervisor" : `${pendiente.exclusivos.length} integrantes quedarán sin supervisor`}:{" "}
+                  {pendiente.exclusivos.map((x) => x.nombre).join(", ")}. Elige quién los supervisa.
+                </p>
+                <label htmlFor={`reemplazo-${pendiente.id}`} className="etiqueta">Nuevo supervisor</label>
+                <select
+                  id={`reemplazo-${pendiente.id}`}
+                  value={reemplazo}
+                  onChange={(e) => {
+                    setReemplazo(e.target.value);
+                    setErrorReemplazo(false);
+                  }}
+                  aria-invalid={errorReemplazo && !reemplazo}
+                  className="campo min-h-11 text-base sm:text-sm"
+                >
+                  <option value="">Elegir administrador…</option>
+                  {admins
+                    .filter((x) => x.id !== pendiente.id && x.activo)
+                    .map((x) => (
+                      <option key={x.id} value={x.id}>
+                        {x.nombre}{x.id === yo.id ? " (tú)" : ""}
+                      </option>
+                    ))}
+                </select>
+                {errorReemplazo && !reemplazo && <p className="text-error-tinta">Elige un administrador para continuar.</p>}
+              </>
+            ) : (
+              <p>Nadie quedará sin supervisor. Sus supervisiones se quitan; las validaciones que hizo conservan su nombre.</p>
+            )}
+          </ConfirmarEnLinea>
         </div>
       )}
       <AvisoFila toast={toast} onCerrar={cerrarToast} />
