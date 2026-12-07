@@ -18,6 +18,7 @@ import {
   Repeat,
   Wallet,
   Workflow,
+  ChevronsRight,
 } from "lucide-react";
 import Link from "next/link";
 import BotonSalir from "@/components/BotonSalir";
@@ -30,6 +31,7 @@ import { puedeUsarPortal } from "@/lib/chat/modulos";
 import { getDbEmpresa } from "@/lib/db";
 import { EMPRESAS } from "@/lib/empresas";
 import { type DiasPorEtapa, ETAPAS_DESARROLLO, NOMBRE_ESTADO, diasEntre } from "@/lib/etapas";
+import { escalaCosto, rellenoCosto, type EscalaCosto } from "@/lib/escala-costo";
 import { METAS_DEFECTO } from "@/lib/metas";
 import {
   DIAS_POR_VENCER,
@@ -212,14 +214,38 @@ function Leyenda({ conPlan = false }: { conPlan?: boolean }) {
   );
 }
 
-/** Barra de costo (bullet): relleno con el color del estado sobre pista del mismo tono; marca = 100% del BOM. */
-function BarraCosto({ pct, max, estado, titulo }: { pct: number; max: number; estado: EstadoKpi; titulo: string }) {
+/**
+ * Barra de costo (bullet): relleno con el color del estado sobre pista del mismo tono; la marca es el 100% del BOM y
+ * la banda sombreada, la tolerancia. La escala es compartida por la sección. Con `desborda`, el valor pasa el tope y se
+ * dibuja una flecha al final con la etiqueta del porcentaje.
+ */
+function BarraCosto({ pct, escala, estado, titulo, pausado }: { pct: number; escala: EscalaCosto; estado: EstadoKpi; titulo: string; pausado?: boolean }) {
   const { barra } = ESTADO[estado];
+  const { ancho, desborda } = rellenoCosto(pct, escala);
   return (
-    <div className="relative h-3 rounded-full" title={titulo} role="img" aria-label={titulo}>
-      <div className={cx("absolute inset-0 rounded-full opacity-20", barra)} />
-      <div className={cx("absolute inset-y-0 left-0 rounded-full", barra)} style={{ width: `${Math.min(100, (Math.max(pct, 0) / max) * 100)}%`, minWidth: pct > 0 ? 6 : 0 }} />
-      <div className="absolute -top-1 h-5 w-[3px] rounded-full bg-tinta ring-2 ring-white" style={{ left: `calc(${(100 / max) * 100}% - 1.5px)` }} aria-hidden />
+    <div className="flex items-center gap-2">
+      <div className="relative h-3 min-w-0 flex-1 rounded-full" title={titulo} role="img" aria-label={pausado ? `${titulo}, proyecto en pausa` : titulo}>
+        <div className={cx("absolute inset-0 rounded-full opacity-20", barra)} />
+        <div
+          className="absolute inset-y-0 rounded-r-full bg-tinta/10"
+          style={{ left: `${escala.marca}%`, width: `${Math.max(0, escala.banda - escala.marca)}%` }}
+          data-banda-tolerancia
+          aria-hidden
+        />
+        <div className={cx("absolute inset-y-0 left-0 rounded-full", barra)} style={{ width: `${ancho}%`, minWidth: pct > 0 ? 6 : 0 }} />
+        <div className="absolute -top-1 h-5 w-[3px] rounded-full bg-tinta ring-2 ring-white" style={{ left: `calc(${escala.marca}% - 1.5px)` }} data-marca-100 aria-hidden />
+        {desborda && (
+          <span className="absolute -right-1 top-1/2 -translate-y-1/2 rounded-full bg-white px-0.5 text-tinta" data-desborde aria-hidden>
+            <ChevronsRight size={14} />
+          </span>
+        )}
+      </div>
+      {desborda && <span className="shrink-0 text-[11px] font-semibold tabular-nums text-tinta-2">{`>${escala.max}%`}</span>}
+      {pausado && (
+        <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-suave px-2 py-0.5 text-[11px] font-medium text-tinta-2">
+          <PauseCircle size={12} aria-hidden /> En pausa
+        </span>
+      )}
     </div>
   );
 }
@@ -327,6 +353,8 @@ export default async function Exec({ searchParams }: { searchParams: Promise<{ e
   const hoy = hoyLocal();
   const m = metricasExec(getDbEmpresa(empresa.clave), hoy);
   const { costo, tiempo, pipeline, entregados, metas, desglose, pagos } = m;
+  const escalaCostos = escalaCosto(metas.tolerancia_costo_pct, costo.proyectos.map((p) => p.pct));
+  const escalaEntregados = escalaCosto(metas.tolerancia_costo_pct, entregados.map((p) => p.pct_costo));
 
   // Costo recurrente por día, mes o año (?periodo=dia|mes|anio; por defecto, mes)
   const periodo: PeriodoCosto = PERIODOS_COSTO.find((p) => p === q.periodo) ?? "mes";
@@ -544,7 +572,7 @@ export default async function Exec({ searchParams }: { searchParams: Promise<{ e
           ) : (
             <ul className="grid gap-x-10 gap-y-4 md:grid-cols-2">
               {costo.proyectos.map((p) => {
-                const max = Math.max(100 + metas.tolerancia_costo_pct, p.pct ?? 0);
+                const sinCompras = p.total_clp === 0;
                 return (
                   <li key={p.id} className="min-w-0">
                     <div className="mb-1.5 flex items-baseline justify-between gap-2 text-sm">
@@ -553,22 +581,56 @@ export default async function Exec({ searchParams }: { searchParams: Promise<{ e
                         <span className="text-tinta-2">{p.nombre}</span>
                       </span>
                       <span className="shrink-0 tabular-nums">
-                        <b className="font-semibold text-tinta">{p.pct === null ? "—" : `${p.pct === 0 && p.total_clp > 0 ? "<1" : p.pct}%`}</b>
-                        <span className="ml-1.5 text-xs text-tinta-3">{compacto(p.total_clp)}</span>
+                        {sinCompras ? (
+                          <span className="text-xs text-tinta-3">Sin compras</span>
+                        ) : (
+                          <>
+                            <b className="font-semibold text-tinta">{p.pct === null ? "—" : `${p.pct === 0 ? "<1" : p.pct}%`}</b>
+                            <span className="ml-1.5 text-xs text-tinta-3">{compacto(p.total_clp)}</span>
+                          </>
+                        )}
                       </span>
                     </div>
                     {p.pct !== null ? (
-                      <BarraCosto pct={p.pct} max={max} estado={KPI_COSTO[p.situacion]} titulo={`${clp(p.total_clp)} de ${clp(p.estimado_clp)} (${p.pct}%)`} />
+                      <BarraCosto
+                        pct={p.pct}
+                        escala={escalaCostos}
+                        estado={KPI_COSTO[p.situacion]}
+                        pausado={p.estado === "pausado"}
+                        titulo={sinCompras ? "Sin compras" : `${clp(p.total_clp)} de ${clp(p.estimado_clp)} (${p.pct}%)`}
+                      />
                     ) : (
-                      <p className="text-xs text-tinta-3">Sin estimación BOM</p>
+                      <p className="text-xs text-tinta-3">Sin estimación BOM{p.estado === "pausado" ? " · En pausa" : ""}</p>
                     )}
                   </li>
                 );
               })}
             </ul>
           )}
+          {pipeline.pausados.length > 0 && (
+            <div className="mt-5 border-t border-linea pt-4">
+              <h3 className="mb-2 flex items-center gap-1.5 text-xs font-semibold text-tinta">
+                <PauseCircle size={14} aria-hidden /> Proyectos en pausa ({pipeline.pausados.length})
+              </h3>
+              <ul className="grid gap-x-10 gap-y-2 md:grid-cols-2" data-pausados>
+                {pipeline.pausados.map((p) => (
+                  <li key={p.id} className="flex items-baseline justify-between gap-2 text-sm">
+                    <span className="min-w-0 truncate" title={p.nombre}>
+                      <span className="whitespace-nowrap font-mono text-xs font-semibold text-marca-tinta">{p.codigo}</span>{" "}
+                      <span className="text-tinta-2">{p.nombre}</span>
+                    </span>
+                    <span className="shrink-0 text-xs tabular-nums text-tinta-3">
+                      {p.dias_en_etapa} d en pausa · {p.costo_clp === 0 ? "Sin compras" : <span title={clp(p.costo_clp)}>{compacto(p.costo_clp)}</span>}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+              <p className="mt-2 text-xs text-tinta-3">Los pausados no cuentan en tiempo ni en el pipeline; aparecen en las barras de costo solo si ya gastaron.</p>
+            </div>
+          )}
           <p className="mt-4 flex items-center gap-2 text-xs text-tinta-3">
             <span aria-hidden className="inline-block h-3 w-[3px] rounded-full bg-tinta" /> 100% del BOM
+            <span aria-hidden className="ml-2 inline-block h-3 w-5 rounded-sm bg-tinta/10" /> {`+${metas.tolerancia_costo_pct}% tolerancia`}
           </p>
         </Seccion>
 
@@ -982,8 +1044,8 @@ export default async function Exec({ searchParams }: { searchParams: Promise<{ e
               <span className="flex flex-wrap items-center gap-1.5">
                 <PauseCircle size={14} aria-hidden /> En pausa:
                 {pipeline.pausados.map((p) => (
-                  <span key={p.id} title={p.nombre} className="rounded-full bg-suave px-2 py-0.5 font-mono font-semibold text-marca-tinta">
-                    {p.codigo}
+                  <span key={p.id} title={p.nombre} className="rounded-full bg-suave px-2 py-0.5 text-tinta-2">
+                    <span className="font-mono font-semibold text-marca-tinta">{p.codigo}</span> {p.nombre} · {p.dias_en_etapa} d
                   </span>
                 ))}
               </span>
@@ -1047,7 +1109,7 @@ export default async function Exec({ searchParams }: { searchParams: Promise<{ e
                       {p.pct_costo !== null && (
                         <BarraCosto
                           pct={p.pct_costo}
-                          max={Math.max(100 + metas.tolerancia_costo_pct, p.pct_costo)}
+                          escala={escalaEntregados}
                           estado={p.costo}
                           titulo={`${clp(p.costo_clp)} de ${clp(p.estimado_clp)} (${p.pct_costo}%)`}
                         />

@@ -1968,6 +1968,21 @@ async function main() {
     assert.ok(r.datos.docs.url.endsWith(`/commit/${main.sha}`));
   });
 
+  await prueba("/exec Costo vs BOM: «Sin compras» en proyectos sin gasto y pausados listados aparte con nombre y días", async () => {
+    const r = await admin.pedir(q("/api/admin/proyectos", D), {
+      metodo: "POST",
+      json: { codigo: "DSQ-PAUSA-01", nombre: "Radar en pausa", presupuesto_clp: 400000, fecha_inicio: "2026-09-01", fecha_entrega_objetivo: "2099-01-01" },
+    });
+    assert.equal(r.status, 201, JSON.stringify(r.datos));
+    assert.equal((await estadoD(r.datos.id, "pausado")).status, 200);
+    const html = new TextDecoder().decode((await ggD.cliente.pedir("/exec")).datos);
+    assert.match(html, /Proyectos en pausa \((<!-- -->)?1(<!-- -->)?\)/);
+    assert.match(html, /Radar en pausa/);
+    assert.match(html, /d en pausa/);
+    assert.match(html, /Sin compras/);
+    assert.match(html, /\+10% tolerancia/);
+  });
+
   console.log(`\n${ok} pruebas OK, ${fallos} fallidas`);
   process.exitCode = fallos ? 1 : 0;
 }

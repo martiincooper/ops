@@ -69,6 +69,7 @@ import {
 
 import { cuentaDeRegistros, eliminarCuenta, idsHeredados, registrosDe } from "../lib/registros";
 import { partesPorProyecto, repartirMonto, repartirProporcional } from "../lib/reparto";
+import { escalaCosto, rellenoCosto, TOPE_ESCALA_PCT } from "../lib/escala-costo";
 import { comprasPorPago, equipoActivo, gastosEmpresa, metricasExec } from "../lib/tableros";
 import { hashPin, motivoPinDebil, verificarPin } from "../lib/pin";
 import { METAS_DEFECTO, esquemaMetas, guardarMetas, leerMetas } from "../lib/metas";
@@ -2821,6 +2822,23 @@ async function main() {
     assert.equal(avisoDiaNoHabil("2026-12-08", fer), "Ese día es feriado (Inmaculada Concepción): no hace falta marcarlo");
     assert.match(avisoDiaNoHabil("2026-12-12", fer)!, /^Ese día es fin de semana/);
     assert.equal(avisoDiaNoHabil("2026-12-09", fer), null);
+  });
+
+  await prueba("escala de Costo vs BOM: max(100 + tolerancia, porcentajes) con tope de 200 %", async () => {
+    const base = escalaCosto(10, [50, null, 90]);
+    assert.equal(base.max, 110);
+    assert.ok(Math.abs(base.marca - (100 / 110) * 100) < 1e-9);
+    assert.equal(base.banda, 100);
+    assert.equal(escalaCosto(10, [151, 117]).max, 151);
+    assert.equal(escalaCosto(10, [151]).marca, escalaCosto(10, [151, 20]).marca);
+    assert.equal(escalaCosto(10, [480]).max, TOPE_ESCALA_PCT);
+    assert.equal(escalaCosto(10, []).max, 110);
+    assert.equal(escalaCosto(150, [10]).max, 200);
+    assert.equal(escalaCosto(150, [10]).banda, 100);
+    const e = escalaCosto(10, [151, 117]);
+    assert.notEqual(rellenoCosto(151, e).ancho, rellenoCosto(117, e).ancho);
+    assert.deepEqual(rellenoCosto(480, escalaCosto(10, [480])), { ancho: 100, desborda: true });
+    assert.equal(rellenoCosto(200, escalaCosto(10, [200])).desborda, false);
   });
 
   console.log(`\n${ok} pruebas OK${process.exitCode ? " — HAY FALLOS" : ""}`);
