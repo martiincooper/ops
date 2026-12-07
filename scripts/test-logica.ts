@@ -17,7 +17,7 @@ import { FOTO_MAX_BYTES } from "../lib/chat/adjuntos";
 import { ErrorGasto, crearGasto, editarGasto, eliminarGasto, necesitaTipoCambio, recalcularReparto } from "../lib/gastos";
 import { AVISO_PROYECTOS_POR_ETAPA, type EstadoProyecto, leerEtapas, registrarCambioEtapa } from "../lib/etapas";
 import { borradorCompleto, mesesDelRango, tocarDia } from "../lib/calendario";
-import { ErrorGantt, objetivosEntregados, anteriorPendiente, cartaStandup, cerrarObjetivo, comenzarObjetivo, marcarSubtarea, cambiarBloqueoSubtarea, borrarSubtareaAdmin, cambiarSubtareaAdmin, crearSubtareaAdmin, borrarObjetivo, cambiarObjetivo as cambiarObjetivoGantt, borrarSubtarea, cambiarSubtarea, colorDeUsuario, crearSubtarea, objetivosDePersona, resumenObjetivos, validarSubtarea, COLORES_PERSONA, asignarColor, colorParaNuevoUsuario, crearObjetivo, diasHabilesEntre, feriadosEntre, leerObjetivos, ventana } from "../lib/gantt";
+import { ErrorGantt, objetivoAtrasado, faseObjetivo, objetivosEntregados, anteriorPendiente, cartaStandup, cerrarObjetivo, comenzarObjetivo, marcarSubtarea, cambiarBloqueoSubtarea, borrarSubtareaAdmin, cambiarSubtareaAdmin, crearSubtareaAdmin, borrarObjetivo, cambiarObjetivo as cambiarObjetivoGantt, borrarSubtarea, cambiarSubtarea, colorDeUsuario, crearSubtarea, objetivosDePersona, resumenObjetivos, validarSubtarea, COLORES_PERSONA, asignarColor, colorParaNuevoUsuario, crearObjetivo, diasHabilesEntre, feriadosEntre, leerObjetivos, ventana } from "../lib/gantt";
 import { errorDeHito, leerHitos } from "../lib/hitos";
 import { esquemaHito } from "../lib/esquemas";
 import { MIGRACIONES_CONTROL, MIGRACIONES_EMPRESA } from "../lib/migraciones";
@@ -177,6 +177,32 @@ async function main() {
     assert.ok(dentro);
     assert.deepEqual(feriadosEntre(g, v.desde, v.hasta).map((f) => f.fecha), ["2026-12-08"]);
   });
+  await prueba("atraso de objetivo (#120): término pasado sin entregas es atrasado, con todo entregado no, futuro no", () => {
+    assert.equal(objetivoAtrasado("2026-11-06", "2026-12-07", []), true); // sin subtareas
+    assert.equal(objetivoAtrasado("2026-11-06", "2026-12-07", [{ hecha: true }, { hecha: false }]), true);
+    assert.equal(objetivoAtrasado("2026-11-06", "2026-12-07", [{ hecha: true }]), false);
+    assert.equal(objetivoAtrasado("2026-12-07", "2026-12-07", []), false); // vence hoy
+    assert.equal(objetivoAtrasado("2026-12-20", "2026-12-07", [{ hecha: false }]), false);
+    assert.deepEqual([faseObjetivo([]), faseObjetivo(["plan"]), faseObjetivo(["plan", "curso"]), faseObjetivo(["cerrado", "cerrado"]), faseObjetivo(["cerrado", "plan"])], ["plan", "plan", "curso", "cerrado", "curso"]);
+  });
+  await prueba("ventana (#120): futuro con pendientes no sale en ventana pasada; lo atrasado sí, y el KPI cuenta objetivos sin subtareas", () => {
+    const g = dbNueva();
+    db2(g);
+    const adm = { id: "a1", nombre: "Adm" };
+    const b = { personas: ["u1"] };
+    const fut = crearObjetivo(g, { ...b, nombre: "Futuro", fecha_inicio: "2026-12-21", fecha_termino: "2027-01-15" }, adm);
+    const viejo = crearObjetivo(g, { ...b, nombre: "Viejo", fecha_inicio: "2026-10-01", fecha_termino: "2026-10-10" }, adm);
+    crearObjetivo(g, { ...b, nombre: "Vacío", fecha_inicio: "2026-11-02", fecha_termino: "2026-11-06" }, adm);
+    const ins = g.prepare("INSERT INTO subtareas (id, objetivo_id, usuario_id, nombre, fecha_inicio, fecha_termino, creado_por_nombre) VALUES (?, ?, 'u1', 'x', ?, ?, 'Adm')");
+    ins.run("f1", fut, "2026-12-22", "2026-12-23");
+    ins.run("v1", viejo, "2026-10-02", "2026-10-03");
+    const pasada = { desde: "2026-10-26", hasta: "2026-11-22" };
+    assert.deepEqual(leerObjetivos(g, "2026-12-07", pasada).map((o) => o.nombre), ["Viejo", "Vacío"]);
+    const vi = leerObjetivos(g, "2026-12-07", ventana("2026-12-07")).find((o) => o.id === viejo)!;
+    assert.deepEqual([vi.fecha_inicio, vi.fecha_termino, vi.atrasado, vi.fase], ["2026-10-01", "2026-10-10", true, "plan"]);
+    const k = cartaStandup(g, "2026-12-07", pasada, null).kpis.objetivos_atrasados;
+    assert.deepEqual([k.cantidad, k.nombres.sort()], [2, ["Vacío", "Viejo"]]);
+  });
   await prueba("Gantt standup: KPIs y campos por persona con hoy fijo; alcance; sin límite de ventana; ignora lo hecho", () => {
     const g = dbNueva();
     db2(g);
@@ -304,7 +330,7 @@ async function main() {
     const id = crearObjetivo(g, base, adm);
     assert.equal(leerObjetivos(g, "2026-12-07")[0].nombre, "Piloto");
     assert.deepEqual(leerObjetivos(g, "2026-12-07")[0].personas, ["u1", "u2"]); // por nombre: Ana, Beto
-    assert.equal(leerObjetivos(g, "2026-12-07")[0].atraso_dias, 0); // sin subtareas no está atrasado
+    assert.deepEqual([leerObjetivos(g, "2026-12-07")[0].atraso_dias, leerObjetivos(g, "2026-12-07")[0].atrasado], [1, true]); // #120: sin subtareas y con el término pasado también está atrasado
     g.prepare("INSERT INTO subtareas (id, objetivo_id, usuario_id, nombre, fecha_inicio, fecha_termino, creado_por_nombre) VALUES ('s1', ?, 'u2', 'x', '2026-12-01', '2026-12-03', 'Adm')").run(id);
     assert.equal(leerObjetivos(g, "2026-12-07")[0].atraso_dias, 1);
     assert.equal(leerObjetivos(g, "2026-12-04")[0].atraso_dias, 0);
