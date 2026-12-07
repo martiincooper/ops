@@ -44,10 +44,12 @@ function estadoCuenta(u: Cuenta) {
 
 function SelectorSupervisores({
   admins,
+  yoId,
   valor,
   onCambio,
 }: {
   admins: AdminLista[];
+  yoId: string;
   valor: string[];
   onCambio: (v: string[]) => void;
 }) {
@@ -68,7 +70,7 @@ function SelectorSupervisores({
                 on ? "bg-marca text-white" : "bg-superficie text-tinta-2 ring-1 ring-linea hover:ring-marca/40",
               )}
             >
-              {on && <Check size={11} />} {a.nombre}
+              {on && <Check size={11} />} {a.id === yoId ? "Yo" : a.nombre}
             </button>
           );
         })}
@@ -191,7 +193,7 @@ export default function Equipo({ empresa, yo }: { empresa: EmpresaPublica; yo: Y
             return;
           }
           ejecutar("nuevo", async () => {
-            await api(conEmpresa("/api/admin/usuarios", empresa.clave), {
+            const r = await api<{ pin_inicial: string }>(conEmpresa("/api/admin/usuarios", empresa.clave), {
               method: "POST",
               json: { email, nombre, rol, ...(rol === "team" ? { supervisores: sup } : {}) },
             });
@@ -200,7 +202,7 @@ export default function Equipo({ empresa, yo }: { empresa: EmpresaPublica; yo: Y
             setEmail("");
             setNombre("");
             setSup([yo.id]);
-            return `${e2} agregado a ${empresa.nombre}. Ingresa con el código inicial y deberá cambiarlo; pídele que entre hoy.`;
+            return `${e2} agregado a ${empresa.nombre}. Su código inicial es ${r.pin_inicial}; deberá cambiarlo al entrar.`;
           });
         }}
         onInvalidCapture={limpiarAviso}
@@ -229,7 +231,7 @@ export default function Equipo({ empresa, yo }: { empresa: EmpresaPublica; yo: Y
         {rol === "team" ? (
           <div className="flex flex-wrap items-center gap-3">
             <span className="etiqueta mb-0 shrink-0">Supervisado por</span>
-            <SelectorSupervisores admins={admins} valor={sup} onCambio={setSup} />
+            <SelectorSupervisores yoId={yo.id} admins={admins} valor={sup} onCambio={setSup} />
           </div>
         ) : (
           <p className="text-sm text-tinta-3">Gerencia ve el tablero de {empresa.nombre} completo; no tiene supervisores.</p>
@@ -293,7 +295,7 @@ export default function Equipo({ empresa, yo }: { empresa: EmpresaPublica; yo: Y
                         <span className="text-tinta-3">—</span>
                       ) : enEdicion ? (
                         <div className="space-y-2">
-                          <SelectorSupervisores admins={admins} valor={editando.sup} onCambio={(v) => setEditando({ id: u.id, sup: v })} />
+                          <SelectorSupervisores yoId={yo.id} admins={admins} valor={editando.sup} onCambio={(v) => setEditando({ id: u.id, sup: v })} />
                           <div className="flex gap-2">
                             <button
                               type="button"
@@ -345,16 +347,19 @@ export default function Equipo({ empresa, yo }: { empresa: EmpresaPublica; yo: Y
                           <>
                             <button
                               type="button"
-                              title="Volver al código inicial (cierra sus sesiones)"
+                              aria-label={`Resetear código de ${u.nombre}`}
+                              aria-describedby={`d-reset-${u.id}`}
                               disabled={ocupado !== null}
                               onClick={() => patch(u, { resetear_pin: true }, `Código de ${u.email} reseteado; deberá cambiarlo al ingresar.`)}
                               className="boton-texto min-h-11 px-2.5 py-1 text-xs"
                             >
                               <RotateCcw size={13} /> Resetear código
                             </button>
+                            <span id={`d-reset-${u.id}`} className="sr-only">Vuelve al código inicial y cierra sus sesiones</span>
                             <button
                               type="button"
-                              title="Sin acceso, conserva todo; se puede reactivar"
+                              aria-label={`Desactivar ${u.nombre}`}
+                              aria-describedby={`d-desact-${u.id}`}
                               disabled={ocupado !== null}
                               onClick={(e) => {
                                 limpiarAviso();
@@ -365,11 +370,13 @@ export default function Equipo({ empresa, yo }: { empresa: EmpresaPublica; yo: Y
                             >
                               <Ban size={13} /> Desactivar
                             </button>
+                            <span id={`d-desact-${u.id}`} className="sr-only">Sin acceso, conserva todo; se puede reactivar</span>
                           </>
                         ) : (
                           <button
                             type="button"
                             disabled={ocupado !== null}
+                            aria-label={`Reactivar ${u.nombre}`}
                             onClick={() => patch(u, { activo: true, resetear_pin: true }, `${u.email} reactivada con código inicial.`)}
                             className="min-h-11 rounded-full px-3 py-1 text-xs font-semibold text-marca-tinta hover:bg-marca-suave"
                           >
@@ -380,6 +387,7 @@ export default function Equipo({ empresa, yo }: { empresa: EmpresaPublica; yo: Y
                           type="button"
                           disabled={ocupado !== null}
                           aria-expanded={confirmar === u.id}
+                          aria-label={`Eliminar ${u.nombre}`}
                           onClick={() => setConfirmar(confirmar === u.id ? null : u.id)}
                           className={cx(
                             "inline-flex min-h-11 items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium",

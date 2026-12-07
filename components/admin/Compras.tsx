@@ -281,7 +281,7 @@ export default function Compras({
         </div>
         {!sinSupervisados && (
           <span className="ml-auto rounded-full bg-superficie px-4 py-2 text-sm text-tinta-2 shadow-tarjeta">
-            {gastos.length} compra(s) · <b className="font-semibold text-tinta">{clp(total)}</b>
+            {gastos.length} {gastos.length === 1 ? "compra" : "compras"} · <b className="font-semibold text-tinta">{clp(total)}</b>
           </span>
         )}
         {formulario !== "nuevo" && (
@@ -354,7 +354,7 @@ export default function Compras({
               </div>
               <div className="mt-2 flex flex-wrap items-center gap-x-3">{proyectosDe(g)}</div>
               <div className="mt-3 flex items-center gap-2">
-                <SelectPago id={`pago-${g.id}`} item={g.item} valor={g.estado_pago} disabled={ocupado !== null} onCambio={(e) => cambiarPago(g, e)} />
+                <SelectPago id={`pago-${g.id}`} item={g.item} valor={g.estado_pago} disabled={ocupado !== null || g.estado === "rechazado"} onCambio={(e) => cambiarPago(g, e)} />
                 {ocupado === g.id && <LoaderCircle size={16} className="animate-spin text-tinta-3" />}
               </div>
               <div className="mt-3 grid grid-cols-2 gap-2">
@@ -419,7 +419,7 @@ export default function Compras({
                     <td>{proyectosDe(g)}</td>
                     <td className="text-right">{montoDe(g, "text-right")}</td>
                     <td>
-                      <SelectPago id={`pago-${g.id}`} item={g.item} valor={g.estado_pago} disabled={ocupado !== null} onCambio={(e) => cambiarPago(g, e)} />
+                      <SelectPago id={`pago-${g.id}`} item={g.item} valor={g.estado_pago} disabled={ocupado !== null || g.estado === "rechazado"} onCambio={(e) => cambiarPago(g, e)} />
                     </td>
                     <td>{estadoValidacion(g)}</td>
                     <td className="sticky right-0 bg-superficie shadow-[-8px_0_8px_-8px_rgb(0_0_0/0.12)]">

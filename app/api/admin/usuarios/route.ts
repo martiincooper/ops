@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { PIN_INICIAL } from "@/lib/pin";
 import { NextRequest, NextResponse } from "next/server";
 import { contexto, emailEnUso } from "@/lib/auth";
 import { empresaPorEmail } from "@/lib/empresas";
@@ -52,5 +53,5 @@ export const POST = manejar(async (req: NextRequest) => {
     datos.rol === "team" ? colorParaNuevoUsuario(db) : null,
   );
   if (datos.rol === "team") fijarSupervisores(empresa.clave, id, datos.supervisores ?? [u.id]);
-  return NextResponse.json({ id }, { status: 201 });
+  return NextResponse.json({ id, pin_inicial: PIN_INICIAL }, { status: 201 });
 });

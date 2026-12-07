@@ -407,11 +407,12 @@ export default function Proyectos({ empresa, hoy }: { empresa: EmpresaPublica; h
               },
             });
             await recargar();
+            const codigoCreado = codigo.trim().toUpperCase();
             setCodigo("");
             setNombre("");
             setPresupuesto("");
             setEntrega("");
-            return `Proyecto creado en ${empresa.nombre}.`;
+            return `Proyecto ${codigoCreado} creado.`;
           });
         }}
         onInvalidCapture={limpiarAviso}
@@ -496,9 +497,9 @@ export default function Proyectos({ empresa, hoy }: { empresa: EmpresaPublica; h
                           return `${p.codigo}: ${NOMBRE[nuevo]}.`;
                         });
                       }}
-                      className="min-h-11 rounded-full border-0 bg-suave px-3 py-1.5 text-base capitalize text-tinta sm:min-h-0 sm:text-sm"
+                      className="min-h-11 rounded-full border-0 bg-suave px-3 py-1.5 text-base text-tinta sm:min-h-0 sm:text-sm"
                     >
-                      {ESTADOS.map((s) => <option key={s} value={s}>{s}</option>)}
+                      {ESTADOS.map((s) => <option key={s} value={s}>{NOMBRE[s]}</option>)}
                     </select>
                     {p.etapas.length > 0 && (
                       <span className="mt-1 block whitespace-nowrap pl-3 text-xs text-tinta-3">desde {fechaDia(p.etapas[p.etapas.length - 1].desde)}</span>
@@ -514,7 +515,7 @@ export default function Proyectos({ empresa, hoy }: { empresa: EmpresaPublica; h
                           key={modo}
                           type="button"
                           aria-expanded={activo}
-                          aria-label={`${modo === "editar" ? "Editar" : modo === "etapas" ? "Etapas de" : "Hitos de"} ${p.codigo}`}
+                          aria-label={modo === "editar" ? `Editar ${p.codigo}` : `${nombre}${modo === "hitos" && p.hitos.length > 0 ? ` (${p.hitos.length})` : ""} de ${p.codigo}`}
                           title={modo === "editar" ? "Editar datos del proyecto" : modo === "etapas" ? "Historial de etapas" : "Hitos logrados"}
                           onClick={() => alternar(p.id, modo)}
                           className={cx(
@@ -556,14 +557,14 @@ export default function Proyectos({ empresa, hoy }: { empresa: EmpresaPublica; h
                             );
                             setConfirmar(null);
                             await recargar();
-                            return `${p.codigo} eliminado: ${r.objetivos} objetivo(s) y ${r.compras} compra(s) borrados` +
-                              (r.compras_reasignadas ? `; ${r.compras_reasignadas} compra(s) compartidas repartidas entre sus otros proyectos.` : ".");
+                            return `${p.codigo} eliminado: ${r.objetivos} ${r.objetivos === 1 ? "objetivo" : "objetivos"} y ${r.compras} ${r.compras === 1 ? "compra" : "compras"} borrados` +
+                              (r.compras_reasignadas ? `; ${r.compras_reasignadas} ${r.compras_reasignadas === 1 ? "compra compartida repartida" : "compras compartidas repartidas"} entre sus otros proyectos.` : ".");
                           })
                         }
                       >
                         <p className="m-0 font-semibold">¿Eliminar {p.codigo}? No se puede deshacer.</p>
                         <p className="m-0">
-                          Se borrarán {p.uso.objetivos} objetivo(s) y {p.uso.compras} compra(s) registrados solo para este proyecto. Las compras compartidas pasan completas a los otros proyectos.
+                          Se borrarán {p.uso.objetivos} {p.uso.objetivos === 1 ? "objetivo" : "objetivos"} y {p.uso.compras} {p.uso.compras === 1 ? "compra" : "compras"} registrados solo para este proyecto. Las compras compartidas pasan completas a los otros proyectos.
                         </p>
                       </ConfirmarEnLinea>
                       </div>

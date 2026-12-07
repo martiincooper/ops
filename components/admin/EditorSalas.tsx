@@ -272,7 +272,7 @@ export default function EditorSalas({
                   {s.estado_modulo === "propuesto" ? `Propuesto${s.creado_por ? ` por ${s.creado_por}` : ""}` : "Activo"}
                 </p>
                 <p className="truncate text-xs text-tinta-3" data-repo>
-                  {s.repo ? `${s.repo} · ${s.disponible ? "verificado" : "sin verificar (gris)"}` : s.estado_modulo === "propuesto" ? "Sin repositorio (módulo propuesto, abierto)" : "Sin repositorio (gris)"}
+                  {s.repo ? `${s.repo} · ${s.disponible ? "verificado" : "sin verificar: aparece como «Próximamente»"}` : s.estado_modulo === "propuesto" ? "Sin repositorio (módulo propuesto, abierto)" : "Sin repositorio: aparece como «Próximamente»"}
                 </p>
                 <p className="truncate text-xs text-tinta-3">{s.area || "Sin área"} · autonomía {s.autonomia === "automatico" ? "automático" : "revisar"}</p>
               </div>
