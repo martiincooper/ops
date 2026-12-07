@@ -210,7 +210,8 @@ async function main() {
     const adm = { id: "a1", nombre: "Adm" };
     const viejo = crearObjetivo(g, { nombre: "Viejo", fecha_inicio: "2026-09-01", fecha_termino: "2026-09-30", personas: ["u1", "u2"] }, adm);
     const ok = crearObjetivo(g, { nombre: "Cerrado", fecha_inicio: "2026-09-01", fecha_termino: "2026-09-30", personas: ["u1"] }, adm);
-    const vacio = crearObjetivo(g, { nombre: "Vacío", fecha_inicio: "2026-12-01", fecha_termino: "2026-12-20", personas: [] }, adm);
+    const vacio = crearObjetivo(g, { nombre: "Vacío", fecha_inicio: "2026-12-01", fecha_termino: "2026-12-20", personas: ["u1"] }, adm);
+    g.prepare("DELETE FROM objetivo_personas WHERE objetivo_id = ?").run(vacio); // heredado de antes de «al menos una persona»
     const sub = (id: string, o: string, u: string, fin: string, hecha: boolean, bloqueo: string | null) =>
       g.prepare("INSERT INTO subtareas (id, objetivo_id, usuario_id, nombre, fecha_inicio, fecha_termino, hecha_en, bloqueo, creado_por_nombre) VALUES (?, ?, ?, 'x', '2026-09-02', ?, ?, ?, 'Adm')")
         .run(id, o, u, fin, hecha ? "2026-09-10T10:00:00" : null, bloqueo);
@@ -328,6 +329,7 @@ async function main() {
     assert.notEqual(msg(() => crearObjetivo(g, { ...base, fecha_termino: "2026-11-22" }, adm)), "sin error");
     assert.notEqual(msg(() => crearObjetivo(g, { ...base, fecha_inicio: "2026-13-01" }, adm)), "sin error");
     assert.notEqual(msg(() => crearObjetivo(g, { ...base, personas: ["u3"] }, adm)), "sin error"); // inactivo
+    assert.equal(msg(() => crearObjetivo(g, { ...base, personas: [] }, adm)), "Elige al menos una persona");
     const id = crearObjetivo(g, base, adm);
     assert.equal(leerObjetivos(g, "2026-12-07")[0].nombre, "Piloto");
     assert.deepEqual(leerObjetivos(g, "2026-12-07")[0].personas, ["u1", "u2"]); // por nombre: Ana, Beto

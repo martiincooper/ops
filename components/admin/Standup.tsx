@@ -2,6 +2,7 @@
 
 import { Check, ChevronLeft, ChevronRight, LoaderCircle, MessageSquare, Plus, Target, Trash2, X } from "lucide-react";
 import { useCallback, useState } from "react";
+import Dialogo from "@/components/Dialogo";
 import Toast, { type AvisoToast } from "@/components/Toast";
 import { ErrorApi, api, cuerpoRestaurarSubtarea, cx } from "@/lib/cliente";
 import type { ColorPersona, SubtareaBorrada } from "@/lib/gantt";
@@ -299,9 +300,15 @@ export default function Standup({ empresa, alcance }: { empresa: string; alcance
           equipo={datos.equipo}
           hoy={datos.hoy}
           onCerrar={() => setEditando(undefined)}
-          onGuardado={() => {
+          onGuardado={(g) => {
             setEditando(undefined);
             recargar();
+            // Fuera de la ventana el objetivo no se vería: se avisa con las fechas y un atajo para llegar a ellas.
+            if (g && (g.fecha_termino < datos.desde || g.fecha_inicio > datos.hasta))
+              setToast({
+                texto: `Objetivo ${g.creado ? "creado" : "actualizado"} (${rango(g)})`,
+                accion: { etiqueta: "Ir a esas fechas", alHacer: () => setDesde(g.fecha_inicio) },
+              });
           }}
         />
       )}
@@ -719,7 +726,9 @@ function DialogoSubtarea({
   onGuardado: () => void;
 }) {
   const [nombre, setNombre] = useState("");
-  const [persona, setPersona] = useState(preseleccion && objetivo.personas.includes(preseleccion) ? preseleccion : "");
+  const [persona, setPersona] = useState(
+    preseleccion && objetivo.personas.includes(preseleccion) ? preseleccion : objetivo.personas.length === 1 ? objetivo.personas[0] : "",
+  );
   const [inicio, setInicio] = useState("");
   const [termino, setTermino] = useState("");
   const [ocupado, setOcupado] = useState(false);
@@ -743,14 +752,9 @@ function DialogoSubtarea({
   }
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-tinta/30 backdrop-blur-sm sm:items-center sm:p-4"
-      onClick={onCerrar}
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="titulo-subtarea"
-    >
+    <Dialogo titulo="Agregar subtarea" onCerrar={onCerrar}>
       <form
+        noValidate
         onClick={(e) => e.stopPropagation()}
         onSubmit={(e) => {
           e.preventDefault();
@@ -769,7 +773,7 @@ function DialogoSubtarea({
         </div>
         <div>
           <label htmlFor="sub-nombre" className="etiqueta">Nombre</label>
-          <input id="sub-nombre" className="campo" maxLength={120} placeholder="Qué hay que hacer" value={nombre} onChange={(e) => setNombre(e.target.value)} autoFocus />
+          <input id="sub-nombre" className="campo" maxLength={120} placeholder="Qué hay que hacer" value={nombre} onChange={(e) => (setNombre(e.target.value), setError(null))} autoFocus />
         </div>
         <fieldset>
           <legend className="etiqueta">Para quién</legend>
@@ -782,7 +786,7 @@ function DialogoSubtarea({
                   key={p.id}
                   type="button"
                   aria-pressed={persona === p.id}
-                  onClick={() => setPersona(p.id)}
+                  onClick={() => (setPersona(p.id), setError(null))}
                   className={cx(
                     "flex min-h-11 items-center gap-2 rounded-full border-2 px-4 text-sm font-semibold text-tinta",
                     persona === p.id ? "border-marca bg-marca-suave" : "border-linea bg-superficie",
@@ -798,11 +802,11 @@ function DialogoSubtarea({
         <div className="grid grid-cols-2 gap-3">
           <div>
             <label htmlFor="sub-inicio" className="etiqueta">Inicio</label>
-            <input id="sub-inicio" type="date" className="campo" value={inicio} min={objetivo.fecha_inicio} max={objetivo.fecha_termino} onChange={(e) => setInicio(e.target.value)} />
+            <input id="sub-inicio" type="date" className="campo" value={inicio} min={objetivo.fecha_inicio} max={objetivo.fecha_termino} onChange={(e) => (setInicio(e.target.value), setError(null))} />
           </div>
           <div>
             <label htmlFor="sub-termino" className="etiqueta">Término</label>
-            <input id="sub-termino" type="date" className="campo" value={termino} min={objetivo.fecha_inicio} max={objetivo.fecha_termino} onChange={(e) => setTermino(e.target.value)} />
+            <input id="sub-termino" type="date" className="campo" value={termino} min={inicio || objetivo.fecha_inicio} max={objetivo.fecha_termino} onChange={(e) => (setTermino(e.target.value), setError(null))} />
           </div>
         </div>
         <p className="text-xs text-tinta-2">Solo se aceptan fechas dentro del objetivo: {rango(objetivo)}.</p>
@@ -821,7 +825,7 @@ function DialogoSubtarea({
           </button>
         </div>
       </form>
-    </div>
+    </Dialogo>
   );
 }
 
@@ -862,7 +866,7 @@ function DialogoObjetivo({
   equipo: Persona[];
   hoy: string;
   onCerrar: () => void;
-  onGuardado: () => void;
+  onGuardado: (g?: { nombre: string; fecha_inicio: string; fecha_termino: string; creado: boolean }) => void;
 }) {
   const [nombre, setNombre] = useState(objetivo?.nombre ?? "");
   const [inicio, setInicio] = useState(objetivo?.fecha_inicio ?? hoy);
@@ -872,12 +876,12 @@ function DialogoObjetivo({
   const [error, setError] = useState<string | null>(null);
   const [confirmando, setConfirmando] = useState(false);
 
-  async function enviar(fn: () => Promise<unknown>) {
+  async function enviar(fn: () => Promise<unknown>, guardado?: { nombre: string; fecha_inicio: string; fecha_termino: string; creado: boolean }) {
     setOcupado(true);
     setError(null);
     try {
       await fn();
-      onGuardado();
+      onGuardado(guardado);
     } catch (e) {
       setError((e as ErrorApi).message);
       setConfirmando(false);
@@ -891,10 +895,12 @@ function DialogoObjetivo({
         method: objetivo ? "PUT" : "POST",
         json: { nombre, fecha_inicio: inicio, fecha_termino: termino, personas: [...personas] },
       }),
+      { nombre: nombre.trim(), fecha_inicio: inicio, fecha_termino: termino, creado: !objetivo },
     );
   const eliminar = () => enviar(() => api(conEmpresa(`/api/admin/objetivos/${objetivo!.id}`, empresa), { method: "DELETE" }));
 
   function alternar(id: string) {
+    setError(null);
     setPersonas((s) => {
       const n = new Set(s);
       if (n.has(id)) n.delete(id);
@@ -904,14 +910,9 @@ function DialogoObjetivo({
   }
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-tinta/30 backdrop-blur-sm sm:items-center sm:p-4"
-      onClick={onCerrar}
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="titulo-objetivo"
-    >
+    <Dialogo titulo={objetivo ? "Editar objetivo" : "Nuevo objetivo"} onCerrar={onCerrar}>
       <form
+        noValidate
         onClick={(e) => e.stopPropagation()}
         onSubmit={(e) => {
           e.preventDefault();
@@ -933,16 +934,16 @@ function DialogoObjetivo({
 
         <div>
           <label htmlFor="obj-nombre" className="etiqueta">Nombre</label>
-          <input id="obj-nombre" className="campo" maxLength={120} value={nombre} onChange={(e) => setNombre(e.target.value)} autoFocus />
+          <input id="obj-nombre" className="campo" maxLength={120} value={nombre} onChange={(e) => (setNombre(e.target.value), setError(null))} autoFocus />
         </div>
         <div className="grid grid-cols-2 gap-3">
           <div>
             <label htmlFor="obj-inicio" className="etiqueta">Inicio</label>
-            <input id="obj-inicio" type="date" className="campo" value={inicio} onChange={(e) => setInicio(e.target.value)} />
+            <input id="obj-inicio" type="date" className="campo" value={inicio} onChange={(e) => (setInicio(e.target.value), setError(null))} />
           </div>
           <div>
             <label htmlFor="obj-termino" className="etiqueta">Término</label>
-            <input id="obj-termino" type="date" className="campo" value={termino} min={inicio} onChange={(e) => setTermino(e.target.value)} />
+            <input id="obj-termino" type="date" className="campo" value={termino} min={inicio} onChange={(e) => (setTermino(e.target.value), setError(null))} />
           </div>
         </div>
 
@@ -1010,6 +1011,6 @@ function DialogoObjetivo({
           </div>
         )}
       </form>
-    </div>
+    </Dialogo>
   );
 }

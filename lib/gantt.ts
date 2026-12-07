@@ -123,6 +123,7 @@ function validar(db: DB, e: EntradaObjetivo): { nombre: string; personas: string
   if (!esFechaValida(e.fecha_inicio) || !esFechaValida(e.fecha_termino)) throw new ErrorGantt(400, "Fecha inválida");
   if (e.fecha_termino < e.fecha_inicio) throw new ErrorGantt(400, "El término no puede ser anterior al inicio");
   const personas = [...new Set(e.personas)];
+  if (personas.length === 0) throw new ErrorGantt(400, "Elige al menos una persona");
   const activos = new Set(equipoActivo(db).map((p) => p.id));
   if (personas.some((id) => !activos.has(id))) throw new ErrorGantt(400, "Hay personas que no están activas en el equipo");
   return { nombre, personas };
