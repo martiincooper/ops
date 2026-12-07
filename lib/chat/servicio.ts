@@ -44,11 +44,11 @@ export async function publicarIssue(db: DB, id: string): Promise<ResultadoEnvio>
  * Botones de la tarjeta de resumen («Terminar», «Se me olvidó algo»): corre la acción y devuelve la vista de la sala.
  * Si otra persona ya pulsó, responde 409 con el mensaje y la vista actual, para que la pantalla muestre lo ocurrido.
  */
-export async function accionBoton(req: NextRequest, modulo: string, accion: (db: DB, sala: string) => void): Promise<NextResponse> {
-  const { db } = await requireGerencia(req);
+export async function accionBoton(req: NextRequest, modulo: string, accion: (db: DB, sala: string, nombre: string) => void): Promise<NextResponse> {
+  const { db, u } = await requireGerencia(req);
   const sala = enSala(() => exigirSala(db, modulo));
   try {
-    accion(db, sala);
+    accion(db, sala, u.nombre);
   } catch (e) {
     if (e instanceof ErrorSala && e.status === 409) return NextResponse.json({ error: e.message, vista: vistaSala(db, sala) }, { status: 409 });
     if (e instanceof ErrorSala) throw new HttpError(e.status, e.message);

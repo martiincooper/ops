@@ -248,6 +248,11 @@ export const MIGRACIONES_CONTROL: string[] = [
   ALTER TABLE chat_adjuntos_nueva RENAME TO chat_adjuntos;
   CREATE INDEX idx_chat_adjuntos_mensaje ON chat_adjuntos (mensaje_id);
   `,
+  // v14 — quién pulsó «Terminar» y quién «Se me olvidó algo»: el 409 de quien llega tarde dice quién actuó antes.
+  `
+  ALTER TABLE chat_solicitudes ADD COLUMN terminada_por TEXT;
+  ALTER TABLE chat_solicitudes ADD COLUMN reabierta_por TEXT;
+  `,
 ];
 
 export const MIGRACIONES_EMPRESA: string[] = [

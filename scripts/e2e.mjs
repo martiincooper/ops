@@ -1622,6 +1622,10 @@ async function main() {
     const olvido = await gEquipo.pedir("/api/chat/salas/c-lidera/olvide", { metodo: "POST" });
     assert.equal(olvido.status, 200);
     assert.deepEqual([olvido.datos.vista.botones, olvido.datos.vista.resumen], [false, null]);
+    assert.ok((await vista(gGerente)).mensajes.some((m) => m.rol === "sistema" && m.texto === `Elena Equipo reabrió la entrevista: cuéntale al asistente qué faltó`), "línea de sistema con el nombre de quien reabrió");
+    const tarde = await gGerente.pedir("/api/chat/salas/c-lidera/terminar", { metodo: "POST" });
+    assert.equal(tarde.status, 409);
+    assert.match(tarde.datos.error, new RegExp(`Elena Equipo pulsó «Se me olvidó algo»: la entrevista sigue abierta`));
     const turnos = (await (await fetch(`${process.env.ASIENTO}/control`)).json()).turnos.length;
     assert.equal((await escribir(gGerente, "c-lidera", "Se me olvidó decir que es para el área de minas")).status, 200);
     const v2 = await esperar(async () => ((await vista(gGerente)).asistente === "idle" && (await vista(gGerente)).resumen ? vista(gGerente) : null), "otro turno con resumen");
@@ -1631,7 +1635,8 @@ async function main() {
     const [a, b] = await Promise.all([gGerente.pedir("/api/chat/salas/c-lidera/terminar", { metodo: "POST" }), gEquipo.pedir("/api/chat/salas/c-lidera/terminar", { metodo: "POST" })]);
     assert.deepEqual([a.status, b.status].sort(), [200, 409]);
     const perdedor = a.status === 409 ? a : b;
-    assert.match(perdedor.datos.error, /ya se está enviando|ya se guardó/);
+    const ganador = a.status === 409 ? "Elena Equipo" : "Gonzalo Gerente"; // `a` es el de Gonzalo
+    assert.match(perdedor.datos.error, new RegExp(`^${ganador} ya pulsó Terminar: el requerimiento se (está enviando|guardó)`));
     assert.ok(perdedor.datos.vista, "el 409 trae el estado actual");
     // «Se me olvidó algo» después de terminar también es 409
     assert.equal((await gEquipo.pedir("/api/chat/salas/c-lidera/olvide", { metodo: "POST" })).status, 409);
