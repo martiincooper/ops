@@ -765,6 +765,50 @@ async function main() {
     assert.equal((await ana.cliente.pedir(`/api/subtareas/${sid}`, { metodo: "DELETE" })).status, 404);
     assert.equal((await admin.pedir(q(`/api/admin/objetivos/${oid}`, A), { metodo: "DELETE" })).status, 200);
   });
+  await prueba("«Mis objetivos» (#72): planear, comenzar, marcar todo y cerrar; el admin ve las subtareas hechas; reglas 409", async () => {
+    const eq = (await admin.pedir(q("/api/admin/objetivos", A))).datos.equipo;
+    const idAna = eq.find((p) => p.nombre.startsWith("Ana")).id;
+    const crear = async (nombre, ini, fin) => (await admin.pedir(q("/api/admin/objetivos", A), { metodo: "POST", json: { nombre, fecha_inicio: ini, fecha_termino: fin, personas: [idAna] } })).datos.id;
+    const antes = await crear("Antes", "2026-11-02", "2026-11-13");
+    const oid = await crear("Ciclo completo", "2026-12-01", "2026-12-20");
+    const futuro = await crear("Futuro", "2030-01-01", "2030-01-31");
+    const mis = async () => (await ana.cliente.pedir("/api/objetivos")).datos;
+    const sub = (id, nombre, i, f) => ana.cliente.pedir(`/api/objetivos/${id}/subtareas`, { metodo: "POST", json: { nombre, fecha_inicio: i, fecha_termino: f } });
+    const comenzar = (id) => ana.cliente.pedir(`/api/objetivos/${id}/comenzar`, { metodo: "POST" });
+    const cerrar = (id) => ana.cliente.pedir(`/api/objetivos/${id}/cerrar`, { metodo: "POST" });
+    assert.equal((await beto.cliente.pedir(`/api/objetivos/${oid}/comenzar`, { metodo: "POST" })).status, 404);
+    assert.equal((await admin.pedir(`/api/objetivos/${oid}/comenzar`, { metodo: "POST" })).status, 403);
+    assert.equal((await comenzar(oid)).status, 409); // sin subtareas
+    assert.equal((await comenzar(futuro)).status, 409); // antes de la fecha de inicio
+    const a = (await sub(oid, "Uno", "2026-12-02", "2026-12-04")).datos.id;
+    const b = (await sub(oid, "Dos", "2026-12-05", "2026-12-08")).datos.id;
+    await sub(antes, "Previa", "2026-11-03", "2026-11-04");
+    const patch = (id, hecha) => ana.cliente.pedir(`/api/subtareas/${id}`, { metodo: "PATCH", json: { hecha } });
+    assert.equal((await patch(a, true)).status, 409); // en plan
+    assert.equal((await patch(a, "si")).status, 400);
+    assert.equal((await beto.cliente.pedir(`/api/subtareas/${a}`, { metodo: "PATCH", json: { hecha: true } })).status, 404);
+    assert.equal((await cerrar(oid)).status, 409);
+    let o = (await mis()).objetivos.find((x) => x.id === oid);
+    assert.deepEqual(o.anterior_pendiente, { nombre: "Antes", faltan: 1 });
+    const r = await comenzar(oid);
+    assert.equal(r.status, 200);
+    assert.equal(r.datos.objetivos.find((x) => x.id === oid).fase, "curso");
+    assert.equal((await patch(a, true)).status, 200);
+    assert.equal((await cerrar(oid)).status, 409);
+    assert.equal((await patch(b, true)).status, 200);
+    assert.equal((await mis()).objetivos.find((x) => x.id === oid).fase, "curso");
+    assert.equal((await patch(b, false)).status, 200);
+    assert.equal((await patch(b, true)).status, 200);
+    const c = await cerrar(oid);
+    assert.equal(c.status, 200);
+    o = c.datos.objetivos.find((x) => x.id === oid);
+    assert.deepEqual([o.fase, o.subtareas.every((x) => x.hecha), o.cerrado_en !== null], ["cerrado", true, true]);
+    assert.equal((await patch(a, false)).status, 409);
+    assert.equal((await sub(oid, "Tarde", "2026-12-02", "2026-12-04")).status, 409);
+    const ad = (await admin.pedir(q("/api/admin/objetivos", A) + "&desde=2026-11-23")).datos.objetivos.find((x) => x.id === oid);
+    assert.deepEqual(ad.subtareas.map((x) => [x.nombre, x.hecha]), [["Uno", true], ["Dos", true]]);
+    for (const id of [antes, oid, futuro]) assert.equal((await admin.pedir(q(`/api/admin/objetivos/${id}`, A), { metodo: "DELETE" })).status, 200);
+  });
   await prueba("gerencia ve los hitos de su empresa en /api/exec, en orden cronológico y sin los de la otra", async () => {
     const post = (emp, id, json) => admin.pedir(q(`/api/admin/proyectos/${id}/hitos`, emp), { metodo: "POST", json });
     assert.equal((await post(A, pA, { titulo: "Hito A tardío", fecha: hoy, etapa: "concepto" })).status, 201);

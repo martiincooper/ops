@@ -295,7 +295,7 @@ async function main() {
     marcarSubtarea(g, a, ana, true, t0);
     let sa = objetivosDePersona(g, "u1", t0)[0].subtareas.find((x) => x.id === a)!;
     assert.deepEqual([sa.hecha, sa.bloqueo], [true, null]);
-    assert.equal(g.prepare("SELECT hecha_por_nombre AS n FROM subtareas WHERE id = ?").get(a)?.["n"], "Ana");
+    assert.equal((g.prepare("SELECT hecha_por_nombre AS n FROM subtareas WHERE id = ?").get(a) as { n: string }).n, "Ana");
     assert.deepEqual(anteriorPendiente(g, "u1", o2), { nombre: "Uno", faltan: 1 });
     assert.equal(msg(() => cerrarObjetivo(g, o1, "u1", t0)), "Falta 1 subtarea para cerrar");
     marcarSubtarea(g, a, ana, false, t0);

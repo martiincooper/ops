@@ -73,7 +73,16 @@ export interface Objetivo {
   fecha_termino: string;
   personas: string[];
   atraso_dias: number;
-  subtareas: never[];
+  subtareas: SubtareaAdmin[];
+}
+
+export interface SubtareaAdmin {
+  id: string;
+  usuario_id: string;
+  nombre: string;
+  fecha_inicio: string;
+  fecha_termino: string;
+  hecha: boolean;
 }
 
 function validar(db: DB, e: EntradaObjetivo): { nombre: string; personas: string[] } {
@@ -155,6 +164,15 @@ export function leerObjetivos(db: DB, hoy: string, v?: { desde: string; hasta: s
     if (l) l.push(p.usuario_id);
     else personas.set(p.objetivo_id, [p.usuario_id]);
   }
+  const subs = new Map<string, SubtareaAdmin[]>();
+  for (const { hecha_en, objetivo_id, ...r } of db
+    .prepare("SELECT id, objetivo_id, usuario_id, nombre, fecha_inicio, fecha_termino, hecha_en FROM subtareas ORDER BY fecha_inicio, fecha_termino, creado_en, id")
+    .all() as (Omit<SubtareaAdmin, "hecha"> & { objetivo_id: string; hecha_en: string | null })[]) {
+    const l = subs.get(objetivo_id);
+    const fila = { ...r, hecha: hecha_en !== null };
+    if (l) l.push(fila);
+    else subs.set(objetivo_id, [fila]);
+  }
   const conPendientes = new Set(
     (db.prepare("SELECT DISTINCT objetivo_id FROM subtareas WHERE hecha_en IS NULL").all() as { objetivo_id: string }[]).map((r) => r.objetivo_id),
   );
@@ -166,7 +184,7 @@ export function leerObjetivos(db: DB, hoy: string, v?: { desde: string; hasta: s
     ...o,
     personas: personas.get(o.id) ?? [],
     atraso_dias: o.fecha_termino < hoy && conPendientes.has(o.id) ? diasHabilesEntre(o.fecha_termino, hoy, feriados) : 0,
-    subtareas: [],
+    subtareas: subs.get(o.id) ?? [],
   }));
 }
 

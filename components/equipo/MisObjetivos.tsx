@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, ChevronDown, LoaderCircle } from "lucide-react";
+import { Check, ChevronDown, LoaderCircle, StickyNote } from "lucide-react";
 import { useEffect, useState } from "react";
 import { borradorCompleto } from "@/lib/calendario";
 import CalendarioRango from "./CalendarioRango";
@@ -24,6 +24,14 @@ const BARRA: Record<ColorPersona, string> = {
   violeta: "border-persona-violeta bg-persona-violeta-fondo",
   lima: "border-persona-lima bg-persona-lima-fondo",
 };
+const SOLIDA: Record<ColorPersona, string> = {
+  cielo: "border-persona-cielo bg-persona-cielo",
+  mango: "border-persona-mango bg-persona-mango",
+  rosa: "border-persona-rosa bg-persona-rosa",
+  menta: "border-persona-menta bg-persona-menta",
+  violeta: "border-persona-violeta bg-persona-violeta",
+  lima: "border-persona-lima bg-persona-lima",
+};
 const INICIAL = ["D", "L", "M", "M", "J", "V", "S"];
 
 /** Días de calendario de `desde` a `hasta`, ambos incluidos. */
@@ -42,6 +50,28 @@ function habilesEntre(desde: string, hasta: string, feriados: Set<string>): numb
   let n = 0;
   for (let f = sumarDias(desde, 1); f <= hasta; f = sumarDias(f, 1)) if (!esFinDeSemana(f) && !feriados.has(f)) n++;
   return n;
+}
+
+const COLORES_CONFETI = ["bg-persona-cielo", "bg-persona-mango", "bg-persona-rosa", "bg-persona-menta", "bg-indigo"];
+const PIEZAS = 32;
+
+/** Ráfaga de confeti: piezas que salen del centro de la tarjeta; decorativa, sin eventos y sin movimiento si se pidió reducirlo. */
+function Confeti() {
+  return (
+    <div className="fiesta" aria-hidden="true">
+      {Array.from({ length: PIEZAS }, (_, i) => {
+        const ang = (-Math.PI * (0.08 + (0.84 * ((i * 7) % PIEZAS)) / PIEZAS)) ;
+        const radio = 110 + ((i * 37) % 120);
+        const estilo = {
+          "--dx": `${Math.round(Math.cos(ang) * radio * 1.3)}px`,
+          "--dy": `${Math.round(Math.sin(ang) * radio)}px`,
+          "--r": `${((i * 53) % 540) - 270}deg`,
+          animationDelay: `${(i % 5) * 30}ms`,
+        } as React.CSSProperties;
+        return <span key={i} className={cx("confeti", COLORES_CONFETI[i % COLORES_CONFETI.length])} style={estilo} />;
+      })}
+    </div>
+  );
 }
 
 const plural = (n: number, uno: string, varios: string) => `${n} ${n === 1 ? uno : varios}`;
@@ -132,18 +162,61 @@ function EditorSubtarea({ o, d, b, onBorrador, onRecargar, onCerrar }: {
 
 function Tarjeta({ o, d, abierta, onAlternar, onRecargar }: { o: ObjetivoPersona; d: Datos; abierta: boolean; onAlternar: () => void; onRecargar: () => Promise<void> }) {
   const [borrador, setBorrador] = useState<Borrador | null>(null);
+  const [aviso, setAviso] = useState<string | null>(null);
+  const [ocupado, setOcupado] = useState(false);
+  const [confirmando, setConfirmando] = useState(false);
+  const [fiesta, setFiesta] = useState(false);
+  // El confeti vive solo en este estado: no vuelve al reabrir la tarjeta ni al recargar la página.
+  useEffect(() => {
+    if (!fiesta) return;
+    const t = setTimeout(() => setFiesta(false), 2200);
+    return () => clearTimeout(t);
+  }, [fiesta]);
   // Cerrar la tarjeta (o abrir otra) descarta el borrador.
   useEffect(() => {
     if (!abierta) setBorrador(null);
   }, [abierta]);
   const abrir = (s: SubtareaPersona) =>
     setBorrador(borrador?.id === s.id ? null : { id: s.id, nombre: s.nombre, inicio: s.fecha_inicio, fin: s.fecha_termino });
+  async function accion(f: () => Promise<unknown>, alTerminar?: () => void) {
+    setOcupado(true);
+    setAviso(null);
+    try {
+      await f();
+      await onRecargar();
+      alTerminar?.();
+    } catch (e) {
+      setAviso(e instanceof Error ? e.message : "No se pudo completar la acción");
+    }
+    setOcupado(false);
+  }
+  const marcar = (s: SubtareaPersona) => accion(() => api(`/api/subtareas/${s.id}`, { method: "PATCH", json: { hecha: !s.hecha } }));
+  const comenzar = () => {
+    setConfirmando(false);
+    return accion(() => api(`/api/objetivos/${o.id}/comenzar`, { method: "POST" }));
+  };
+  const cerrar = () => accion(() => api(`/api/objetivos/${o.id}/cerrar`, { method: "POST" }), () => setFiesta(true));
   const feriados = new Set(d.feriados.map((f) => f.fecha));
   const cerrado = o.fase === "cerrado";
   const atrasado = !cerrado && o.fecha_termino < d.hoy;
   const futuro = o.fecha_inicio > d.hoy;
   const listas = o.subtareas.filter((s) => s.hecha).length;
   const total = o.subtareas.length;
+  const enCurso = o.fase === "curso";
+  const faltan = total - listas;
+  // Botón principal al pie de la tarjeta abierta.
+  const principal =
+    o.fase === "plan"
+      ? futuro
+        ? { texto: `Podrás comenzar el ${fechaCorta(o.fecha_inicio)}`, activo: false }
+        : total === 0
+          ? { texto: "Agrega una subtarea para comenzar", activo: false }
+          : { texto: "Comenzar", activo: true }
+      : total === 0
+        ? { texto: "Agrega una subtarea para cerrar", activo: false }
+        : faltan > 0
+          ? { texto: faltan === 1 ? "Falta 1 subtarea para cerrar" : `Faltan ${faltan} subtareas para cerrar`, activo: false }
+          : { texto: "Cerrar objetivo", activo: true };
 
   const estado = cerrado
     ? { texto: "Entregado", clase: "bg-ok-fondo text-ok-tinta" }
@@ -166,7 +239,8 @@ function Tarjeta({ o, d, abierta, onAlternar, onRecargar }: { o: ObjetivoPersona
   const columnas = { gridTemplateColumns: `repeat(${dias.length}, minmax(0, 1fr))` };
 
   return (
-    <li className="rounded-3xl border border-linea bg-superficie">
+    <li className="relative rounded-3xl border border-linea bg-superficie">
+      {fiesta && <Confeti />}
       <button
         type="button"
         onClick={onAlternar}
@@ -178,7 +252,7 @@ function Tarjeta({ o, d, abierta, onAlternar, onRecargar }: { o: ObjetivoPersona
             <span className={cx("mb-1.5 inline-block rounded-full px-2.5 py-0.5 text-xs font-semibold", estado.clase)}>{estado.texto}</span>
             <span className="block break-words text-base font-semibold text-tinta">{o.nombre}</span>
           </span>
-          {!cerrado && <ChevronDown size={20} className={cx("mt-1 shrink-0 text-tinta-3 transition-transform", abierta && "rotate-180")} />}
+          <ChevronDown size={20} className={cx("mt-1 shrink-0 text-tinta-3 transition-transform", abierta && "rotate-180")} />
         </span>
         <span className="grid grid-cols-3 gap-2 text-center">
           {[
@@ -200,6 +274,15 @@ function Tarjeta({ o, d, abierta, onAlternar, onRecargar }: { o: ObjetivoPersona
         </span>
       </button>
 
+      {abierta && cerrado && (
+        <div className="border-t border-linea p-4">
+          <p className={cx("m-0 rounded-2xl bg-ok-fondo px-4 py-3 text-sm text-ok-tinta", fiesta && "nota-festejo")}>
+            <span className="block text-base font-bold">¡Objetivo cumplido!</span>
+            Cerraste todas tus subtareas. Tu jefatura ya lo ve como entregado.
+          </p>
+        </div>
+      )}
+
       {abierta && !cerrado && (
         <div className="space-y-4 border-t border-linea p-4">
           <div className="flex flex-wrap gap-2 text-xs font-semibold">
@@ -219,11 +302,32 @@ function Tarjeta({ o, d, abierta, onAlternar, onRecargar }: { o: ObjetivoPersona
             <ol className="space-y-4">
               {o.subtareas.map((s, i) => (
                 <li key={s.id} className="flex gap-3">
-                  <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-indigo-suave text-xs font-bold text-indigo-tinta">{i + 1}</span>
+                  {enCurso ? (
+                    <button
+                      type="button"
+                      onClick={() => marcar(s)}
+                      disabled={ocupado}
+                      aria-pressed={s.hecha}
+                      aria-label={s.hecha ? `Desmarcar «${s.nombre}»` : `Marcar «${s.nombre}» como lista`}
+                      className={cx(
+                        "flex h-11 w-11 shrink-0 items-center justify-center rounded-full border-2 disabled:opacity-60",
+                        s.hecha ? "border-ok bg-ok text-white" : "border-indigo bg-superficie text-transparent",
+                      )}
+                    >
+                      <Check size={20} aria-hidden="true" />
+                    </button>
+                  ) : (
+                    <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-indigo-suave text-xs font-bold text-indigo-tinta">{i + 1}</span>
+                  )}
                   <div className="min-w-0 flex-1">
-                    <button type="button" onClick={() => abrir(s)} aria-expanded={borrador?.id === s.id} className="block min-h-11 w-full text-left">
-                      <span className="flex items-center gap-1.5 break-words text-sm font-semibold text-tinta">
-                        {s.hecha && <Check size={14} className="shrink-0 text-ok-tinta" aria-label="Lista" />}
+                    <button
+                      type="button"
+                      onClick={() => abrir(s)}
+                      disabled={enCurso && s.hecha}
+                      aria-expanded={borrador?.id === s.id}
+                      className="block min-h-11 w-full text-left disabled:cursor-default"
+                    >
+                      <span className={cx("flex items-center gap-1.5 break-words text-sm font-semibold", s.hecha ? "text-tinta-2 line-through" : "text-tinta")}>
                         {s.nombre}
                       </span>
                       <span className="mb-1.5 block text-xs text-tinta-3">
@@ -235,7 +339,7 @@ function Tarjeta({ o, d, abierta, onAlternar, onRecargar }: { o: ObjetivoPersona
                           <span key={f} className={cx(fondoDia(f, feriados), f === d.hoy && "rounded-sm outline outline-2 -outline-offset-2 outline-indigo")} />
                         ))}
                         <span
-                          className={cx("absolute inset-y-1 rounded-md border", BARRA[d.color])}
+                          className={cx("absolute inset-y-1 rounded-md border", s.hecha ? SOLIDA[d.color] : BARRA[d.color])}
                           style={{
                             left: `${((diasInclusive(o.fecha_inicio, s.fecha_inicio) - 1) / dias.length) * 100}%`,
                             width: `${(diasInclusive(s.fecha_inicio, s.fecha_termino) / dias.length) * 100}%`,
@@ -243,6 +347,12 @@ function Tarjeta({ o, d, abierta, onAlternar, onRecargar }: { o: ObjetivoPersona
                         />
                       </span>
                     </button>
+                    {s.nota && (
+                      <p className="m-0 mt-1 rounded-2xl bg-pastel-lila px-3 py-2 text-xs text-indigo-tinta">
+                        <span className="flex items-center gap-1 font-semibold"><StickyNote size={14} aria-hidden="true" />Nota de {s.nota_por_nombre}</span>
+                        {s.nota}
+                      </p>
+                    )}
                     {borrador?.id === s.id && (
                       <EditorSubtarea key={s.id} o={o} d={d} b={borrador} onBorrador={setBorrador} onRecargar={onRecargar} onCerrar={() => setBorrador(null)} />
                     )}
@@ -268,6 +378,33 @@ function Tarjeta({ o, d, abierta, onAlternar, onRecargar }: { o: ObjetivoPersona
               + Agregar subtarea
             </button>
           )}
+
+          {aviso && <p role="alert" className="rounded-2xl bg-error-fondo px-4 py-2.5 text-sm text-error-tinta">{aviso}</p>}
+          <button
+            type="button"
+            className="boton-primario w-full"
+            disabled={!principal.activo || ocupado}
+            onClick={() => (!enCurso ? (o.anterior_pendiente ? setConfirmando(true) : comenzar()) : cerrar())}
+          >
+            {ocupado && <LoaderCircle size={18} className="animate-spin" aria-hidden="true" />}
+            {principal.texto}
+          </button>
+        </div>
+      )}
+
+      {confirmando && o.anterior_pendiente && (
+        <div className="absolute inset-0 z-10 flex items-center justify-center rounded-3xl bg-tinta/40 p-4">
+          <div role="alertdialog" aria-modal="true" aria-labelledby={`dlg-${o.id}`} className="w-full space-y-3 rounded-3xl bg-superficie p-5 shadow-lg">
+            <h4 id={`dlg-${o.id}`} className="m-0 text-base font-bold text-tinta">El objetivo anterior no está listo</h4>
+            <p className="m-0 text-sm text-tinta-2">
+              «{o.anterior_pendiente.nombre}» todavía tiene {plural(o.anterior_pendiente.faltan, "subtarea pendiente", "subtareas pendientes")}.
+            </p>
+            <p className="m-0 text-sm text-tinta-2">¿Seguro que quieres comenzar este objetivo?</p>
+            <div className="flex gap-2">
+              <button type="button" autoFocus className="boton-suave flex-1" onClick={() => setConfirmando(false)}>No</button>
+              <button type="button" className="boton-primario flex-1" onClick={comenzar}>Sí, comenzar</button>
+            </div>
+          </div>
         </div>
       )}
     </li>
