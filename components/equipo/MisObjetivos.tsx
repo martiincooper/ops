@@ -497,7 +497,7 @@ function Tarjeta({ o, d, abierta, onAlternar, onRecargar }: { o: ObjetivoPersona
             type="button"
             className="boton-primario w-full"
             disabled={!principal.activo || ocupado}
-            onClick={() => setConfirmando(enCurso ? "cerrar" : "comenzar")}
+            onClick={() => setConfirmando((c) => (c ? null : enCurso ? "cerrar" : "comenzar"))}
           >
             {ocupado && <LoaderCircle size={18} className="animate-spin" aria-hidden="true" />}
             {principal.texto}

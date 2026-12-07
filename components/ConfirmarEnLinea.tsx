@@ -43,6 +43,7 @@ export function ConfirmarEnLinea({
     <div
       ref={panel}
       role="group"
+      tabIndex={-1}
       aria-label="Confirmación"
       onKeyDown={(e) => {
         if (e.key === "Escape") {
@@ -52,9 +53,13 @@ export function ConfirmarEnLinea({
       }}
       onBlur={(e) => {
         const destino = e.relatedTarget as Node | null;
-        if (destino && !panel.current?.contains(destino)) onCancelar();
+        if (destino && panel.current?.contains(destino)) return;
+        // Ir al disparador no cancela aquí: su clic alterna el panel.
+        if (destino && destino === disparador?.current) return;
+        // Sin destino (clic en una zona sin foco): cancela salvo que la ventana misma haya perdido el foco.
+        if (destino || document.hasFocus()) onCancelar();
       }}
-      className="flex flex-wrap items-center gap-3 rounded-2xl bg-error-fondo/70 p-4 text-sm"
+      className="flex flex-wrap items-center gap-3 rounded-2xl bg-error-fondo/70 p-4 text-sm outline-none"
     >
       <TriangleAlert size={18} className="shrink-0 text-error-tinta" aria-hidden="true" />
       <div className="min-w-0 flex-1 basis-56 space-y-1 text-tinta">{children}</div>
