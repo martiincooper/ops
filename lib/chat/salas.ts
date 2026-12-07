@@ -77,6 +77,10 @@ export interface Solicitud {
   issue_proximo_intento: string | null;
   /** Guardada mientras la sala era un módulo propuesto (el Issue lleva «modulo-nuevo»). */
   modulo_nuevo: 0 | 1;
+  /** Nombre de quien pulsó «Terminar» (para el 409 de quien llega tarde). */
+  terminada_por: string | null;
+  /** Nombre de quien pulsó «Se me olvidó algo»; se borra cuando el asistente termina su siguiente turno. */
+  reabierta_por: string | null;
 }
 
 export interface Mensaje {

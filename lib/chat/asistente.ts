@@ -289,7 +289,7 @@ export async function correrTurnos(db: DB, id: string, asiento: ClienteAsiento |
         db.prepare(
           `UPDATE chat_solicitudes
               SET asistente_sesion = ?, asistente_hasta = ?, asistente_estado = 'idle', asistente_intentos = 0, asistente_error = NULL,
-                  asistente_proximo_intento = NULL, terminado = ?, resumen = ?
+                  asistente_proximo_intento = NULL, terminado = ?, resumen = ?, reabierta_por = NULL
             WHERE id = ?`,
         ).run(r.session, hasta, r.done ? 1 : 0, r.done ? r.summary : null, id);
         db.prepare("INSERT INTO chat_mensajes (solicitud_id, autor_email, autor_nombre, rol, texto, creado_en) VALUES (?, 'asistente', 'Asistente', 'asistente', ?, ?)").run(
@@ -369,12 +369,12 @@ export function reintentarTurnoDeSala(db: DB, sala: string, asiento: ClienteAsie
 const UPDATE_SI_TERMINADO = `WHERE id = ? AND estado = 'abierta' AND terminado = 1 AND asistente_estado = 'idle'`;
 
 function conflictoBotones(db: DB, id: string): ErrorSala {
-  const s = solicitud(db, id) as (Solicitud & { terminada_por?: string | null; reabierta_por?: string | null }) | undefined;
+  const s = solicitud(db, id);
   const estado = !s ? "no existe" : s.estado === "terminada" ? (s.issue_numero ? "enviada" : "enviando") : s.estado === "cerrada" ? "cerrada" : s.terminado ? "ocupada" : s.reabierta_por ? "reabierta" : "abierta";
   const texto: Record<string, string> = {
     enviada: `${s?.terminada_por ?? "Otra persona"} ya pulsó Terminar: el requerimiento se guardó y se envió a revisión`,
     enviando: `${s?.terminada_por ?? "Otra persona"} ya pulsó Terminar: el requerimiento se está enviando`,
-    reabierta: `${s?.reabierta_por} pulsó «Se me olvidó algo»: la entrevista sigue abierta`,
+    reabierta: `${s?.reabierta_por ?? "Otra persona"} pulsó «Se me olvidó algo»: la entrevista sigue abierta`,
     cerrada: "Esta solicitud ya se cerró",
     ocupada: "El asistente está trabajando; espera su respuesta",
     abierta: "El asistente aún no termina de entender la solicitud",
@@ -413,7 +413,7 @@ export function reabrirEntrevista(db: DB, sala: string, ahora = new Date(), por:
   if (!r.changes) throw conflictoBotones(db, id);
   db.prepare("INSERT INTO chat_mensajes (solicitud_id, autor_email, autor_nombre, rol, texto, creado_en) VALUES (?, 'sistema', 'Sistema', 'sistema', ?, ?)").run(
     id,
-    `${por ?? "Alguien"} reabrió la entrevista: cuéntale al asistente qué faltó`,
+    `${por ?? "Otra persona"} reabrió la entrevista: cuéntale al asistente qué faltó`,
     iso(ahora),
   );
   return id;
