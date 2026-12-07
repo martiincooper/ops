@@ -29,10 +29,10 @@ export default function ModalNoDisponible({ hoy, dias, feriados, onCambio, onCer
 
   const [aviso, setAviso] = useState<AvisoToast | null>(null);
   const [montado, setMontado] = useState(false);
-  const hoja = useRef<HTMLFormElement>(null);
+  const raiz = useRef<HTMLDivElement>(null);
   const cerrarAviso = useCallback(() => setAviso(null), []);
   const etiqueta = (f: string) => (f === hoy ? "hoy" : fechaCortaAnio(f, hoy));
-  const aviso_dia = fecha ? avisoDiaNoHabil(fecha, feriados) : null;
+  const avisoNoHabil = fecha ? avisoDiaNoHabil(fecha, feriados) : null;
 
   useEffect(() => setMontado(true), []);
 
@@ -44,10 +44,10 @@ export default function ModalNoDisponible({ hoy, dias, feriados, onCambio, onCer
     fuera.forEach((el) => (el.inert = true));
     const h = (e: KeyboardEvent) => {
       if (e.key === "Escape") return onCerrar();
-      if (e.key !== "Tab" || !hoja.current) return;
-      const f = [...hoja.current.querySelectorAll<HTMLElement>(FOCO)];
+      if (e.key !== "Tab" || !raiz.current) return;
+      const f = [...raiz.current.querySelectorAll<HTMLElement>(FOCO)];
       if (f.length === 0) return;
-      const dentro = hoja.current.contains(document.activeElement);
+      const dentro = raiz.current.contains(document.activeElement);
       if (e.shiftKey && (!dentro || document.activeElement === f[0])) (e.preventDefault(), f[f.length - 1].focus());
       else if (!e.shiftKey && (!dentro || document.activeElement === f[f.length - 1])) (e.preventDefault(), f[0].focus());
     };
@@ -116,6 +116,7 @@ export default function ModalNoDisponible({ hoy, dias, feriados, onCambio, onCer
   if (!montado) return null;
   return createPortal(
     <div
+      ref={raiz}
       data-nd-portal
       className="fixed inset-0 z-50 flex items-end justify-center bg-tinta/30 backdrop-blur-sm sm:items-center sm:p-4"
       onClick={(e) => e.target === e.currentTarget && onCerrar()}
@@ -124,7 +125,6 @@ export default function ModalNoDisponible({ hoy, dias, feriados, onCambio, onCer
       aria-labelledby="titulo-nd"
     >
       <form
-        ref={hoja}
         onSubmit={marcar}
         noValidate
         onClick={(e) => e.stopPropagation()}
@@ -146,15 +146,21 @@ export default function ModalNoDisponible({ hoy, dias, feriados, onCambio, onCer
 
         <div>
           <label htmlFor="nd-fecha" className="etiqueta">Día</label>
-          <input id="nd-fecha" type="date" value={fecha} min={hoy}
+          <input
+            id="nd-fecha"
+            type="date"
+            value={fecha}
+            min={hoy}
             max={sumarDias(hoy, 365)}
             onChange={(e) => {
               setFecha(e.target.value);
               setError(null);
-            }} className="campo" />
-          {aviso_dia && (
+            }}
+            className="campo"
+          />
+          {avisoNoHabil && (
             <p className="mt-1.5 flex items-start gap-1.5 text-xs text-tinta-2">
-              <Info size={14} className="mt-0.5 shrink-0" aria-hidden /> {aviso_dia}
+              <Info size={14} className="mt-0.5 shrink-0" aria-hidden /> {avisoNoHabil}
             </p>
           )}
         </div>
