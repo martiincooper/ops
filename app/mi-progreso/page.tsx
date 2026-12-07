@@ -6,7 +6,7 @@ import { empresaDe, requirePagina } from "@/lib/auth";
 import { getDbEmpresa } from "@/lib/db";
 import { ausenciasDesde, proyectosActivos } from "@/lib/dominio";
 import { objetivosEntregados } from "@/lib/gantt";
-import { fechaCorta, fechaLocal, hoyLocal, rangoCorto } from "@/lib/tiempo";
+import { fechaCorta, fechaCortaAnio, fechaLocal, hoyLocal, rangoCorto } from "@/lib/tiempo";
 
 export const dynamic = "force-dynamic";
 
@@ -58,7 +58,7 @@ export default async function MiProgreso() {
           <ul className="space-y-2">
             {ausencias.map((a) => (
               <li key={a.id} className="flex justify-between rounded-2xl bg-pastel-azul px-4 py-2.5 text-sm">
-                <span className="font-semibold capitalize text-tinta">{a.fecha === hoy ? "Hoy" : fechaCorta(a.fecha)}</span>
+                <span className="font-semibold capitalize text-tinta">{a.fecha === hoy ? "Hoy" : fechaCortaAnio(a.fecha, hoy)}</span>
                 <span className="text-tinta-2">{a.motivo ?? ""}</span>
               </li>
             ))}

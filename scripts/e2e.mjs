@@ -242,6 +242,12 @@ async function main() {
     assert.equal((await ana.cliente.pedir("/api/no-disponible", { metodo: "POST", json: { fecha: f, dia_completo: true } })).status, 409);
     assert.equal((await ana.cliente.pedir("/api/no-disponible", { metodo: "POST", json: { fecha: sumar(hoy, -1) } })).status, 400);
   });
+  await prueba("el estado del día trae los feriados del próximo año (para avisar al marcar)", async () => {
+    const r = await ana.cliente.pedir("/api/jornada");
+    assert.ok(Array.isArray(r.datos.feriados));
+    assert.ok(r.datos.feriados.every((f) => f.fecha >= hoy && f.fecha <= sumar(hoy, 365) && f.nombre));
+    assert.equal((await ana.cliente.pedir("/api/no-disponible", { metodo: "POST", json: { fecha: sumar(hoy, 400) } })).status, 400);
+  });
   await prueba("un día se puede marcar no disponible aunque haya jornadas antiguas; quitar la marca lo libera", async () => {
     const r = await dora.cliente.pedir("/api/no-disponible", { metodo: "POST", json: { fecha: hoy, motivo: "Otro cliente" } });
     assert.equal(r.status, 201);

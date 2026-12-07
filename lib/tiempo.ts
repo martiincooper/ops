@@ -94,3 +94,16 @@ export function rangoCorto(desde: string, hasta: string): string {
   };
   return `${f(desde)} – ${f(hasta)}`;
 }
+
+/** "jue 1 oct"; con el año ("jue 1 oct 2027") cuando no es el del `hoy` dado. */
+export function fechaCortaAnio(fecha: string, hoy: string): string {
+  return fecha.slice(0, 4) === hoy.slice(0, 4) ? fechaCorta(fecha) : `${fechaCorta(fecha)} ${fecha.slice(0, 4)}`;
+}
+
+/** Aviso (solo informativo) si el día es feriado o fin de semana; null si es un día hábil. */
+export function avisoDiaNoHabil(fecha: string, feriados: { fecha: string; nombre: string }[]): string | null {
+  const f = feriados.find((x) => x.fecha === fecha);
+  if (f) return `Ese día es feriado (${f.nombre}): no hace falta marcarlo`;
+  if (esFinDeSemana(fecha)) return "Ese día es fin de semana: no hace falta marcarlo";
+  return null;
+}
