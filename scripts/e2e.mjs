@@ -251,6 +251,21 @@ async function main() {
     assert.equal((await admin.pedir(q("/api/exec", A))).datos.empresa.clave, A);
     assert.equal((await admin.pedir(q("/api/exec", D))).datos.empresa.clave, D);
   });
+  await prueba("/exec con parámetros inválidos redirige a la URL canónica y muestra el nombre de quien entra", async () => {
+    let r = await ggA.cliente.pedir("/exec?periodo=semana");
+    assert.equal(r.status, 307);
+    assert.equal(new URL(r.headers.get("location"), "http://x").pathname + new URL(r.headers.get("location"), "http://x").search, "/exec");
+    r = await admin.pedir("/exec?empresa=noexiste");
+    assert.equal(r.status, 307);
+    assert.equal(new URL(r.headers.get("location"), "http://x").search, "");
+    r = await admin.pedir(q("/exec", D, "&periodo=semana"));
+    assert.equal(new URL(r.headers.get("location"), "http://x").search, `?empresa=${D}`);
+    r = await ggA.cliente.pedir("/exec?periodo=anio");
+    assert.equal(r.status, 200);
+    assert.match(new TextDecoder().decode(r.datos), /Gerencia Aether/);
+    r = await admin.pedir(q("/exec", A));
+    assert.match(new TextDecoder().decode(r.datos), /\(vista de administrador\)/);
+  });
   await prueba("cabecera x-user-id ignorada", async () => {
     assert.equal((await anon.pedir("/api/jornada", { headers: { "x-user-id": ana.id } })).status, 401);
   });

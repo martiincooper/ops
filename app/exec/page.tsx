@@ -21,6 +21,7 @@ import {
   ChevronsRight,
 } from "lucide-react";
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import BotonSalir from "@/components/BotonSalir";
 import EditorMetas from "@/components/EditorMetas";
 import { ESTADO_PAGO } from "@/components/EstadoPago";
@@ -29,7 +30,8 @@ import { Avatar } from "@/components/ui";
 import { empresaDe, requirePagina } from "@/lib/auth";
 import { puedeUsarPortal } from "@/lib/chat/modulos";
 import { getDbEmpresa } from "@/lib/db";
-import { EMPRESAS } from "@/lib/empresas";
+import { EMPRESAS, empresaPorClave } from "@/lib/empresas";
+import { etiquetasEje } from "@/lib/eje-tiempo";
 import { type DiasPorEtapa, ETAPAS_DESARROLLO, NOMBRE_ESTADO, diasEntre } from "@/lib/etapas";
 import { escalaCosto, rellenoCosto, type EscalaCosto } from "@/lib/escala-costo";
 import { METAS_DEFECTO } from "@/lib/metas";
@@ -331,7 +333,7 @@ function Tile({
 
 function Seccion({ id, icono: Icono, tono, titulo, chip, accion, children }: { id: string; icono: typeof Clock; tono: string; titulo: string; chip?: React.ReactNode; accion?: React.ReactNode; children: React.ReactNode }) {
   return (
-    <section id={id} className="tarjeta min-w-0 scroll-mt-24 p-5 sm:p-6">
+    <section id={id} className="tarjeta min-w-0 scroll-mt-36 p-5 sm:scroll-mt-24 sm:p-6">
       <header className="mb-5 flex items-center gap-3">
         <span className={cx("flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl", tono)}>
           <Icono size={20} aria-hidden />
@@ -348,12 +350,16 @@ function Seccion({ id, icono: Icono, tono, titulo, chip, accion, children }: { i
 export default async function Exec({ searchParams }: { searchParams: Promise<{ empresa?: string; periodo?: string }> }) {
   const u = await requirePagina(["executive", "admin"]);
   const q = await searchParams;
-  let empresa;
-  try {
-    empresa = empresaDe(u, q.empresa); // gerencia: siempre la propia; admin: la elegida
-  } catch {
-    empresa = empresaDe(u);
+  // Parámetros inválidos → URL canónica (empresa desconocida del administrador; periodo que no existe)
+  const periodoValido = PERIODOS_COSTO.find((p) => p === q.periodo);
+  const empresaInvalida = u.rol === "admin" && q.empresa !== undefined && !empresaPorClave(q.empresa);
+  if (empresaInvalida || (q.periodo !== undefined && !periodoValido)) {
+    const s = new URLSearchParams();
+    if (u.rol === "admin" && !empresaInvalida && q.empresa) s.set("empresa", q.empresa);
+    if (periodoValido && periodoValido !== "mes") s.set("periodo", periodoValido);
+    redirect(s.size ? `/exec?${s}` : "/exec");
   }
+  const empresa = empresaDe(u, q.empresa); // gerencia: siempre la propia; admin: la elegida
   const hoy = hoyLocal();
   const m = metricasExec(getDbEmpresa(empresa.clave), hoy);
   const { costo, tiempo, pipeline, entregados, metas, desglose, pagos } = m;
@@ -361,7 +367,7 @@ export default async function Exec({ searchParams }: { searchParams: Promise<{ e
   const escalaEntregados = escalaCosto(metas.tolerancia_costo_pct, entregados.map((p) => p.pct_costo));
 
   // Costo recurrente por día, mes o año (?periodo=dia|mes|anio; por defecto, mes)
-  const periodo: PeriodoCosto = PERIODOS_COSTO.find((p) => p === q.periodo) ?? "mes";
+  const periodo: PeriodoCosto = periodoValido ?? "mes";
   const sufijo = PERIODO[periodo].sufijo;
   const rec: MontoPorPeriodo = desglose.recurrente.por_periodo;
   const partesRec = desgloseRecurrente(rec[periodo], desglose.recurrente.por_tipo.map((t) => t.por_periodo.anio));
@@ -387,22 +393,11 @@ export default async function Exec({ searchParams }: { searchParams: Promise<{ e
   const span = Math.max(30, diasEntre(d0, fin));
   const total = span + Math.round(span * 0.03);
   const pos = (f: string) => Math.max(0, Math.min(100, (diasEntre(d0, f) / total) * 100));
-  const meses: { f: string; etiqueta: string }[] = [];
-  {
-    let [y, mm] = d0.split("-").map(Number);
-    mm += 1;
-    for (;;) {
-      if (mm > 12) {
-        mm = 1;
-        y += 1;
-      }
-      const f = `${y}-${String(mm).padStart(2, "0")}-01`;
-      if (diasEntre(d0, f) > total) break;
-      meses.push({ f, etiqueta: MESES[mm - 1] + (mm === 1 ? ` ${String(y).slice(2)}` : "") });
-      mm += 1;
-    }
-  }
-  const paso = meses.length > 12 ? 3 : meses.length > 7 ? 2 : 1;
+  const ejeEscritorio = etiquetasEje(d0, total, 8);
+  const ejeCelular = etiquetasEje(d0, total, 4);
+  const meses = etiquetasEje(d0, total, 99).slice(1); // una línea por inicio de mes dentro del eje
+  /** Primera etiqueta pegada al borde izquierdo y las del extremo derecho hacia adentro, para que no se corten. */
+  const anclaje = (f: string) => (pos(f) < 6 ? "" : pos(f) > 94 ? "-translate-x-full" : "-translate-x-1/2");
 
   const estadoPlazo = (p: ProyectoEnCurso) =>
     p.situacion === "atrasado" ? (
@@ -451,16 +446,21 @@ export default async function Exec({ searchParams }: { searchParams: Promise<{ e
               </Link>
             )}
             {puedeUsarPortal(u) && (
-              <Link href="/gerencia" title="Portal gerencial (asistente)" className="boton-suave bg-superficie">
-                <MessagesSquare size={16} aria-hidden /> <span className="hidden sm:inline">Portal gerencial</span>
+              <Link href="/gerencia" title="Portal gerencial (asistente)" aria-label="Portal gerencial" className="boton-suave min-h-11 bg-superficie">
+                <MessagesSquare size={16} aria-hidden /> <span className="sm:hidden">Portal</span>
+                <span className="hidden sm:inline">Portal gerencial</span>
               </Link>
             )}
             <Link href="/cambiar-pin" aria-label="Cambiar código" title="Cambiar código" className="boton-icono bg-superficie">
               <KeyRound size={18} />
             </Link>
             <BotonSalir conTexto={false} className="bg-superficie" />
-            <span className="hidden sm:block">
+            <span className="flex items-center gap-2" title={u.rol === "admin" ? `${u.nombre} (vista de administrador)` : u.nombre}>
               <Avatar nombre={u.nombre} tamano={40} />
+              <span className="hidden min-w-0 text-sm leading-tight sm:block">
+                <span className="block max-w-40 truncate font-semibold text-tinta">{u.nombre}</span>
+                {u.rol === "admin" && <span className="block text-xs text-tinta-3">(vista de administrador)</span>}
+              </span>
             </span>
           </div>
         </div>
@@ -699,7 +699,7 @@ export default async function Exec({ searchParams }: { searchParams: Promise<{ e
                           replace
                           aria-current={p === periodo ? "true" : undefined}
                           className={cx(
-                            "rounded-full px-2.5 py-1 text-xs font-semibold transition sm:px-3",
+                            "inline-flex min-h-11 items-center rounded-full px-3 text-xs font-semibold transition",
                             p === periodo ? "bg-recurrente text-white" : "text-tinta-3 hover:text-tinta",
                           )}
                         >
@@ -926,20 +926,29 @@ export default async function Exec({ searchParams }: { searchParams: Promise<{ e
             <p className="text-sm text-tinta-3">Sin proyectos en desarrollo.</p>
           ) : (
             <>
-              {/* eje de meses */}
-              <div className={cx(FILA, "mb-1")} aria-hidden>
+              {/* «Hoy» sobre el eje, en su propia fila: nunca tapa un mes */}
+              <div className={FILA} aria-hidden>
                 <span className="hidden sm:block" />
-                <div className="relative col-span-2 h-5 text-[11px] text-tinta-3 sm:col-span-1">
-                  {meses.map((x, i) =>
-                    i % paso === 0 && Math.abs(pos(x.f) - pos(hoy)) > 4 ? (
-                      <span key={x.f} className={cx("absolute -translate-x-1/2", i % (paso * 2) !== 0 && "hidden sm:inline")} style={{ left: `${pos(x.f)}%` }}>
-                        {x.etiqueta}
-                      </span>
-                    ) : null,
-                  )}
+                <div className="relative col-span-2 h-5 text-[11px] sm:col-span-1">
                   <span className="absolute z-10 -translate-x-1/2 rounded-full bg-tinta px-1.5 font-semibold text-white" style={{ left: `${pos(hoy)}%` }}>
                     Hoy
                   </span>
+                </div>
+              </div>
+              {/* eje de meses: el año en la primera etiqueta y en cada enero */}
+              <div className={cx(FILA, "mb-1")} aria-hidden>
+                <span className="hidden sm:block" />
+                <div className="relative col-span-2 h-5 text-[11px] text-tinta-3 sm:col-span-1">
+                  {[
+                    { eje: ejeCelular, clase: "sm:hidden" },
+                    { eje: ejeEscritorio, clase: "hidden sm:inline" },
+                  ].flatMap(({ eje, clase }) =>
+                    eje.map((x) => (
+                      <span key={`${clase}${x.f}`} className={cx("absolute whitespace-nowrap", anclaje(x.f), clase)} style={{ left: `${pos(x.f)}%` }}>
+                        {x.etiqueta}
+                      </span>
+                    )),
+                  )}
                 </div>
               </div>
               <ul className="space-y-3 sm:space-y-2">
@@ -947,7 +956,7 @@ export default async function Exec({ searchParams }: { searchParams: Promise<{ e
                   <li key={p.id} className={FILA}>
                     <span className="min-w-0 truncate text-sm" title={p.nombre}>
                       <span className="whitespace-nowrap font-mono text-xs font-semibold text-marca-tinta">{p.codigo}</span>
-                      <span className="ml-1.5 hidden text-tinta-2 sm:inline">{p.nombre}</span>
+                      <span className="block truncate text-xs text-tinta-2 sm:ml-1.5 sm:inline sm:text-sm">{p.nombre}</span>
                     </span>
                     <div
                       className="relative order-last col-span-2 h-6 sm:order-none sm:col-span-1"
