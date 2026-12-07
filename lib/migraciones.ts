@@ -644,4 +644,14 @@ export const MIGRACIONES_EMPRESA: string[] = [
     ('2027-12-08', 'Inmaculada Concepción'),
     ('2027-12-25', 'Navidad');
   `,
+
+  // v14 — último rechazo de una compra: el motivo y quién la rechazó sobreviven a «Volver a pendiente» (la validación
+  //       se limpia, el rechazo anterior queda a la vista del admin). Las compras ya rechazadas se completan.
+  `
+  ALTER TABLE gastos ADD COLUMN rechazo_motivo TEXT;
+  ALTER TABLE gastos ADD COLUMN rechazo_por_nombre TEXT;
+  ALTER TABLE gastos ADD COLUMN rechazo_en TEXT;
+  UPDATE gastos SET rechazo_motivo = observacion, rechazo_por_nombre = validado_por_nombre, rechazo_en = validado_en
+   WHERE estado = 'rechazado' AND observacion IS NOT NULL;
+  `,
 ];

@@ -1,16 +1,17 @@
 "use client";
 
 import { Check, LoaderCircle, Pencil, Plus, Repeat, RotateCcw, Trash2, X } from "lucide-react";
-import { Fragment, useState } from "react";
+import { Fragment, useCallback, useMemo, useRef, useState } from "react";
 import { ESTADO_PAGO, SelectPago } from "@/components/EstadoPago";
 import FormGasto, { NOMBRE_TIPO_COSTO } from "@/components/FormGasto";
 import NotaDolares from "@/components/NotaDolares";
+import Toast from "@/components/Toast";
 import { Avatar, Insignia, type Tono } from "@/components/ui";
 import type { ProyectoActivo } from "@/lib/dominio";
 import { ESTADOS_PAGO, type EstadoPago } from "@/lib/esquemas";
 import type { FilaGasto } from "@/lib/tableros";
 import { api, clp, cx } from "@/lib/cliente";
-import { Aviso, Cargando, Vacio, conEmpresa, fechaHora, useAccion, useDatos, type Alcance } from "./comun";
+import { Cargando, Vacio, conEmpresa, fechaHora, useAccion, useDatos, type Alcance } from "./comun";
 
 const ESTADO: Record<FilaGasto["estado"], Tono> = { pendiente: "alerta", aprobado: "ok", rechazado: "error" };
 
@@ -28,9 +29,32 @@ export default function Compras({ empresa, alcance }: { empresa: string; alcance
     .map(({ id, codigo, nombre }) => ({ id, codigo, nombre }));
   const [formulario, setFormulario] = useState<"nuevo" | string | null>(null);
   const [rechazando, setRechazando] = useState<{ id: string; motivo: string } | null>(null);
+  const [errorMotivo, setErrorMotivo] = useState<string | null>(null);
+  const [verMas, setVerMas] = useState<Set<string>>(new Set());
+  const campoMotivo = useRef<HTMLInputElement>(null);
+  const toast = useMemo(() => (aviso ? { texto: aviso.texto, tono: aviso.tipo === "ok" ? ("exito" as const) : ("error" as const) } : null), [aviso]);
+  const cerrarAviso = useCallback(() => setAviso(null), [setAviso]);
   const [confirmar, setConfirmar] = useState<string | null>(null);
   const gastos = datos?.gastos ?? [];
   const total = gastos.reduce((s, g) => s + g.monto_clp, 0);
+
+  const MOTIVO_MAX = 300;
+  const alternarVerMas = (id: string) =>
+    setVerMas((prev) => {
+      const nuevo = new Set(prev);
+      if (!nuevo.delete(id)) nuevo.add(id);
+      return nuevo;
+    });
+  const rechazar = (g: FilaGasto) => {
+    const motivo = (rechazando?.motivo ?? "").trim();
+    if (!motivo) {
+      setErrorMotivo("Escribe el motivo del rechazo");
+      campoMotivo.current?.focus();
+      return;
+    }
+    setErrorMotivo(null);
+    decidir(g, "rechazado", motivo);
+  };
 
   const decidir = (g: FilaGasto, nuevo: "aprobado" | "rechazado" | "pendiente", observacion?: string) =>
     ejecutar(g.id, async () => {
@@ -62,7 +86,7 @@ export default function Compras({ empresa, alcance }: { empresa: string; alcance
   return (
     <div>
       <div className="mb-4 flex flex-wrap items-center gap-3">
-        <div className="segmentos bg-superficie shadow-tarjeta">
+        <div className="segmentos max-w-full overflow-x-auto bg-superficie shadow-tarjeta">
           {(["pendiente", "todos"] as const).map((e) => (
             <button key={e} onClick={() => setEstado(e)} className={cx("segmento", estado === e && "segmento-activo bg-marca-suave text-marca-tinta")}>
               {e === "pendiente" ? "Por validar" : "Todas"}
@@ -105,7 +129,7 @@ export default function Compras({ empresa, alcance }: { empresa: string; alcance
           />
         </div>
       )}
-      <Aviso aviso={aviso} />
+      <Toast aviso={toast} onCerrar={cerrarAviso} />
       <Cargando cargando={cargando && !datos} error={error} />
       {datos && gastos.length === 0 && (
         <Vacio>
@@ -178,10 +202,12 @@ export default function Compras({ empresa, alcance }: { empresa: string; alcance
                     <td>
                       <Insignia tono={ESTADO[g.estado]}>{g.estado}</Insignia>
                       {g.validado_por_nombre && <span className="mt-1 block text-xs text-tinta-3">{g.validado_por_nombre}</span>}
-                      {g.observacion && (
-                        <span className="mt-0.5 block max-w-40 text-xs text-tinta-2" title={g.observacion}>
-                          {g.observacion}
-                        </span>
+                      {g.observacion && <Motivo texto={g.observacion} abierto={verMas.has(g.id + ":o")} alternar={() => alternarVerMas(g.id + ":o")} />}
+                      {g.estado !== "rechazado" && g.rechazo_motivo && (
+                        <div className="mt-1 max-w-56 text-xs text-tinta-2">
+                          <span className="font-semibold">Rechazada antes{g.rechazo_por_nombre ? ` por ${g.rechazo_por_nombre}` : ""}:</span>{" "}
+                          <Motivo texto={g.rechazo_motivo} abierto={verMas.has(g.id + ":r")} alternar={() => alternarVerMas(g.id + ":r")} />
+                        </div>
                       )}
                     </td>
                     <td>
@@ -196,7 +222,10 @@ export default function Compras({ empresa, alcance }: { empresa: string; alcance
                           </button>
                         )}
                         {g.estado !== "rechazado" && (
-                          <button type="button" disabled={ocupado !== null} onClick={() => setRechazando({ id: g.id, motivo: "" })} className="inline-flex items-center gap-1 rounded-full bg-error-fondo px-3 py-1.5 text-xs font-semibold text-error-tinta hover:brightness-95 disabled:opacity-50">
+                          <button type="button" disabled={ocupado !== null} onClick={() => {
+                            setErrorMotivo(null);
+                            setRechazando({ id: g.id, motivo: "" });
+                          }} className="inline-flex items-center gap-1 rounded-full bg-error-fondo px-3 py-1.5 text-xs font-semibold text-error-tinta hover:brightness-95 disabled:opacity-50">
                             <X size={14} /> Rechazar
                           </button>
                         )}
@@ -240,27 +269,40 @@ export default function Compras({ empresa, alcance }: { empresa: string; alcance
                     <tr className="bg-pastel-rosa/60">
                       <td colSpan={7}>
                         <form
-                          className="flex flex-wrap items-center gap-2"
+                          noValidate
+                          className="flex flex-wrap items-start gap-2"
                           onSubmit={(e) => {
                             e.preventDefault();
-                            decidir(g, "rechazado", rechazando.motivo);
+                            rechazar(g);
                           }}
                         >
-                          <label htmlFor={`m-${g.id}`} className="shrink-0 text-sm text-tinta-2">Motivo del rechazo</label>
-                          <input
-                            id={`m-${g.id}`}
-                            autoFocus
-                            required
-                            maxLength={300}
-                            value={rechazando.motivo}
-                            onChange={(e) => setRechazando({ id: g.id, motivo: e.target.value })}
-                            placeholder="Ej: no corresponde al proyecto"
-                            className="campo min-w-60 flex-1 bg-superficie py-2 text-sm"
-                          />
-                          <button type="submit" disabled={ocupado !== null} className="rounded-full bg-error px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">
+                          <label htmlFor={`m-${g.id}`} className="shrink-0 py-2.5 text-sm text-tinta-2">Motivo del rechazo</label>
+                          <div className="min-w-60 flex-1">
+                            <input
+                              id={`m-${g.id}`}
+                              ref={campoMotivo}
+                              // un solo campo de motivo existe a la vez (solo una fila puede estar rechazando), por eso comparte ref y autoFocus
+                              autoFocus
+                              maxLength={MOTIVO_MAX}
+                              value={rechazando.motivo}
+                              aria-invalid={errorMotivo ? true : undefined}
+                              aria-describedby={`m-${g.id}-ayuda`}
+                              onChange={(e) => {
+                                setRechazando({ id: g.id, motivo: e.target.value });
+                                if (errorMotivo) setErrorMotivo(null);
+                              }}
+                              placeholder="Ej: no corresponde al proyecto"
+                              className="campo min-h-11 w-full bg-superficie py-2 text-base sm:text-sm"
+                            />
+                            <div id={`m-${g.id}-ayuda`} className="mt-1 flex items-start justify-between gap-2 text-xs">
+                              <span role={errorMotivo ? "alert" : undefined} className="font-medium text-error-tinta">{errorMotivo}</span>
+                              <span className="ml-auto shrink-0 tabular-nums text-tinta-3">{rechazando.motivo.length}/{MOTIVO_MAX}</span>
+                            </div>
+                          </div>
+                          <button type="submit" disabled={ocupado !== null} className="min-h-11 rounded-full bg-error px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">
                             Rechazar
                           </button>
-                          <button type="button" onClick={() => setRechazando(null)} className="boton-texto">Cancelar</button>
+                          <button type="button" onClick={() => setRechazando(null)} className="boton-texto min-h-11">Cancelar</button>
                         </form>
                       </td>
                     </tr>
@@ -272,5 +314,21 @@ export default function Compras({ empresa, alcance }: { empresa: string; alcance
         </div>
       )}
     </div>
+  );
+}
+
+/** Motivo largo: dos líneas y «ver más». */
+function Motivo({ texto, abierto, alternar }: { texto: string; abierto: boolean; alternar: () => void }) {
+  const largo = texto.length > 50;
+  return (
+    <span className="mt-0.5 block max-w-56 break-words text-xs text-tinta-2">
+      {/* line-clamp fija su propio display: con `block` al lado dejaría de recortar */}
+      <span className={largo && !abierto ? "line-clamp-2" : "block"}>{texto}</span>
+      {largo && (
+        <button type="button" onClick={alternar} aria-expanded={abierto} className="min-h-11 font-semibold text-marca-tinta underline sm:min-h-0">
+          {abierto ? "ver menos" : "ver más"}
+        </button>
+      )}
+    </span>
   );
 }

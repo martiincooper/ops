@@ -73,6 +73,9 @@ export interface FilaGasto {
   validado_por_nombre: string | null;
   validado_en: string | null;
   observacion: string | null;
+  /** Último rechazo (sobrevive a «Volver a pendiente»). */
+  rechazo_motivo: string | null;
+  rechazo_por_nombre: string | null;
   creado_en: string;
 }
 
@@ -86,7 +89,7 @@ export function gastosEmpresa(
         `SELECT g.id, g.usuario_id, u.nombre AS persona, u.admin_id IS NOT NULL AS heredado, g.de_jefatura, g.item, g.descripcion,
                 g.monto_clp, g.envio_clp, g.impuesto_clp, g.monto_usd, g.envio_usd, g.impuesto_usd, g.tipo_cambio,
                 g.tipo_cambio_fecha, g.tipo_costo, g.estado_pago, g.estado, g.validado_por_nombre,
-                g.validado_en, g.observacion, g.creado_en, g.editado_en, g.editado_por_nombre
+                g.validado_en, g.observacion, g.rechazo_motivo, g.rechazo_por_nombre, g.creado_en, g.editado_en, g.editado_por_nombre
            FROM gastos g JOIN usuarios u ON u.id = g.usuario_id
           WHERE (? = 'todos' OR g.estado = 'pendiente') AND (? IS NULL OR g.estado_pago = ?)
           ORDER BY g.estado = 'pendiente' DESC, g.creado_en DESC
