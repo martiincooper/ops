@@ -15,7 +15,9 @@ interface Cuenta {
   debe_cambiar_pin: number;
   ultimo_acceso: string | null;
   bloqueado_hasta: string | null;
-  jornadas: number;
+  objetivos: number;
+  subtareas: number;
+  con_jornadas: number;
   compras: number;
   supervisores: { id: string; nombre: string }[];
 }
@@ -70,6 +72,22 @@ function SelectorSupervisores({
   );
 }
 
+const cuenta = (n: number, uno: string, varios: string) => `${n} ${n === 1 ? uno : varios}`;
+
+/** Lo que pasa al administrador: «Su compra», «Sus 3 compras» o «1 objetivo · 1 subtarea · 1 compra». */
+function listaDeRegistros(r: { objetivos: number; subtareas: number; compras: number }): { texto: string; uno: boolean } {
+  const partes = [
+    r.objetivos ? cuenta(r.objetivos, "objetivo", "objetivos") : null,
+    r.subtareas ? cuenta(r.subtareas, "subtarea", "subtareas") : null,
+    r.compras ? cuenta(r.compras, "compra", "compras") : null,
+  ].filter(Boolean) as string[];
+  const total = r.objetivos + r.subtareas + r.compras;
+  if (!partes.length) return { texto: "Sus registros antiguos", uno: false };
+  if (partes.length > 1) return { texto: partes.join(" · "), uno: false };
+  if (total === 1) return { texto: `Su ${partes[0].slice(2)}`, uno: true };
+  return { texto: `Sus ${partes[0]}`, uno: false };
+}
+
 /** Confirmación de eliminación definitiva; si hay registros, elige a qué administrador pasan. */
 function ConfirmarEliminacion({
   u,
@@ -89,8 +107,7 @@ function ConfirmarEliminacion({
   const activos = admins.filter((a) => a.activo);
   const supervisor = u.supervisores.find((s) => activos.some((a) => a.id === s.id));
   const [destino, setDestino] = useState(supervisor?.id ?? yo.id);
-  const conRegistros = u.jornadas + u.compras > 0;
-  const plural = (n: number, s: string) => `${n} ${s}${n === 1 ? "" : "s"}`;
+  const conRegistros = u.objetivos + u.subtareas + u.compras + u.con_jornadas > 0;
   return (
     <div className="flex flex-wrap items-center gap-3 rounded-2xl bg-error-fondo/70 p-4 text-sm">
       <Trash2 size={18} className="shrink-0 text-error-tinta" aria-hidden />
@@ -99,7 +116,7 @@ function ConfirmarEliminacion({
         {conRegistros ? (
           <span className="mt-1 flex flex-wrap items-center gap-2 text-tinta-2">
             <label htmlFor={`dest-${u.id}`}>
-              Sus {[u.jornadas ? plural(u.jornadas, "jornada") : null, u.compras ? plural(u.compras, "compra") : null].filter(Boolean).join(" y ")} pasan a
+              {listaDeRegistros(u).texto} {listaDeRegistros(u).uno ? "pasa" : "pasan"} a
             </label>
             <select
               id={`dest-${u.id}`}
@@ -116,7 +133,7 @@ function ConfirmarEliminacion({
             </select>
           </span>
         ) : (
-          <span className="block text-tinta-2">No tiene jornadas ni compras.</span>
+          <span className="block text-tinta-2">No tiene objetivos, subtareas ni compras.</span>
         )}
       </p>
       <div className="flex items-center gap-2">
@@ -361,14 +378,15 @@ export default function Equipo({ empresa, yo }: { empresa: EmpresaPublica; yo: Y
                           onCancelar={() => setConfirmar(null)}
                           onEliminar={(asignarA) =>
                             ejecutar(u.id, async () => {
-                              const r = await api<{ jornadas: number; compras: number; asignado_a: string | null }>(
+                              const r = await api<{ objetivos: number; subtareas: number; compras: number; asignado_a: string | null }>(
                                 conEmpresa(`/api/admin/usuarios/${u.id}`, empresa.clave, asignarA ? { asignar_a: asignarA } : {}),
                                 { method: "DELETE" },
                               );
                               setConfirmar(null);
                               await recargar();
+                              const l = listaDeRegistros(r);
                               return r.asignado_a
-                                ? `${u.email} eliminada. Sus registros (${r.jornadas} jornada(s), ${r.compras} compra(s)) quedaron a nombre de ${r.asignado_a}.`
+                                ? `${u.email} eliminada. ${l.texto} ${l.uno ? "quedó" : "quedaron"} a nombre de ${r.asignado_a}.`
                                 : `${u.email} eliminada.`;
                             })
                           }

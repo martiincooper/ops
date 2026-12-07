@@ -981,7 +981,8 @@ async function main() {
     assert.equal((await del(fer.id, `&asignar_a=${admin2Id}`)).status, 400); // administrador eliminado
     let r = await del(fer.id, `&asignar_a=${adminId}`);
     assert.equal(r.status, 200, JSON.stringify(r.datos));
-    assert.deepEqual([r.datos.accion, r.datos.jornadas, r.datos.compras], ["eliminado", 0, 1]);
+    assert.deepEqual([r.datos.accion, r.datos.objetivos, r.datos.subtareas, r.datos.compras], ["eliminado", 0, 0, 1]);
+    assert.equal("jornadas" in r.datos, false);
     assert.ok(r.datos.asignado_a);
     r = await del(gus.id, `&asignar_a=${adminId}`);
     assert.equal(r.status, 200, JSON.stringify(r.datos));
@@ -999,6 +1000,27 @@ async function main() {
     assert.equal(r.status, 200, JSON.stringify(r.datos));
     assert.equal(r.datos.asignado_a, null);
     assert.equal((await del(hugo.id)).status, 404);
+  });
+
+  await prueba("member delete: sus objetivos y subtareas pasan al administrador elegido y siguen en el standup", async () => {
+    const mia = await cuenta(admin, A, "mia@aether-tech.dev", "Mía Soto", "team", "630481", [adminId]);
+    const obj = (await admin.pedir(q("/api/admin/objetivos", A), { metodo: "POST", json: { nombre: "Objetivo heredable", fecha_inicio: "2026-11-23", fecha_termino: "2026-12-18", personas: [mia.id] } })).datos.id;
+    assert.ok(obj);
+    assert.equal((await admin.pedir(q(`/api/admin/objetivos/${obj}/subtareas`, A), { metodo: "POST", json: { nombre: "Subtarea heredable", usuario_id: mia.id, fecha_inicio: "2026-11-24", fecha_termino: "2026-11-25" } })).status, 201);
+    assert.equal((await mia.cliente.pedir("/api/gastos", { metodo: "POST", json: { proyecto_ids: [pA], item: "Cable", monto_clp: 5000 } })).status, 201);
+    const fila = (await admin.pedir(q("/api/admin/usuarios", A))).datos.usuarios.find((x) => x.id === mia.id);
+    assert.deepEqual([fila.objetivos, fila.subtareas, fila.compras], [1, 1, 1]);
+    const r = await admin.pedir(q(`/api/admin/usuarios/${mia.id}`, A, `&asignar_a=${adminId}`), { metodo: "DELETE" });
+    assert.equal(r.status, 200, JSON.stringify(r.datos));
+    assert.deepEqual([r.datos.objetivos, r.datos.subtareas, r.datos.compras], [1, 1, 1]);
+    const carta = (await admin.pedir(q("/api/admin/objetivos", A, "&alcance=todos"))).datos;
+    const o = carta.objetivos.find((x) => x.id === obj);
+    assert.equal(o.personas.length, 1);
+    assert.equal(o.subtareas.length, 1);
+    assert.equal(o.subtareas[0].usuario_id, o.personas[0]);
+    const persona = carta.equipo.find((p) => p.id === o.personas[0]);
+    assert.ok(persona && persona.nombre.includes(r.datos.asignado_a), JSON.stringify(carta.equipo));
+    assert.equal(persona.total, 1);
   });
 
   await prueba("eliminar proyecto: borra lo exclusivo, reparte lo compartido", async () => {
