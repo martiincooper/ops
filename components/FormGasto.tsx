@@ -9,6 +9,7 @@ import type { EstadoPago, TipoCosto } from "@/lib/esquemas";
 import { ErrorApi, api, clp, cx, dia, tasa, usd } from "@/lib/cliente";
 import { TOPE_CLP, leerMonto, textoDeMonto } from "@/lib/montos";
 import { partesPorProyecto } from "@/lib/reparto";
+import { campoDeErrorCompra, errorMontoNoPositivo } from "@/lib/errores-compra";
 
 /** Compra existente a editar. monto_clp es el total (compra + envío + impuesto). */
 export interface GastoEditable {
@@ -199,7 +200,10 @@ function CampoMonto({
           aria-invalid={invalido ? true : undefined}
           value={valor}
           onChange={(e) => onCambio(e.target.value)}
-          onBlur={() => onCambio(formatearMonto(valor, enUsd))}
+          onBlur={() => {
+            const f = formatearMonto(valor, enUsd);
+            if (f !== valor) onCambio(f);
+          }}
           placeholder={enUsd ? "0,00" : "0"}
           className={cx("campo bg-superficie pr-14 tabular-nums", enUsd ? "pl-12" : "pl-8")}
         />
@@ -304,7 +308,10 @@ function EditorReparto({
                     aria-invalid={leerMonto(partes[p.id] ?? "", enUsd ? "USD" : "CLP").error ? true : undefined}
                     value={partes[p.id] ?? ""}
                     onChange={(e) => onParte(p.id, e.target.value)}
-                    onBlur={() => onParte(p.id, formatearMonto(partes[p.id] ?? "", enUsd))}
+                    onBlur={() => {
+                      const f = formatearMonto(partes[p.id] ?? "", enUsd);
+                      if (f !== (partes[p.id] ?? "")) onParte(p.id, f);
+                    }}
                     placeholder={enUsd ? "0,00" : "0"}
                     className={cx("campo py-2 pr-3 text-right tabular-nums", enUsd ? "pl-11" : "pl-7")}
                   />
@@ -464,7 +471,7 @@ export default function FormGasto({
 
   /** Campo (id del control) de cada error, en el orden en que aparecen en el formulario. */
   const ORDEN = ["item", "monto", "proyectos", "reparto", "envio", "impuesto", "total"];
-  const idControl = (k: string) => `${uid}-${k}`;
+  const idControl = (k: string) => `${uid}-${k === "reparto" ? "reparto-campo" : k}`;
 
   /** Pone los errores, enfoca el primer campo inválido y lo deja a la vista. */
   function mostrar(nuevos: Record<string, string>) {
@@ -477,24 +484,12 @@ export default function FormGasto({
     el.focus({ preventScroll: true });
   }
 
-  /** Error del servidor (sin prefijo de campo) → el campo al que se refiere, si se sabe. */
-  function campoDeError(msg: string): string {
-    const m = msg.toLowerCase();
-    if (m.includes("total") || m.includes("fuera de rango")) return "total";
-    if (m.includes("envío") || m.includes("envio")) return "envio";
-    if (m.includes("impuesto")) return "impuesto";
-    if (m.includes("proyecto")) return ids.length > 1 && modo === "montos" ? "reparto" : "proyectos";
-    if (m.includes("monto")) return "monto";
-    if (m.includes("nombre")) return "item";
-    return "general";
-  }
-
   async function guardar() {
     const e: Record<string, string> = {};
     if (!ids.length) e.proyectos = "Elige al menos un proyecto";
     if (!item.trim()) e.item = "Escribe el nombre de la compra";
     if (vCompra.error) e.monto = vCompra.error;
-    else if (vCompra.n <= 0) e.monto = monto.trim() && /\d/.test(monto) ? "El monto debe ser mayor a 0" : "Ingresa el monto de la compra";
+    else if (vCompra.n <= 0) e.monto = errorMontoNoPositivo(monto);
     if (conEnvio) {
       if (vEnvio.error) e.envio = vEnvio.error;
       else if (vEnvio.n <= 0) e.envio = "Ingresa el costo del envío o desactívalo";
@@ -541,7 +536,7 @@ export default function FormGasto({
       onGuardado();
     } catch (err) {
       const msg = err instanceof ErrorApi ? err.message : "No se pudo guardar. Revisa tu conexión e intenta de nuevo.";
-      mostrar({ [err instanceof ErrorApi ? campoDeError(msg) : "general"]: msg });
+      mostrar({ [err instanceof ErrorApi ? campoDeErrorCompra(msg, porMontos) : "general"]: msg });
     } finally {
       setOcupado(false);
     }
@@ -616,7 +611,7 @@ export default function FormGasto({
 
       <div>
         <span className="etiqueta">{ids.length > 1 ? "Proyectos de la compra" : "Proyecto (puedes elegir varios)"}</span>
-        <div id={`${uid}-proyectos`} tabIndex={-1} aria-invalid={errores.proyectos ? true : undefined} aria-describedby={errores.proyectos ? `${uid}-proyectos-error` : undefined} className="outline-none">
+        <div id={`${uid}-proyectos`} tabIndex={-1} role="group" aria-label="Proyectos de la compra" aria-invalid={errores.proyectos ? true : undefined} aria-describedby={errores.proyectos ? `${uid}-proyectos-error` : undefined} className="outline-none">
           <SelectorProyectos
             etiqueta="Proyectos de la compra"
             proyectos={proyectos}
@@ -648,7 +643,7 @@ export default function FormGasto({
             extrasClp={costoEnvio + costoImpuesto}
           />
         )}
-        <div id={`${uid}-reparto`} tabIndex={-1} className="outline-none">
+        <div id={`${uid}-reparto-campo`} tabIndex={-1} role="group" aria-label="Reparto entre proyectos" aria-invalid={errores.reparto ? true : undefined} aria-describedby={errores.reparto ? `${uid}-reparto-error` : undefined} className="outline-none">
           <ErrorCampo id={`${uid}-reparto-error`} texto={errores.reparto} />
         </div>
       </div>
@@ -732,16 +727,10 @@ export default function FormGasto({
           <span className="whitespace-nowrap text-base font-bold tabular-nums">{totalConocido ? clp(total) : "—"}</span>
         </p>
       )}
-      {errores.total && !pasaDelTope && (
+      {(errores.total || pasaDelTope) && (
         <p id={`${uid}-total`} tabIndex={-1} role="alert" className="flex items-start gap-1 rounded-2xl bg-error-fondo px-4 py-2.5 text-sm font-semibold text-error-tinta">
           <CircleAlert size={16} aria-hidden className="mt-0.5 shrink-0" />
-          {errores.total}
-        </p>
-      )}
-      {pasaDelTope && (
-        <p id={`${uid}-total`} tabIndex={-1} role="alert" className="flex items-start gap-1 rounded-2xl bg-error-fondo px-4 py-2.5 text-sm font-semibold text-error-tinta">
-          <CircleAlert size={16} aria-hidden className="mt-0.5 shrink-0" />
-          El total (compra + envío + impuesto) supera el máximo de ${TOPE_CLP.toLocaleString("es-CL")}
+          {pasaDelTope ? `El total (compra + envío + impuesto) supera el máximo de $${TOPE_CLP.toLocaleString("es-CL")}` : errores.total}
         </p>
       )}
       <SelectorPago id={`${uid}-pago`} valor={pago} onCambio={setPago} />
