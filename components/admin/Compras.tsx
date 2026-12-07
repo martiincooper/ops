@@ -359,12 +359,12 @@ export default function Compras({
               </div>
               <div className="mt-3 grid grid-cols-2 gap-2">
                 {g.estado !== "aprobado" && (
-                  <button type="button" disabled={ocupado !== null} onClick={() => decidir(g, "aprobado")} className={cx("inline-flex min-h-11 items-center justify-center gap-1.5 rounded-full bg-ok-fondo px-4 text-sm font-semibold text-ok-tinta hover:brightness-95 disabled:opacity-50", g.estado === "rechazado" && "col-span-2")}>
+                  <button type="button" aria-label={`Aprobar: ${g.item}`} disabled={ocupado !== null} onClick={() => decidir(g, "aprobado")} className={cx("inline-flex min-h-11 items-center justify-center gap-1.5 rounded-full bg-ok-fondo px-4 text-sm font-semibold text-ok-tinta hover:brightness-95 disabled:opacity-50", g.estado === "rechazado" && "col-span-2")}>
                     <Check size={16} /> Aprobar
                   </button>
                 )}
                 {g.estado !== "rechazado" && (
-                  <button type="button" disabled={ocupado !== null} onClick={() => abrirRechazo(g)} className={cx("inline-flex min-h-11 items-center justify-center gap-1.5 rounded-full bg-error-fondo px-4 text-sm font-semibold text-error-tinta hover:brightness-95 disabled:opacity-50", g.estado === "aprobado" && "col-span-2")}>
+                  <button type="button" aria-label={`Rechazar: ${g.item}`} disabled={ocupado !== null} onClick={() => abrirRechazo(g)} className={cx("inline-flex min-h-11 items-center justify-center gap-1.5 rounded-full bg-error-fondo px-4 text-sm font-semibold text-error-tinta hover:brightness-95 disabled:opacity-50", g.estado === "aprobado" && "col-span-2")}>
                     <X size={16} /> Rechazar
                   </button>
                 )}
@@ -429,17 +429,17 @@ export default function Compras({
                           <Pencil size={14} />
                         </button>
                         {g.estado !== "aprobado" && (
-                          <button type="button" disabled={ocupado !== null} onClick={() => decidir(g, "aprobado")} className="inline-flex items-center gap-1 rounded-full bg-ok-fondo px-3 py-1.5 text-xs font-semibold text-ok-tinta hover:brightness-95 disabled:opacity-50">
+                          <button type="button" aria-label={`Aprobar: ${g.item}`} disabled={ocupado !== null} onClick={() => decidir(g, "aprobado")} className="inline-flex items-center gap-1 rounded-full bg-ok-fondo px-3 py-1.5 text-xs font-semibold text-ok-tinta hover:brightness-95 disabled:opacity-50">
                             <Check size={14} /> Aprobar
                           </button>
                         )}
                         {g.estado !== "rechazado" && (
-                          <button type="button" disabled={ocupado !== null} onClick={() => abrirRechazo(g)} className="inline-flex items-center gap-1 rounded-full bg-error-fondo px-3 py-1.5 text-xs font-semibold text-error-tinta hover:brightness-95 disabled:opacity-50">
+                          <button type="button" aria-label={`Rechazar: ${g.item}`} disabled={ocupado !== null} onClick={() => abrirRechazo(g)} className="inline-flex items-center gap-1 rounded-full bg-error-fondo px-3 py-1.5 text-xs font-semibold text-error-tinta hover:brightness-95 disabled:opacity-50">
                             <X size={14} /> Rechazar
                           </button>
                         )}
                         {g.estado !== "pendiente" && (
-                          <button type="button" title="Volver a pendiente" aria-label="Volver a pendiente" disabled={ocupado !== null} onClick={() => decidir(g, "pendiente")} className="rounded-full p-2 text-tinta-3 hover:bg-suave disabled:opacity-50">
+                          <button type="button" title="Volver a pendiente" aria-label={`Volver a pendiente: ${g.item}`} disabled={ocupado !== null} onClick={() => decidir(g, "pendiente")} className="rounded-full p-2 text-tinta-3 hover:bg-suave disabled:opacity-50">
                             <RotateCcw size={14} />
                           </button>
                         )}

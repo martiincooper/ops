@@ -106,7 +106,7 @@ export default function EditorSalas({
       await recargar();
       fallo = r.error_repo ?? null;
       const nombre = b.nombre.trim();
-      if (fallo) return `Sala «${nombre}» guardada, pero sin verificar: sigue gris`;
+      if (fallo) return `Sala «${nombre}» guardada, pero sin verificar: aparece como «Próximamente»`;
       return b.clave ? `Sala «${nombre}» guardada` : `Sala «${nombre}» creada`;
     });
     if (!ok || enCampo) return;
@@ -229,7 +229,7 @@ export default function EditorSalas({
               }}
             />
             <span className="mt-1 block text-xs font-normal text-tinta-3">
-              Se verifica al guardar con datasheq-creator (escritura e Issues activados). Sin repositorio verificado la sala queda gris.
+              Se verifica al guardar con datasheq-creator (escritura e Issues activados). Sin repositorio verificado la sala aparece como «Próximamente».
             </span>
             {errorRepo && (
               <span id="error-repo" role="alert" data-error-repo className="mt-1 block text-sm font-medium text-alerta-tinta">
