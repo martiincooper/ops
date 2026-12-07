@@ -9,9 +9,9 @@ type Ctx = { params: Promise<{ id: string }> };
 export const POST = manejar<Ctx>(async (req, { params }) => {
   const { u, db } = await contexto(req, ["admin"]);
   const { id } = await params;
-  const { usuario_id, ...s } = await leerJson(req, esquemaSubtareaAdmin);
+  const { usuario_id, restaurar, ...s } = await leerJson(req, esquemaSubtareaAdmin);
   try {
-    return NextResponse.json({ id: crearSubtareaAdmin(db, id, usuario_id, s, u) }, { status: 201 });
+    return NextResponse.json({ id: crearSubtareaAdmin(db, id, usuario_id, s, u, restaurar) }, { status: 201 });
   } catch (e) {
     if (e instanceof ErrorGantt) throw new HttpError(e.status, e.message);
     throw e;

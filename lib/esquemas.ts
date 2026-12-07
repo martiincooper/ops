@@ -226,10 +226,24 @@ export const esquemaObjetivoGantt = z.object({
 });
 
 /** Subtarea propia de la persona: los tres campos son obligatorios. Las reglas las valida lib/gantt. */
+/** Estado de una subtarea borrada que «Deshacer» devuelve al crearla de nuevo. */
+export const esquemaRestaurarSubtarea = z.object({
+  hecha_en: z.string().nullable(),
+  hecha_por_nombre: z.string().nullable(),
+  bloqueo: z.string().nullable(),
+  bloqueo_en: z.string().nullable(),
+  nota: z.string().nullable(),
+  nota_por_nombre: z.string().nullable(),
+  nota_en: z.string().nullable(),
+  creado_por_nombre: z.string(),
+  de_jefatura: z.number().int().min(0).max(1),
+});
+
 export const esquemaSubtarea = z.object({
   nombre: z.string(),
   fecha_inicio: z.string(),
   fecha_termino: z.string(),
+  restaurar: esquemaRestaurarSubtarea.optional(),
 });
 
 /** Marcar o desmarcar una subtarea como hecha. */
@@ -244,6 +258,7 @@ export const esquemaSubtareaAdmin = z.object({
   usuario_id: z.string().min(1),
   fecha_inicio: z.string(),
   fecha_termino: z.string(),
+  restaurar: esquemaRestaurarSubtarea.optional(),
 });
 
 /** Cambio de una subtarea desde el admin: marcarla o guardar / quitar su nota. */

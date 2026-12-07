@@ -28,9 +28,8 @@ export const DELETE = manejar<Ctx>(async (req, { params }) => {
   const { db } = await contexto(req, ["admin"]);
   const { id } = await params;
   try {
-    borrarSubtareaAdmin(db, id);
+    return NextResponse.json({ ok: true, subtarea: borrarSubtareaAdmin(db, id) });
   } catch (e) {
     traducir(e);
   }
-  return NextResponse.json({ ok: true });
 });

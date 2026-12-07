@@ -28,11 +28,10 @@ export const DELETE = manejar<Ctx>(async (req, { params }) => {
   const { u, db } = await contexto(req, ["team"]);
   const { id } = await params;
   try {
-    borrarSubtarea(db, id, u.id);
+    return NextResponse.json({ ok: true, subtarea: borrarSubtarea(db, id, u.id) });
   } catch (e) {
     traducir(e);
   }
-  return NextResponse.json({ ok: true });
 });
 
 export const PATCH = manejar<Ctx>(async (req, { params }) => {

@@ -1,13 +1,14 @@
 "use client";
 
 import { Check, ChevronDown, ListChecks, LoaderCircle, StickyNote, TriangleAlert } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { borradorCompleto } from "@/lib/calendario";
 import CalendarioRango from "./CalendarioRango";
-import { ErrorApi, api, cx } from "@/lib/cliente";
+import { ErrorApi, api, cuerpoRestaurarSubtarea, cx } from "@/lib/cliente";
+import Toast, { type AvisoToast } from "../Toast";
 import Anillo from "../Anillo";
 import { ConfirmarEnLinea } from "../ConfirmarEnLinea";
-import type { ColorPersona, ObjetivoPersona, ResumenObjetivos, SubtareaPersona } from "@/lib/gantt";
+import type { ColorPersona, SubtareaBorrada, ObjetivoPersona, ResumenObjetivos, SubtareaPersona } from "@/lib/gantt";
 import { diaSemana, esFinDeSemana, fechaCorta, fechaEnPalabras, sumarDias } from "@/lib/tiempo";
 
 interface Datos {
@@ -167,7 +168,7 @@ function BloqueoSubtarea({ id, bloqueo, onRecargar }: { id: string; bloqueo: str
   );
 }
 
-function EditorSubtarea({ o, d, b, bloqueo, onBorrador, onRecargar, onCerrar }: {
+function EditorSubtarea({ o, d, b, bloqueo, onBorrador, onRecargar, onCerrar, onBorrada }: {
   o: ObjetivoPersona;
   d: Datos;
   b: Borrador;
@@ -176,6 +177,7 @@ function EditorSubtarea({ o, d, b, bloqueo, onBorrador, onRecargar, onCerrar }: 
   onBorrador: (b: Borrador) => void;
   onRecargar: () => Promise<void>;
   onCerrar: () => void;
+  onBorrada: (fila: SubtareaBorrada) => void;
 }) {
   const [error, setError] = useState<string | null>(null);
   const [ocupado, setOcupado] = useState(false);
@@ -201,7 +203,7 @@ function EditorSubtarea({ o, d, b, bloqueo, onBorrador, onRecargar, onCerrar }: 
         ? api(`/api/objetivos/${o.id}/subtareas`, { method: "POST", json: cuerpo })
         : api(`/api/subtareas/${b.id}`, { method: "PUT", json: cuerpo }),
     );
-  const quitar = () => (nueva ? onCerrar() : ejecutar(() => api(`/api/subtareas/${b.id}`, { method: "DELETE" })));
+  const quitar = () => (nueva ? onCerrar() : ejecutar(async () => onBorrada((await api<{ subtarea: SubtareaBorrada }>(`/api/subtareas/${b.id}`, { method: "DELETE" })).subtarea)));
 
   return (
     <div className="mt-2 flex flex-col gap-3 rounded-2xl bg-suave p-3">
@@ -240,7 +242,7 @@ function EditorSubtarea({ o, d, b, bloqueo, onBorrador, onRecargar, onCerrar }: 
   );
 }
 
-function Tarjeta({ o, d, abierta, onAlternar, onRecargar }: { o: ObjetivoPersona; d: Datos; abierta: boolean; onAlternar: () => void; onRecargar: () => Promise<void> }) {
+function Tarjeta({ o, d, abierta, onAlternar, onRecargar, onBorrada }: { o: ObjetivoPersona; d: Datos; abierta: boolean; onAlternar: () => void; onRecargar: () => Promise<void>; onBorrada: (fila: SubtareaBorrada) => void }) {
   const [borrador, setBorrador] = useState<Borrador | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
   const [ocupado, setOcupado] = useState(false);
@@ -441,7 +443,7 @@ function Tarjeta({ o, d, abierta, onAlternar, onRecargar }: { o: ObjetivoPersona
                       </p>
                     )}
                     {borrador?.id === s.id && (
-                      <EditorSubtarea key={s.id} o={o} d={d} b={borrador} bloqueo={s.bloqueo} onBorrador={setBorrador} onRecargar={onRecargar} onCerrar={() => setBorrador(null)} />
+                      <EditorSubtarea key={s.id} o={o} d={d} b={borrador} bloqueo={s.bloqueo} onBorrador={setBorrador} onRecargar={onRecargar} onCerrar={() => setBorrador(null)} onBorrada={onBorrada} />
                     )}
                   </div>
                 </li>
@@ -453,7 +455,7 @@ function Tarjeta({ o, d, abierta, onAlternar, onRecargar }: { o: ObjetivoPersona
             <div className="rounded-2xl border border-linea p-3">
               <p className="m-0 text-sm font-semibold text-tinta">Subtarea nueva</p>
               <p className="m-0 text-xs text-tinta-3">Completa el nombre y las fechas para crearla</p>
-              <EditorSubtarea key="nueva" o={o} d={d} b={borrador} bloqueo={null} onBorrador={setBorrador} onRecargar={onRecargar} onCerrar={() => setBorrador(null)} />
+              <EditorSubtarea key="nueva" o={o} d={d} b={borrador} bloqueo={null} onBorrador={setBorrador} onRecargar={onRecargar} onCerrar={() => setBorrador(null)} onBorrada={onBorrada} />
             </div>
           )}
           {borrador?.id !== null && (
@@ -567,11 +569,27 @@ export default function MisObjetivos() {
   const [datos, setDatos] = useState<Datos | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [abierto, setAbierto] = useState<string | null>(null);
+  const [toast, setToast] = useState<AvisoToast | null>(null);
+  const cerrarToast = useCallback(() => setToast(null), []);
 
   const recargar = () => api<Datos>("/api/objetivos").then(setDatos);
   useEffect(() => {
     recargar().catch((e: ErrorApi) => setError(e.message));
   }, []);
+
+  // Eliminar una subtarea cuesta poco de deshacer: aviso de 5 s con «Deshacer», que la vuelve a crear igual.
+  const subtareaBorrada = (fila: SubtareaBorrada) =>
+    setToast({
+      texto: "Subtarea eliminada",
+      accion: {
+        etiqueta: "Deshacer",
+        alHacer: () => {
+          api(`/api/objetivos/${fila.objetivo_id}/subtareas`, { method: "POST", json: cuerpoRestaurarSubtarea(fila) })
+            .then(recargar)
+            .catch((e: Error) => setToast({ texto: e.message || "No se pudo deshacer", tono: "error" }));
+        },
+      },
+    });
 
   if (error) return <p role="alert" className="rounded-2xl bg-error-fondo px-4 py-2.5 text-sm text-error-tinta">{error}</p>;
   if (!datos) return <LoaderCircle size={20} className="mx-auto animate-spin text-tinta-3" aria-label="Cargando objetivos" />;
@@ -584,7 +602,7 @@ export default function MisObjetivos() {
         <h3 className="mb-2 text-xs font-bold uppercase tracking-wide text-tinta-3">{titulo}</h3>
         <ul className="space-y-3">
           {lista.map((o) => (
-            <Tarjeta key={o.id} o={o} d={datos} abierta={abierto === o.id} onAlternar={() => setAbierto(abierto === o.id ? null : o.id)} onRecargar={recargar} />
+            <Tarjeta key={o.id} o={o} d={datos} abierta={abierto === o.id} onAlternar={() => setAbierto(abierto === o.id ? null : o.id)} onRecargar={recargar} onBorrada={subtareaBorrada} />
           ))}
         </ul>
       </div>
@@ -602,6 +620,7 @@ export default function MisObjetivos() {
           {grupo("Lo que viene", luego)}
         </>
       )}
+      <Toast aviso={toast} onCerrar={cerrarToast} />
     </section>
   );
 }
