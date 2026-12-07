@@ -6,6 +6,7 @@ import { useState } from "react";
 import Anillo from "@/components/Anillo";
 import type { EstadoDia, TareaDia } from "@/lib/dominio";
 import { ErrorApi, api, cx, horaDe } from "@/lib/cliente";
+import MisObjetivos from "./MisObjetivos";
 import Objetivos from "./Objetivos";
 import Tareas from "./Tareas";
 
@@ -58,6 +59,8 @@ export default function Tablero({ estado, onCambio, onTerminar, onAviso, onNoDis
 
   return (
     <div className="space-y-4">
+      <MisObjetivos />
+
       {/* Mi jornada: resumen + acción principal */}
       <section className="tarjeta p-5">
         <div className="mb-4 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
