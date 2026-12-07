@@ -11,6 +11,9 @@ const D = "datasheq";
 let ok = 0;
 let fallos = 0;
 
+// IP simulada para los ingresos (el límite por IP es de 30 cada 15 min y el resto de las pruebas lo agota).
+let ipSimulada = null;
+
 class Cliente {
   constructor(nombre) {
     this.nombre = nombre;
@@ -19,6 +22,7 @@ class Cliente {
   async pedir(ruta, { metodo = "GET", json, form, headers = {} } = {}) {
     const h = { ...headers };
     if (this.cookie) h.cookie = this.cookie;
+    if (ipSimulada) h["x-forwarded-for"] = ipSimulada;
     let body;
     if (json !== undefined) {
       h["content-type"] = "application/json";
@@ -74,6 +78,30 @@ const sumar = (f, d) => {
   x.setUTCDate(x.getUTCDate() + d);
   return x.toISOString().slice(0, 10);
 };
+
+// Sigue redirecciones a mano: devuelve la ruta final, el estado, los saltos y los Set-Cookie vistos.
+async function seguir(cliente, ruta) {
+  const setCookies = [];
+  let saltos = 0;
+  let r;
+  for (;;) {
+    const h = cliente.cookie ? { cookie: cliente.cookie } : {};
+    const res = await fetch(BASE + ruta, { headers: h, redirect: "manual" });
+    setCookies.push(...res.headers.getSetCookie());
+    const m = res.headers.getSetCookie().join("\n").match(/aether_sesion=([^;]*)/);
+    if (m) cliente.cookie = m[1] ? `aether_sesion=${m[1]}` : "";
+    const loc = res.headers.get("location");
+    if (res.status >= 300 && res.status < 400 && loc) {
+      saltos++;
+      assert.ok(saltos <= 4, `bucle de redirecciones en ${ruta}`);
+      ruta = new URL(loc, BASE).pathname + new URL(loc, BASE).search;
+      continue;
+    }
+    r = { status: res.status, ruta, saltos, setCookies, html: await res.text() };
+    return r;
+  }
+}
+const limpia = (r) => r.setCookies.some((c) => /aether_sesion=;/.test(c) && /Max-Age=0/i.test(c));
 
 async function main() {
   const admin = new Cliente("admin");
@@ -1739,6 +1767,62 @@ async function main() {
     assert.deepEqual(Object.keys(main.files).sort(), [".claude/implement-all.cloud.json", ".claude/implement-all.json", "CLAUDE.md", "CONTEXT.md"].concat(Object.keys(main.files).filter((f) => f.startsWith("docs/adr/"))).sort());
     assert.ok(main.files["CLAUDE.md"].includes("Design system: follow martiincooper/ui-guidelines"));
     assert.ok(r.datos.docs.url.endsWith(`/commit/${main.sha}`));
+  });
+
+  console.log("Sesión caducada");
+  ipSimulada = "10.9.9.9";
+  await prueba("sesión caducada: cookie borrada y formulario de ingreso, sin bucle", async () => {
+    const em = (n) => `${n}@aether-tech.dev`;
+    const a = (await cuenta(admin, A, em("stale1"), "Stale uno", "team", "482916")).cliente;
+    const b = new Cliente("b");
+    assert.equal((await b.login(em("stale1"), "482916")).status, 200);
+    assert.equal((await b.pedir("/api/auth/cambiar-pin", { metodo: "POST", json: { pin_actual: "482916", pin_nuevo: "593827" } })).status, 200);
+    let r = await seguir(a, "/checkin");
+    assert.equal(r.status, 200);
+    assert.equal(r.ruta.split("?")[0], "/login");
+    assert.ok(r.saltos <= 2, `saltos: ${r.saltos}`);
+    assert.ok(limpia(r), "sin Set-Cookie que borre la sesión");
+    assert.equal(new URL(r.ruta, BASE).searchParams.get("expirada"), "1");
+    // vuelve a ingresar y cae en el inicio de su rol
+    const l = await a.login(em("stale1"), "593827");
+    assert.equal(l.status, 200);
+    assert.equal(l.datos.redirigir, "/checkin");
+    r = await seguir(a, "/checkin");
+    assert.equal(r.ruta, "/checkin");
+    // 2) cuenta desactivada → /exec y /admin
+    const g = await cuenta(admin, A, em("stale2"), "Stale gerente", "executive", "482917");
+    const rr = await seguir(g.cliente, "/exec");
+    assert.equal(rr.ruta, "/exec");
+    const d = await admin.pedir(q(`/api/admin/usuarios/${g.id}`, A), { metodo: "PATCH", json: { activo: false } });
+    assert.equal(d.status, 200, JSON.stringify(d.datos));
+    r = await seguir(g.cliente, "/exec");
+    assert.equal(r.ruta.split("?")[0], "/login");
+    assert.ok(r.saltos <= 2 && limpia(r));
+    // 3) cambio de rol (equipo → gerencia): su /checkin deja de valer
+    const t = await cuenta(admin, A, em("stale3"), "Stale rol", "team", "482918");
+    const cr = await admin.pedir(q(`/api/admin/usuarios/${t.id}`, A), { metodo: "PATCH", json: { rol: "executive" } });
+    assert.equal(cr.status, 200, JSON.stringify(cr.datos));
+    r = await seguir(t.cliente, "/checkin");
+    assert.equal(r.ruta.split("?")[0], "/login");
+    assert.ok(r.saltos <= 2 && limpia(r));
+    // /admin: otro administrador desactivado
+    const nuevo = await admin.pedir("/api/admin/administradores", { metodo: "POST", json: { email: "stale.admin@ejemplo.org", nombre: "Stale Admin" } });
+    assert.equal(nuevo.status, 201, JSON.stringify(nuevo.datos));
+    const sa = await primerIngreso("stale.admin@ejemplo.org", "482919");
+    assert.equal((await seguir(sa, "/admin")).ruta.split("?")[0], "/admin");
+    assert.equal((await admin.pedir(`/api/admin/administradores/${nuevo.datos.id}`, { metodo: "PATCH", json: { activo: false } })).status, 200);
+    r = await seguir(sa, "/admin");
+    assert.equal(r.ruta.split("?")[0], "/login");
+    assert.ok(r.saltos <= 2 && limpia(r));
+  });
+  await prueba("cookie basura: se borra al ir a /login", async () => {
+    const c = new Cliente("basura");
+    c.cookie = "aether_sesion=basura.invalida.xyz";
+    const r = await seguir(c, "/checkin");
+    assert.equal(r.ruta, "/login");
+    assert.equal(r.status, 200);
+    assert.ok(limpia(r));
+    assert.equal(c.cookie, "");
   });
 
   console.log(`\n${ok} pruebas OK, ${fallos} fallidas`);
