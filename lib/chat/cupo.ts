@@ -3,6 +3,17 @@
 /** Archivos que admite una solicitud (el servidor lo reimporta de aquí). */
 export const FOTOS_MAX_POR_SOLICITUD = 6;
 
+/** Largo máximo de un mensaje (el servidor lo reimporta de aquí). */
+export const TEXTO_MAX = 4000;
+/** Desde cuántos caracteres se muestra el contador. */
+export const TEXTO_AVISO = 3500;
+
+/** Estado del contador del mensaje: cuándo mostrarlo, su texto y si el envío queda bloqueado. */
+export function contadorTexto(largo: number): { visible: boolean; texto: string; excedido: boolean } {
+  const fmt = (n: number) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, "\u00a0");
+  return { visible: largo >= TEXTO_AVISO, texto: `${fmt(largo)} / ${fmt(TEXTO_MAX)}`, excedido: largo > TEXTO_MAX };
+}
+
 export interface PlanAdjuntos<T> {
   /** Archivos del lote que caben, en el orden elegido. */
   aceptadas: T[];

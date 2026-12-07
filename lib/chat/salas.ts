@@ -3,6 +3,7 @@
 // bloqueo ni expiración por inactividad. Todo vive en control.db.
 // Sin "server-only" para poder probarlo con scripts/test-logica.ts.
 import { randomUUID } from "node:crypto";
+import { TEXTO_MAX } from "./cupo";
 import type Database from "better-sqlite3";
 import fs from "node:fs";
 import path from "node:path";
@@ -103,7 +104,7 @@ export interface Participante {
 }
 
 export const SALA_NO_DISPONIBLE = "Esta sala no está disponible";
-export const TEXTO_MAX = 4000;
+export { TEXTO_MAX };
 
 const iso = (d: Date) => d.toISOString();
 

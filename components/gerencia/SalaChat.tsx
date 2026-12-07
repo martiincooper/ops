@@ -4,7 +4,7 @@ import { ArrowLeft, Bot, Check, FileText, ImagePlus, LoaderCircle, SendHorizonta
 import Link from "next/link";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Avatar } from "@/components/ui";
-import { FOTOS_MAX_POR_SOLICITUD, archivoDelError, planificarAdjuntos, textoQuedan } from "@/lib/chat/cupo";
+import { FOTOS_MAX_POR_SOLICITUD, TEXTO_MAX, archivoDelError, contadorTexto, planificarAdjuntos, textoQuedan } from "@/lib/chat/cupo";
 import { type Modulo, codigoTicket } from "@/lib/chat/modulos";
 import { ErrorApi, api, cx, horaDe } from "@/lib/cliente";
 import { CabeceraPortal, IconoModulo } from "./comun";
@@ -75,6 +75,7 @@ export default function SalaChat({ modulo, nombre, email, esAdmin }: { modulo: M
   const [solicitudes, setSolicitudes] = useState<Solicitud[]>([]);
   const [mensajes, setMensajes] = useState<Mensaje[]>([]);
   const [cargando, setCargando] = useState(true);
+  const claveBorrador = `borrador-sala:${modulo.clave}`;
   const [texto, setTexto] = useState("");
   const [enviando, setEnviando] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -90,6 +91,26 @@ export default function SalaChat({ modulo, nombre, email, esAdmin }: { modulo: M
   const selector = useRef<HTMLInputElement>(null);
   const [fotos, setFotos] = useState<{ archivo: File; url: string; error?: string }[]>([]);
   const [ampliada, setAmpliada] = useState<{ id: number; nombre: string } | null>(null);
+  const origenFoto = useRef<HTMLElement | null>(null);
+  const contador = contadorTexto(texto.length);
+  const excedido = contador.excedido;
+
+  // Borrador sin enviar: se guarda por sala en la pestaña y se recupera al volver
+  useEffect(() => {
+    try {
+      setTexto(sessionStorage.getItem(claveBorrador) ?? "");
+    } catch {}
+  }, [claveBorrador]);
+  const cambiarTexto = useCallback(
+    (v: string) => {
+      setTexto(v);
+      try {
+        if (v) sessionStorage.setItem(claveBorrador, v);
+        else sessionStorage.removeItem(claveBorrador);
+      } catch {}
+    },
+    [claveBorrador],
+  );
 
   const aplicar = useCallback((v: Vista, reemplazar: boolean) => {
     setSolicitudes(v.solicitudes);
@@ -182,6 +203,11 @@ export default function SalaChat({ modulo, nombre, email, esAdmin }: { modulo: M
       return f.filter((_, j) => j !== i);
     });
 
+  const cerrarFoto = useCallback(() => {
+    setAmpliada(null);
+    setTimeout(() => origenFoto.current?.focus(), 0);
+  }, []);
+
   /** «Terminar» / «Se me olvidó algo»: si otra persona pulsó antes (409), muestra lo que pasó y toma el estado actual. */
   const pulsar = async (accion: "terminar" | "olvide") => {
     if (pulsando) return;
@@ -205,7 +231,7 @@ export default function SalaChat({ modulo, nombre, email, esAdmin }: { modulo: M
 
   const enviar = useCallback(async () => {
     const t = texto.trim();
-    if ((!t && !fotos.length) || enviando) return;
+    if ((!t && !fotos.length) || enviando || texto.length > TEXTO_MAX) return;
     setEnviando(true);
     setError(null);
     setAviso(null);
@@ -217,7 +243,7 @@ export default function SalaChat({ modulo, nombre, email, esAdmin }: { modulo: M
       const r = await api<{ mensaje: Mensaje; solicitud: Solicitud }>(`/api/chat/salas/${modulo.clave}/mensajes`, { method: "POST", body: form });
       enviadas.forEach((f) => URL.revokeObjectURL(f.url));
       setFotos([]);
-      setTexto("");
+      cambiarTexto("");
       alFinal.current = true;
       setAsistente((a) => (a === "esperando_reintento" ? a : "pensando"));
       setBotones(false);
@@ -232,7 +258,7 @@ export default function SalaChat({ modulo, nombre, email, esAdmin }: { modulo: M
       setEnviando(false);
       entrada.current?.focus();
     }
-  }, [texto, fotos, enviando, modulo.clave]);
+  }, [texto, fotos, enviando, modulo.clave, cambiarTexto]);
 
   return (
     <div className="flex min-h-dvh flex-col">
@@ -265,7 +291,7 @@ export default function SalaChat({ modulo, nombre, email, esAdmin }: { modulo: M
         )}
 
         {!cargando && (
-          <ol className="flex-1 space-y-2" aria-live="polite" aria-label="Conversación de la sala" data-testid="mensajes">
+          <ol className="space-y-2" aria-live="polite" aria-label="Conversación de la sala" data-testid="mensajes">
             {mensajes.length === 0 && (
               <li className="rounded-2xl bg-suave px-4 py-3 text-center text-sm text-tinta-3">
                 Aún no hay mensajes en esta sala. Escribe el primero para abrir un requerimiento.
@@ -300,7 +326,7 @@ export default function SalaChat({ modulo, nombre, email, esAdmin }: { modulo: M
                         <Avatar nombre={m.autor_nombre} tamano={32} />
                       )}
                       <div className={cx("flex min-w-0 max-w-[82%] flex-col", propio ? "items-end" : "items-start")}>
-                        {!propio && !mismoAutor && <span className="mb-0.5 px-2 text-xs font-medium text-tinta-2">{m.rol === "asistente" ? "Asistente" : m.autor_nombre}</span>}
+                        {!propio && !mismoAutor && <span aria-hidden className="mb-0.5 px-2 text-xs font-medium text-tinta-2">{m.rol === "asistente" ? "Asistente" : m.autor_nombre}</span>}
                         <div
                           className={cx(
                             "whitespace-pre-wrap break-words [overflow-wrap:anywhere] rounded-3xl px-4 py-2.5 text-[15px] leading-relaxed",
@@ -333,7 +359,10 @@ export default function SalaChat({ modulo, nombre, email, esAdmin }: { modulo: M
                                 <button
                                   key={a.id}
                                   type="button"
-                                  onClick={() => setAmpliada(a)}
+                                  onClick={(e) => {
+                                    origenFoto.current = e.currentTarget;
+                                    setAmpliada(a);
+                                  }}
                                   aria-label={`Ver foto ${a.nombre}`}
                                   className="block overflow-hidden rounded-xl focus-visible:outline-2 focus-visible:outline-offset-2"
                                 >
@@ -372,17 +401,21 @@ export default function SalaChat({ modulo, nombre, email, esAdmin }: { modulo: M
                 </li>
               );
             })}
+            {asistente === "pensando" && (
+              <li data-testid="asistente-pensando" className="flex items-end gap-2">
+                <span aria-hidden className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-marca text-white">
+                  <Bot size={16} />
+                </span>
+                <span className="flex items-center gap-2 rounded-3xl rounded-bl-md bg-superficie px-4 py-2.5 text-[15px] text-tinta-3 shadow-tarjeta">
+                  <LoaderCircle size={16} className="animate-spin" aria-hidden /> El asistente está pensando…
+                </span>
+              </li>
+            )}
           </ol>
         )}
 
-        {!cargando && asistente === "pensando" && (
-          <p role="status" data-testid="asistente-pensando" className="mt-2 flex items-center gap-2 px-2 text-sm text-tinta-3">
-            <LoaderCircle size={16} className="animate-spin" aria-hidden /> El asistente está pensando…
-          </p>
-        )}
-
         {!cargando && resumen !== null && (
-          <section className="tarjeta mt-4 space-y-3 p-4" aria-labelledby="resumen-titulo" data-testid="resumen">
+          <section role="status" className="tarjeta mt-4 space-y-3 p-4" aria-labelledby="resumen-titulo" data-testid="resumen">
             <h2 id="resumen-titulo" className="font-semibold text-tinta">Esto es lo que entendí</h2>
             <p className="whitespace-pre-wrap break-words [overflow-wrap:anywhere] text-[15px] leading-relaxed text-tinta-2" data-testid="resumen-texto">{resumen}</p>
             {botones && (
@@ -398,7 +431,7 @@ export default function SalaChat({ modulo, nombre, email, esAdmin }: { modulo: M
           </section>
         )}
 
-        <div className="sticky bottom-0 -mx-3 mt-4 bg-fondo/90 px-3 pb-[max(env(safe-area-inset-bottom),1rem)] pt-3 backdrop-blur sm:-mx-4 sm:px-4 lg:mx-0 lg:px-0">
+        <div className="sticky bottom-0 -mx-3 mt-auto bg-fondo/90 px-3 pb-[max(env(safe-area-inset-bottom),1rem)] pt-3 backdrop-blur sm:-mx-4 sm:px-4 lg:mx-0 lg:px-0">
           {errorConexion && !error && (
             <p role="alert" className="mb-3 rounded-2xl bg-error-fondo px-4 py-2.5 text-sm text-error-tinta [overflow-wrap:anywhere]">
               {errorConexion}
@@ -460,6 +493,12 @@ export default function SalaChat({ modulo, nombre, email, esAdmin }: { modulo: M
           {!enviando && existentes + fotos.length > 0 && existentes + fotos.length < FOTOS_MAX_POR_SOLICITUD && (
             <p className="mb-2 text-xs text-tinta-3" data-testid="cupo">{textoQuedan(quedan)}</p>
           )}
+          {contador.visible && (
+            <p id="contador-mensaje" data-testid="contador" className={cx("mb-2 text-right text-xs", excedido ? "font-medium text-error-tinta" : "text-tinta-3")}>
+              {contador.texto}
+              {excedido && <span role="alert"> · Máximo {TEXTO_MAX} caracteres</span>}
+            </p>
+          )}
           <form
             className="flex items-end gap-2"
             onSubmit={(e) => {
@@ -493,10 +532,11 @@ export default function SalaChat({ modulo, nombre, email, esAdmin }: { modulo: M
               id="mensaje"
               ref={entrada}
               rows={1}
-              maxLength={4000}
+              aria-invalid={excedido || undefined}
+              aria-describedby={contador.visible ? "contador-mensaje" : undefined}
               value={texto}
               readOnly={enviando}
-              onChange={(e) => setTexto(e.target.value)}
+              onChange={(e) => cambiarTexto(e.target.value)}
               onKeyDown={(e) => {
                 if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
                   e.preventDefault();
@@ -509,7 +549,7 @@ export default function SalaChat({ modulo, nombre, email, esAdmin }: { modulo: M
             />
             <button
               type="submit"
-              disabled={enviando || (!texto.trim() && !fotos.length)}
+              disabled={enviando || excedido || (!texto.trim() && !fotos.length)}
               aria-label="Enviar"
               title="Enviar"
               className="boton-icono h-11 w-11 shrink-0 bg-marca text-white hover:bg-marca-hondo hover:text-white disabled:opacity-50 sm:h-[3.25rem] sm:w-[3.25rem]"
@@ -520,7 +560,7 @@ export default function SalaChat({ modulo, nombre, email, esAdmin }: { modulo: M
         </div>
       </main>
 
-      {ampliada && <Lightbox foto={ampliada} onCerrar={() => setAmpliada(null)} />}
+      {ampliada && <Lightbox foto={ampliada} onCerrar={cerrarFoto} />}
     </div>
   );
 }
