@@ -4,6 +4,7 @@ import { emailEnUso, requireUsuario } from "@/lib/auth";
 import { getDbControl } from "@/lib/db";
 import { esquemaAdminNuevo } from "@/lib/esquemas";
 import { HttpError, leerJson, manejar } from "@/lib/http";
+import { supervisadosExclusivos } from "@/lib/supervision";
 
 export const dynamic = "force-dynamic";
 
@@ -16,8 +17,8 @@ export const GET = manejar(async (req: NextRequest) => {
               (SELECT COUNT(*) FROM supervision s WHERE s.admin_id = a.id) AS supervisados
          FROM usuarios a ORDER BY a.activo DESC, a.nombre COLLATE NOCASE`,
     )
-    .all();
-  return NextResponse.json({ admins });
+    .all() as { id: string }[];
+  return NextResponse.json({ admins: admins.map((a) => ({ ...a, exclusivos: supervisadosExclusivos(a.id) })) });
 });
 
 export const POST = manejar(async (req: NextRequest) => {

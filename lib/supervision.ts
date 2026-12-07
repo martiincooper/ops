@@ -1,5 +1,6 @@
 import "server-only";
-import { getDbControl } from "./db";
+import { getDbControl, getDbEmpresa } from "./db";
+import { empresaPorClave } from "./empresas";
 import { HttpError } from "./http";
 
 export interface AdminBreve {
@@ -55,4 +56,36 @@ export function fijarSupervisores(empresa: string, usuarioId: string, adminIds: 
 
 export function borrarSupervisionDe(empresa: string, usuarioId: string) {
   getDbControl().prepare("DELETE FROM supervision WHERE empresa = ? AND usuario_id = ?").run(empresa, usuarioId);
+}
+
+export interface SupervisadoExclusivo {
+  empresa: string;
+  id: string;
+  nombre: string;
+}
+
+/** Integrantes (de cualquier empresa) cuyo único supervisor es este administrador. */
+export function supervisadosExclusivos(adminId: string): SupervisadoExclusivo[] {
+  const filas = getDbControl()
+    .prepare(
+      `SELECT s.empresa, s.usuario_id FROM supervision s
+        WHERE s.admin_id = ?
+          AND NOT EXISTS (SELECT 1 FROM supervision o WHERE o.empresa = s.empresa AND o.usuario_id = s.usuario_id AND o.admin_id <> s.admin_id)
+        ORDER BY s.empresa`,
+    )
+    .all(adminId) as { empresa: string; usuario_id: string }[];
+  const res: SupervisadoExclusivo[] = [];
+  for (const f of filas) {
+    if (!empresaPorClave(f.empresa)) continue;
+    const u = getDbEmpresa(f.empresa).prepare("SELECT nombre FROM usuarios WHERE id = ?").get(f.usuario_id) as { nombre: string } | undefined;
+    if (u) res.push({ empresa: f.empresa, id: f.usuario_id, nombre: u.nombre });
+  }
+  return res.sort((a, b) => a.nombre.localeCompare(b.nombre, "es"));
+}
+
+/** Pasa a `reemplazoId` los integrantes que solo supervisaba `adminId` (no toca los demás). */
+export function traspasarExclusivos(adminId: string, reemplazoId: string) {
+  const db = getDbControl();
+  const ins = db.prepare("INSERT OR IGNORE INTO supervision (admin_id, empresa, usuario_id) VALUES (?, ?, ?)");
+  for (const x of supervisadosExclusivos(adminId)) ins.run(reemplazoId, x.empresa, x.id);
 }
