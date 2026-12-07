@@ -86,14 +86,14 @@ export default function Compras({ empresa, alcance }: { empresa: string; alcance
   return (
     <div>
       <div className="mb-4 flex flex-wrap items-center gap-3">
-        <div className="segmentos bg-superficie shadow-tarjeta">
+        <div className="segmentos max-w-full overflow-x-auto bg-superficie shadow-tarjeta">
           {(["pendiente", "todos"] as const).map((e) => (
             <button key={e} onClick={() => setEstado(e)} className={cx("segmento", estado === e && "segmento-activo bg-marca-suave text-marca-tinta")}>
               {e === "pendiente" ? "Por validar" : "Todas"}
             </button>
           ))}
         </div>
-        <div className="segmentos bg-superficie shadow-tarjeta" role="group" aria-label="Estado de pago">
+        <div className="segmentos max-w-full overflow-x-auto bg-superficie shadow-tarjeta" role="group" aria-label="Estado de pago">
           {(["todos", ...ESTADOS_PAGO] as const).map((e) => {
             const Icono = e === "todos" ? null : ESTADO_PAGO[e].Icono;
             return (
@@ -138,7 +138,7 @@ export default function Compras({ empresa, alcance }: { empresa: string; alcance
         </Vacio>
       )}
       {gastos.length > 0 && (
-        <div className="tarjeta overflow-x-auto">
+        <div className="tarjeta relative overflow-x-auto">
           <table className="tabla">
             <thead>
               <tr>
