@@ -3,7 +3,7 @@
 import { LoaderCircle, Pencil, Receipt, Repeat, Trash2 } from "lucide-react";
 import { useState } from "react";
 import FormGasto, { NOMBRE_TIPO_COSTO } from "@/components/FormGasto";
-import { SelectPago } from "@/components/EstadoPago";
+import { ESTADO_PAGO, SelectPago } from "@/components/EstadoPago";
 import NotaDolares from "@/components/NotaDolares";
 import { CodigosProyecto } from "@/components/SelectorProyectos";
 import { Insignia, type Tono } from "@/components/ui";
@@ -32,12 +32,17 @@ export default function ListaCompras({
   gastos,
   proyectos,
   conFecha = false,
+  filtroPago = "todos",
   onCambio,
+  onAviso,
 }: {
   gastos: GastoResumen[];
   proyectos: ProyectoActivo[];
   conFecha?: boolean;
+  /** Filtro de pago activo en la lista: si una compra sale de él, se avisa a dónde fue. */
+  filtroPago?: EstadoPago | "todos";
   onCambio: () => void | Promise<void>;
+  onAviso: (texto: string) => void;
 }) {
   const [editando, setEditando] = useState<string | null>(null);
   const [ocupado, setOcupado] = useState<string | null>(null);
@@ -46,12 +51,14 @@ export default function ListaCompras({
 
   const cambiarPago = (g: GastoResumen, estado_pago: EstadoPago) => enviar(g, "PATCH", { estado_pago });
 
-  async function enviar(g: GastoResumen, method: "PATCH" | "DELETE", json?: unknown) {
+  async function enviar(g: GastoResumen, method: "PATCH" | "DELETE", json?: { estado_pago: EstadoPago }) {
     setOcupado(g.id);
     setError(null);
     try {
       await api(`/api/gastos/${g.id}`, { method, json });
       setConfirmar(null);
+      if (method === "DELETE") onAviso("Compra eliminada");
+      else if (json && filtroPago !== "todos" && json.estado_pago !== filtroPago) onAviso(`Movida a ${ESTADO_PAGO[json.estado_pago].nombre}`);
       await onCambio();
     } catch (e) {
       setError({ id: g.id, texto: e instanceof ErrorApi ? e.message : "No se pudo guardar. Revisa tu conexión." });
@@ -72,6 +79,7 @@ export default function ListaCompras({
               onCancelar={() => setEditando(null)}
               onGuardado={async () => {
                 setEditando(null);
+                onAviso(g.estado === "aprobado" ? "Volvió a pendiente: tu jefatura la validará de nuevo" : "Cambios guardados");
                 await onCambio();
               }}
             />

@@ -1,7 +1,8 @@
 "use client";
 
-import { CircleCheck, ListChecks, Receipt, X } from "lucide-react";
+import { ListChecks, Receipt } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
+import Toast, { type AvisoToast } from "@/components/Toast";
 import ModalNoDisponible from "@/components/ModalNoDisponible";
 import type { EstadoDia } from "@/lib/dominio";
 import { api, cx } from "@/lib/cliente";
@@ -23,7 +24,7 @@ export default function Jornada({ inicial, nombre }: { inicial: EstadoDia; nombr
   const [estado, setEstado] = useState(inicial);
   const [pestana, setPestana] = useState<Pestana>("objetivos");
   const [modal, setModal] = useState(false);
-  const [aviso, setAviso] = useState<string | null>(null);
+  const [aviso, setAviso] = useState<AvisoToast | null>(null);
 
   const recargar = useCallback(async () => {
     try {
@@ -40,31 +41,18 @@ export default function Jornada({ inicial, nombre }: { inicial: EstadoDia; nombr
     return () => document.removeEventListener("visibilitychange", alVolver);
   }, [recargar]);
 
-  useEffect(() => {
-    if (!aviso) return;
-    const t = setTimeout(() => setAviso(null), 5000);
-    return () => clearTimeout(t);
-  }, [aviso]);
-
+  const cerrarAviso = useCallback(() => setAviso(null), []);
   const cerrarModal = useCallback(() => setModal(false), []);
 
   return (
     <div className="mx-auto min-h-dvh max-w-lg px-4 pb-28 pt-[max(env(safe-area-inset-top),1rem)]">
       <Cabecera estado={estado} nombre={nombre} onNoDisponible={() => setModal(true)} />
 
-      {aviso && (
-        <div role="status" className="mb-4 flex animate-aparecer items-center gap-2 rounded-2xl bg-ok-fondo px-4 py-3 text-sm font-medium text-ok-tinta">
-          <CircleCheck size={18} className="shrink-0" />
-          <span className="flex-1">{aviso}</span>
-          <button type="button" onClick={() => setAviso(null)} aria-label="Cerrar aviso" className="rounded-full p-1 hover:bg-white/60">
-            <X size={14} />
-          </button>
-        </div>
-      )}
-
       {pestana === "objetivos" && <Tablero />}
 
-      {pestana === "compras" && <Compras estado={estado} onCambio={setEstado} onAviso={setAviso} />}
+      {pestana === "compras" && <Compras estado={estado} onCambio={setEstado} onAviso={(texto) => setAviso({ texto })} />}
+
+      <Toast aviso={aviso} onCerrar={cerrarAviso} />
 
       <nav aria-label="Secciones" className="fixed inset-x-0 bottom-0 z-20 border-t border-linea bg-superficie/95 pb-[env(safe-area-inset-bottom)] backdrop-blur">
           <div className="mx-auto flex max-w-lg">
