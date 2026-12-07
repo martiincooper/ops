@@ -107,7 +107,6 @@ export default function Standup({ empresa, alcance }: { empresa: string; alcance
   // undefined = cerrado, null = nuevo, Objetivo = edición
   const [editando, setEditando] = useState<Objetivo | null | undefined>(undefined);
   const [agregando, setAgregando] = useState<Objetivo | undefined>(undefined);
-  const [verEntregadas, setVerEntregadas] = useState(false);
   const [abierta, setAbierta] = useState<string | null>(null);
   const [filtro, setFiltro] = useState<string | null>(null);
 
@@ -138,10 +137,7 @@ export default function Standup({ empresa, alcance }: { empresa: string; alcance
             </p>
           </>
         )}
-        <button type="button" onClick={() => setVerEntregadas((v) => !v)} className="boton-suave ml-auto min-h-11">
-          {verEntregadas ? "Ocultar entregadas" : `Ver entregadas (${objetivos.reduce((n, o) => n + o.subtareas.filter((x) => x.hecha).length, 0)})`}
-        </button>
-        <button type="button" onClick={() => setEditando(null)} className="boton-primario !w-auto !py-3 min-h-11">
+        <button type="button" onClick={() => setEditando(null)} className="boton-primario ml-auto !w-auto !py-3 min-h-11">
           <Plus size={18} /> Nuevo objetivo
         </button>
       </div>
@@ -175,7 +171,8 @@ export default function Standup({ empresa, alcance }: { empresa: string; alcance
               {objetivos.length === 0 && <p className="px-6 py-10 text-center text-sm text-tinta-3">Aún no hay objetivos en estas fechas. Crea el primero.</p>}
               <ul className="divide-y divide-linea">
                 {objetivos.map((o) => {
-                  const visibles = o.subtareas.filter((x) => verEntregadas || !x.hecha);
+                  // Las entregadas se quedan en la carta, marcadas (casilla con ✓, barra sólida, nombre tachado)
+                  const visibles = o.subtareas;
                   return (
                     <li key={o.id} className="bg-suave/60">
                       <div className="flex items-stretch">
@@ -208,7 +205,7 @@ export default function Standup({ empresa, alcance }: { empresa: string; alcance
                       </div>
                       {visibles.length === 0 ? (
                         <p className="bg-superficie px-4 py-3 text-xs text-tinta-2">
-                          {o.subtareas.length === 0 ? "Aún sin subtareas." : "Nada pendiente. Las entregadas están ocultas."}
+                          Aún sin subtareas.
                         </p>
                       ) : (
                         <ul className="divide-y divide-linea bg-superficie">
