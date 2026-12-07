@@ -197,11 +197,12 @@ export default function Standup({ empresa, alcance }: { empresa: string; alcance
         <Vacio>No supervisas a nadie en esta empresa. Cambia a «Todo el equipo».</Vacio>
       ) : (
         datos && (
-          <div className="tarjeta overflow-x-auto p-0">
+          <div className="tarjeta p-0">
             <Filtro equipo={datos.equipo} objetivos={datos.objetivos.length} elegida={persona} onElegir={setFiltro} />
+            <div className="overflow-x-auto">
             <div className="min-w-[1040px]">
               <div className="flex border-b border-linea">
-                <div className="w-[380px] shrink-0" />
+                <div className={COLUMNA_NOMBRES} />
                 <Pista datos={datos}>
                   <Cabecera datos={datos} />
                 </Pista>
@@ -214,8 +215,8 @@ export default function Standup({ empresa, alcance }: { empresa: string; alcance
                   return (
                     <li key={o.id} className="bg-suave/60">
                       <div className="flex items-stretch">
-                        <div className="w-[380px] shrink-0 px-4 py-3">
-                          <p className="text-[15px] font-semibold text-tinta">{o.nombre}</p>
+                        <div className={cx(COLUMNA_NOMBRES, "px-4 py-3")}>
+                          <p title={o.nombre} className="text-[15px] font-semibold text-tinta">{o.nombre}</p>
                           <p className="mt-0.5 text-xs text-tinta-2">
                             {rango(o)} · <Estado o={o} />
                           </p>
@@ -266,6 +267,7 @@ export default function Standup({ empresa, alcance }: { empresa: string; alcance
                   );
                 })}
               </ul>
+            </div>
             </div>
           </div>
         )
@@ -374,6 +376,9 @@ function Filtro({
   );
 }
 
+/** Columna de nombres: se queda pegada a la izquierda mientras se desplazan los días; angosta en teléfono. */
+const COLUMNA_NOMBRES = "sticky left-0 z-10 w-36 shrink-0 bg-superficie sm:w-[380px]";
+
 const DIAS_VENTANA = 28;
 const ANCHO_DIA = 100 / DIAS_VENTANA;
 const INICIALES = ["D", "L", "M", "M", "J", "V", "S"];
@@ -476,12 +481,19 @@ function Barra({ o, datos }: { o: Objetivo; datos: Datos }) {
   return (
     <div
       role="img"
-      aria-label={`${o.nombre}: ${rango(o)}`}
-      className={cx("h-[18px] bg-marca", recIzq ? "rounded-l-none" : "rounded-l-md", recDer ? "rounded-r-none" : "rounded-r-md")}
+      aria-label={`${o.nombre}: ${rango(o)}${continua(recIzq, recDer)}`}
+      title={`${o.nombre}: ${rango(o)}${continua(recIzq, recDer)}`}
+      className={cx("flex h-[18px] items-center justify-between bg-marca text-white", recIzq ? "rounded-l-none" : "rounded-l-md", recDer ? "rounded-r-none" : "rounded-r-md")}
       style={{ marginLeft: `${ini * ANCHO_DIA}%`, width: `${(fin - ini + 1) * ANCHO_DIA}%` }}
-    />
+    >
+      {recIzq ? <ChevronLeft size={14} strokeWidth={3} aria-hidden="true" /> : <span />}
+      {recDer ? <ChevronRight size={14} strokeWidth={3} aria-hidden="true" /> : <span />}
+    </div>
   );
 }
+
+/** Aviso de que la barra sigue más allá de la ventana visible. */
+const continua = (izq: boolean, der: boolean) => (izq && der ? " (continúa antes y después de estas fechas)" : izq ? " (continúa desde antes de estas fechas)" : der ? " (continúa después de estas fechas)" : "");
 
 const plural = (n: number, a: string, b: string) => `${n} ${n === 1 ? a : b}`;
 
@@ -507,6 +519,8 @@ function BarraSubtarea({ x, color, datos }: { x: Subtarea; color: Color; datos: 
   const iniAtraso = idx(sumarDias(x.fecha_termino, 1));
   const finAtraso = idx(datos.hoy);
   const propia = visible(x.fecha_inicio, x.fecha_termino);
+  const recIzq = x.fecha_inicio < datos.desde;
+  const recDer = x.fecha_termino > datos.hasta;
   const tramo = retraso && visible(sumarDias(x.fecha_termino, 1), datos.hoy);
   if (!propia && !tramo) return null;
   return (
@@ -514,10 +528,14 @@ function BarraSubtarea({ x, color, datos }: { x: Subtarea; color: Color; datos: 
       {propia && (
         <div
           role="img"
-          aria-label={`${x.nombre}: ${corta(x.fecha_inicio)} al ${corta(x.fecha_termino)}`}
-          className={cx("absolute top-1/2 h-3.5 -translate-y-1/2", x.hecha ? BARRA_FUERTE[color] : cx("box-border border-2", BARRA_PLAN[color]), retraso ? "rounded-l-full" : "rounded-full")}
+          aria-label={`${x.nombre}: ${corta(x.fecha_inicio)} al ${corta(x.fecha_termino)}${continua(recIzq, recDer)}`}
+          title={`${x.nombre}: ${corta(x.fecha_inicio)} al ${corta(x.fecha_termino)}${continua(recIzq, recDer)}`}
+          className={cx("absolute top-1/2 flex h-3.5 -translate-y-1/2 items-center justify-between", x.hecha ? "text-white" : "text-tinta", x.hecha ? BARRA_FUERTE[color] : cx("box-border border-2", BARRA_PLAN[color]), retraso ? "rounded-l-full" : "rounded-full")}
           style={{ left: `${ini * ANCHO_DIA}%`, width: `${(fin - ini + 1) * ANCHO_DIA}%` }}
-        />
+        >
+          {recIzq ? <ChevronLeft size={12} strokeWidth={3} aria-hidden="true" /> : <span />}
+          {recDer ? <ChevronRight size={12} strokeWidth={3} aria-hidden="true" /> : <span />}
+        </div>
       )}
       {tramo && (
         <div
@@ -576,7 +594,7 @@ function FilaSubtarea({
   return (
     <li>
       <div className="flex items-stretch">
-        <div className="flex w-[380px] shrink-0 items-center gap-2 py-1 pl-4 pr-2">
+        <div className={cx(COLUMNA_NOMBRES, "flex items-center gap-2 py-1 pl-4 pr-2")}>
           <button
             type="button"
             role="checkbox"
@@ -608,7 +626,7 @@ function FilaSubtarea({
               <span className="flex items-center gap-1.5 text-sm text-tinta">
                 {persona && <Punto color={persona.color} />}
                 <span className="shrink-0 text-xs font-semibold">{persona?.nombre.split(" ")[0]}</span>
-                <span className={cx("truncate font-medium", x.hecha && "text-tinta-2 line-through")}>{x.nombre}</span>
+                <span title={x.nombre} className={cx("truncate font-medium", x.hecha && "text-tinta-2 line-through")}>{x.nombre}</span>
               </span>
               <span className={cx("block text-xs", d.tarde ? "font-semibold text-error-tinta" : "text-tinta-2")}>{d.texto}</span>
               {x.bloqueo && !x.hecha && <span className="block text-xs text-error-tinta">Bloqueo: {x.bloqueo}</span>}
