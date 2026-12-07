@@ -4,6 +4,7 @@
 // Sin "server-only" para poder probarlo con tsx.
 import type Database from "better-sqlite3";
 import { z } from "zod";
+import "./errores-zod";
 
 type DB = Database.Database;
 
@@ -15,7 +16,7 @@ export const METAS_DEFECTO = {
 export type Metas = typeof METAS_DEFECTO;
 
 export const esquemaMetas = z.object({
-  tolerancia_costo_pct: z.number().int().min(0, "Mínimo 0%").max(100, "Máximo 100%"),
+  tolerancia_costo_pct: z.number().int("Usa un número entero (sin decimales)").min(0, "La tolerancia no puede ser menor que 0%").max(100, "La tolerancia no puede superar 100%"),
 });
 
 export function leerMetas(db: DB): Metas {

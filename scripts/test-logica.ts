@@ -9,6 +9,8 @@ import Database from "better-sqlite3";
 import { MAX_POR_IP, VENTANA_MS, esperaIp, registrarFalloIp, reiniciarLimiteIp } from "../lib/limite-ip";
 import { empresaPorEmail } from "../lib/empresas";
 import { esquemaGasto, esquemaGastoCambio } from "../lib/esquemas";
+import { mensajeZod } from "../lib/errores-zod";
+import { z } from "zod";
 import { FOTO_MAX_BYTES } from "../lib/chat/adjuntos";
 import { ErrorGasto, crearGasto, editarGasto, eliminarGasto, necesitaTipoCambio, recalcularReparto } from "../lib/gastos";
 import { AVISO_PROYECTOS_POR_ETAPA, type EstadoProyecto, leerEtapas, registrarCambioEtapa } from "../lib/etapas";
@@ -2610,6 +2612,19 @@ async function main() {
     assert.equal(esperaIp("2.2.2.2", t0), 0);
     assert.equal(esperaIp("1.1.1.1", t0 + VENTANA_MS), 0);
     reiniciarLimiteIp();
+  });
+
+  await prueba("errores de Zod: solo el mensaje, en español, sin «campo:» ni texto en inglés", async () => {
+    const r = esquemaMetas.safeParse({ tolerancia_costo_pct: 12.5 });
+    assert.ok(!r.success);
+    assert.equal(r.error.issues[0].path.join("."), "tolerancia_costo_pct");
+    assert.equal(mensajeZod(r.error), "Usa un número entero (sin decimales)");
+    assert.equal(mensajeZod(z.object({ a: z.string() }).safeParse({ a: 5 }).error!), "Escribe un texto válido");
+    assert.equal(mensajeZod(z.object({ a: z.number() }).safeParse({}).error!), "Falta un dato obligatorio");
+    assert.equal(mensajeZod(z.object({ a: z.string().min(3) }).safeParse({ a: "x" }).error!), "Debe tener al menos 3 caracteres");
+    const g = esquemaGasto.safeParse({ proyecto_ids: ["p"], item: "x", monto_clp: 999_999_999, envio_clp: 5000 });
+    assert.ok(!g.success);
+    assert.equal(mensajeZod(g.error), "El total de la compra no puede superar $1.000.000.000");
   });
 
   console.log(`\n${ok} pruebas OK${process.exitCode ? " — HAY FALLOS" : ""}`);
