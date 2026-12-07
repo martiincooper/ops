@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { PIN_INICIAL } from "@/lib/pin";
 import { NextRequest, NextResponse } from "next/server";
 import { emailEnUso, requireUsuario } from "@/lib/auth";
 import { getDbControl } from "@/lib/db";
@@ -28,5 +29,5 @@ export const POST = manejar(async (req: NextRequest) => {
   if (enUso) throw new HttpError(409, `Ese email ya existe (${enUso})`);
   const id = randomUUID();
   getDbControl().prepare("INSERT INTO usuarios (id, nombre, email) VALUES (?, ?, ?)").run(id, datos.nombre, datos.email);
-  return NextResponse.json({ id }, { status: 201 });
+  return NextResponse.json({ id, pin_inicial: PIN_INICIAL }, { status: 201 });
 });

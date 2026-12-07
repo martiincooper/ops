@@ -66,6 +66,7 @@ async function cuenta(admin, empresa, email, nombre, rol, pin, supervisores) {
     json: { email, nombre, rol, ...(supervisores ? { supervisores } : {}) },
   });
   assert.equal(r.status, 201, JSON.stringify(r.datos));
+  assert.match(r.datos.pin_inicial, /^\d{6}$/); // el aviso de la pantalla nombra el código inicial
   return { id: r.datos.id, cliente: pin ? await primerIngreso(email, pin) : null };
 }
 
@@ -462,6 +463,16 @@ async function main() {
     assert.equal((await patch({ estado: "rechazado", observacion: "Otro motivo" })).status, 200);
     assert.equal((await ver()).rechazo_motivo, "Otro motivo"); // un segundo rechazo reemplaza al anterior
     assert.equal((await patch({ estado: "aprobado" })).status, 200);
+  });
+  await prueba("una compra rechazada no admite cambiar su estado de pago", async () => {
+    const id = (await ana.cliente.pedir("/api/gastos", { metodo: "POST", json: compra({ item: "Cable rechazado" }) })).datos.id;
+    assert.equal((await admin.pedir(q(`/api/admin/gastos/${id}`, A), { metodo: "PATCH", json: { estado: "rechazado", observacion: "No corresponde" } })).status, 200);
+    const r = await admin.pedir(q(`/api/admin/gastos/${id}/datos`, A), { metodo: "PATCH", json: { estado_pago: "esperando_pago" } });
+    assert.equal(r.status, 409, JSON.stringify(r.datos));
+    assert.match(r.datos.error, /rechazada/);
+    assert.equal((await admin.pedir(q(`/api/admin/gastos/${id}`, A), { metodo: "PATCH", json: { estado: "pendiente" } })).status, 200);
+    assert.equal((await admin.pedir(q(`/api/admin/gastos/${id}/datos`, A), { metodo: "PATCH", json: { estado_pago: "esperando_pago" } })).status, 200);
+    await admin.pedir(q(`/api/admin/gastos/${id}`, A), { metodo: "DELETE" });
   });
   await prueba("estado de pago: por defecto comprada; la persona y la jefatura lo cambian; filtro y grupos de gerencia", async () => {
     const propias = (await ana.cliente.pedir("/api/gastos")).datos.gastos;

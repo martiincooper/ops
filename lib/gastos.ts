@@ -294,6 +294,9 @@ export function editarGasto(
     | { item: string; descripcion: string | null; tipo_costo: TipoCosto; estado_pago: EstadoPago; estado: string }
     | undefined;
   if (!actual) throw new ErrorGasto(404, "Compra no encontrada");
+  if (actual.estado === "rechazado" && c.estado_pago !== undefined && c.estado_pago !== actual.estado_pago) {
+    throw new ErrorGasto(409, "Una compra rechazada no tiene estado de pago que cambiar");
+  }
 
   const filas = db.prepare("SELECT proyecto_id, parte_compra FROM gasto_proyectos WHERE gasto_id = ? ORDER BY proyecto_id").all(gastoId) as {
     proyecto_id: string;

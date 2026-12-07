@@ -60,12 +60,12 @@ export default function Administradores({ yo }: { yo: Yo }) {
         onSubmit={(e) => {
           e.preventDefault();
           ejecutar("nuevo", async () => {
-            await api("/api/admin/administradores", { method: "POST", json: { email, nombre } });
+            const r = await api<{ pin_inicial: string }>("/api/admin/administradores", { method: "POST", json: { email, nombre } });
             await recargar();
             const e2 = email.trim().toLowerCase();
             setEmail("");
             setNombre("");
-            return `${e2} es administrador. Ingresa con el código inicial y deberá cambiarlo. Asígnale supervisados en Equipo.`;
+            return `${e2} es administrador. Su código inicial es ${r.pin_inicial}; deberá cambiarlo al entrar. Asígnale supervisados en Equipo.`;
           });
         }}
         onInvalidCapture={limpiarAviso}
@@ -138,6 +138,7 @@ export default function Administradores({ yo }: { yo: Yo }) {
                               <button
                                 type="button"
                                 disabled={ocupado !== null}
+                                aria-label={`Resetear código de ${a.nombre}`}
                                 onClick={() => patch(a, { resetear_pin: true }, `Código de ${a.email} reseteado.`)}
                                 className="boton-texto min-h-11 px-2.5 py-1 text-xs"
                               >
@@ -147,16 +148,19 @@ export default function Administradores({ yo }: { yo: Yo }) {
                                 type="button"
                                 disabled={ocupado !== null}
                                 onClick={() => patch(a, { activo: false }, `${a.email} desactivado: ya no puede ingresar.`)}
-                                title="Sin acceso; se puede reactivar"
+                                aria-label={`Desactivar ${a.nombre}`}
+                                aria-describedby={`d-desact-${a.id}`}
                                 className="boton-texto min-h-11 px-2.5 py-1 text-xs"
                               >
                                 <Ban size={13} /> Desactivar
                               </button>
+                              <span id={`d-desact-${a.id}`} className="sr-only">Sin acceso; se puede reactivar</span>
                             </>
                           ) : (
                             <button
                               type="button"
                               disabled={ocupado !== null}
+                              aria-label={`Reactivar ${a.nombre}`}
                               onClick={() => patch(a, { activo: true, resetear_pin: true }, `${a.email} reactivado con código inicial.`)}
                               className="min-h-11 rounded-full px-3 py-1 text-xs font-semibold text-marca-tinta hover:bg-marca-suave"
                             >
@@ -172,6 +176,7 @@ export default function Administradores({ yo }: { yo: Yo }) {
                               setConfirmar(confirmar === a.id ? null : a.id);
                             }}
                             aria-expanded={confirmar === a.id}
+                            aria-label={`Eliminar ${a.nombre}`}
                             className="inline-flex min-h-11 items-center gap-1 rounded-full px-3 text-xs font-medium text-tinta-2 hover:bg-error-fondo hover:text-error-tinta"
                           >
                             <Trash2 size={13} /> Eliminar
