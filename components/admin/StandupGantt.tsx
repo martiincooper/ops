@@ -12,6 +12,18 @@ interface Persona {
   id: string;
   nombre: string;
   color: Color;
+  ausente: { motivo: string | null } | null;
+  total: number;
+  entregadas: number;
+  atrasado: boolean;
+  bloqueo: boolean;
+}
+
+interface Kpis {
+  ausentes: { cantidad: number; detalle: { nombre: string; motivo: string | null }[] };
+  subtareas_atrasadas: { cantidad: number; nombres: string[] };
+  con_bloqueo: { cantidad: number; nombres: string[] };
+  objetivos_atrasados: { cantidad: number; nombres: string[] };
 }
 
 interface Objetivo {
@@ -46,6 +58,7 @@ interface Datos {
   feriados: { fecha: string; nombre: string }[];
   equipo: Persona[];
   objetivos: Objetivo[];
+  kpis: Kpis;
 }
 
 // Clases completas (Tailwind solo genera las que ve escritas)
@@ -86,18 +99,25 @@ function Punto({ color }: { color: Color }) {
   return <span aria-hidden="true" className={cx("inline-block h-2.5 w-2.5 shrink-0 rounded-full", PUNTO[color])} />;
 }
 
-export default function StandupGantt({ empresa }: { empresa: string; alcance: Alcance }) {
+export default function StandupGantt({ empresa, alcance }: { empresa: string; alcance: Alcance }) {
   // undefined = ventana por defecto del servidor
   const [desde, setDesde] = useState<string | undefined>(undefined);
-  const base = conEmpresa("/api/admin/objetivos", empresa);
+  const base = conEmpresa("/api/admin/objetivos", empresa, { alcance });
   const { datos, error, cargando, recargar } = useDatos<Datos>(desde ? `${base}${base.includes("?") ? "&" : "?"}desde=${desde}` : base);
   // undefined = cerrado, null = nuevo, Objetivo = edición
   const [editando, setEditando] = useState<Objetivo | null | undefined>(undefined);
   const [agregando, setAgregando] = useState<Objetivo | undefined>(undefined);
   const [verEntregadas, setVerEntregadas] = useState(false);
   const [abierta, setAbierta] = useState<string | null>(null);
+  const [filtro, setFiltro] = useState<string | null>(null);
 
   const porId = new Map((datos?.equipo ?? []).map((p) => [p.id, p]));
+  // El filtro es del cliente: si la persona ya no está en el alcance, equivale a «Todos»
+  const persona = filtro && porId.has(filtro) ? filtro : null;
+  const objetivos = (datos?.objetivos ?? [])
+    .filter((o) => !persona || o.personas.includes(persona) || o.subtareas.some((x) => x.usuario_id === persona))
+    .map((o) => (persona ? { ...o, subtareas: o.subtareas.filter((x) => x.usuario_id === persona) } : o));
+  const sinSupervisados = alcance === "mios" && !!datos && datos.equipo.length === 0;
 
   return (
     <div className="space-y-5">
@@ -119,12 +139,14 @@ export default function StandupGantt({ empresa }: { empresa: string; alcance: Al
           </>
         )}
         <button type="button" onClick={() => setVerEntregadas((v) => !v)} className="boton-suave ml-auto min-h-11">
-          {verEntregadas ? "Ocultar entregadas" : `Ver entregadas (${datos?.objetivos.reduce((n, o) => n + o.subtareas.filter((x) => x.hecha).length, 0) ?? 0})`}
+          {verEntregadas ? "Ocultar entregadas" : `Ver entregadas (${objetivos.reduce((n, o) => n + o.subtareas.filter((x) => x.hecha).length, 0)})`}
         </button>
         <button type="button" onClick={() => setEditando(null)} className="boton-primario !w-auto !py-3 min-h-11">
           <Plus size={18} /> Nuevo objetivo
         </button>
       </div>
+
+      {datos && !sinSupervisados && <Kpis k={datos.kpis} />}
 
       <ul className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-tinta-2" aria-label="Leyenda">
         <li className="flex items-center gap-1.5"><span aria-hidden="true" className="h-3 w-5 rounded-md bg-indigo" />Objetivo</li>
@@ -137,11 +159,12 @@ export default function StandupGantt({ empresa }: { empresa: string; alcance: Al
 
       <Cargando cargando={cargando && !datos} error={error} />
 
-      {datos &&
-        (datos.objetivos.length === 0 ? (
-          <Vacio>Aún no hay objetivos en estas fechas. Crea el primero.</Vacio>
-        ) : (
+      {sinSupervisados ? (
+        <Vacio>No supervisas a nadie en esta empresa. Cambia a «Todo el equipo».</Vacio>
+      ) : (
+        datos && (
           <div className="tarjeta overflow-x-auto p-0">
+            <Filtro equipo={datos.equipo} objetivos={datos.objetivos.length} elegida={persona} onElegir={setFiltro} />
             <div className="min-w-[1040px]">
               <div className="flex border-b border-linea">
                 <div className="w-[380px] shrink-0" />
@@ -149,8 +172,9 @@ export default function StandupGantt({ empresa }: { empresa: string; alcance: Al
                   <Cabecera datos={datos} />
                 </Pista>
               </div>
+              {objetivos.length === 0 && <p className="px-6 py-10 text-center text-sm text-tinta-3">Aún no hay objetivos en estas fechas. Crea el primero.</p>}
               <ul className="divide-y divide-linea">
-                {datos.objetivos.map((o) => {
+                {objetivos.map((o) => {
                   const visibles = o.subtareas.filter((x) => verEntregadas || !x.hecha);
                   return (
                     <li key={o.id} className="bg-suave/60">
@@ -208,13 +232,15 @@ export default function StandupGantt({ empresa }: { empresa: string; alcance: Al
               </ul>
             </div>
           </div>
-        ))}
+        )
+      )}
 
       {datos && agregando && (
         <DialogoSubtarea
           empresa={empresa}
           objetivo={agregando}
           equipo={datos.equipo}
+          preseleccion={persona}
           onCerrar={() => setAgregando(undefined)}
           onGuardado={() => {
             setAgregando(undefined);
@@ -236,6 +262,76 @@ export default function StandupGantt({ empresa }: { empresa: string; alcance: Al
           }}
         />
       )}
+    </div>
+  );
+}
+
+const TARJETA_KPI: { clave: keyof Kpis; nombre: string; clases: string }[] = [
+  { clave: "ausentes", nombre: "Ausentes hoy", clases: "bg-persona-cielo-fondo text-[#075985]" },
+  { clave: "subtareas_atrasadas", nombre: "Subtareas atrasadas", clases: "bg-persona-rosa-fondo text-[#a3175a]" },
+  { clave: "con_bloqueo", nombre: "Con bloqueo", clases: "bg-persona-mango-fondo text-[#8a4b00]" },
+  { clave: "objetivos_atrasados", nombre: "Objetivos atrasados", clases: "bg-indigo-suave text-[#4440c9]" },
+];
+
+function detalleKpi(k: Kpis, clave: keyof Kpis): string {
+  if (clave === "ausentes") return k.ausentes.detalle.map((a) => (a.motivo ? `${a.nombre} · ${a.motivo}` : a.nombre)).join(", ") || "Nadie";
+  return k[clave].nombres.join(", ") || (clave === "objetivos_atrasados" ? "Ninguno" : "Nadie");
+}
+
+function Kpis({ k }: { k: Kpis }) {
+  return (
+    <ul className="flex flex-wrap gap-3" aria-label="Resumen del standup">
+      {TARJETA_KPI.map((t) => (
+        <li key={t.clave} className={cx("box-border min-w-0 flex-[1_1_200px] rounded-[20px] px-5 py-4", t.clases)}>
+          <p className="m-0 text-[13px] font-bold">{t.nombre}</p>
+          <p className="mt-1 text-[30px] font-bold leading-[1.1] text-tinta">{k[t.clave].cantidad}</p>
+          <p className="mt-1 text-[13px] text-tinta">{detalleKpi(k, t.clave)}</p>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** Filtro por persona, al tope de la tarjeta: «Todos» y un botón por persona del alcance. */
+function Filtro({
+  equipo,
+  objetivos,
+  elegida,
+  onElegir,
+}: {
+  equipo: Persona[];
+  objetivos: number;
+  elegida: string | null;
+  onElegir: (id: string | null) => void;
+}) {
+  const base = "min-h-11 rounded-2xl border-2 px-3 py-2 text-left transition";
+  const estilo = (activo: boolean) => cx(base, activo ? "border-indigo bg-indigo-suave" : "border-linea bg-superficie hover:bg-suave");
+  return (
+    <div className="flex flex-wrap gap-2 border-b border-linea p-3" role="group" aria-label="Filtrar por persona">
+      <button type="button" aria-pressed={elegida === null} onClick={() => onElegir(null)} className={estilo(elegida === null)}>
+        <span className="block text-sm font-semibold text-tinta">Todos</span>
+        <span className="block text-xs text-tinta-2">
+          {equipo.length} {equipo.length === 1 ? "persona" : "personas"} · {objetivos} {objetivos === 1 ? "objetivo" : "objetivos"}
+        </span>
+      </button>
+      {equipo.map((p) => (
+        <button key={p.id} type="button" aria-pressed={elegida === p.id} onClick={() => onElegir(p.id)} className={estilo(elegida === p.id)}>
+          <span className="flex items-center gap-1.5 text-sm font-semibold text-tinta">
+            <Punto color={p.color} />
+            {p.nombre}
+          </span>
+          <span className="block text-xs text-tinta-2">
+            {p.ausente
+              ? `No disponible${p.ausente.motivo ? ` · ${p.ausente.motivo}` : ""}`
+              : p.total === 0
+                ? "Sin subtareas"
+                : `${p.entregadas} de ${p.total} entregadas`}
+          </span>
+          {(p.atrasado || p.bloqueo) && (
+            <span className="block text-xs font-bold text-[#b42318]">{[p.atrasado && "Atrasado", p.bloqueo && "Bloqueo"].filter(Boolean).join(" · ")}</span>
+          )}
+        </button>
+      ))}
     </div>
   );
 }
@@ -544,17 +640,19 @@ function DialogoSubtarea({
   empresa,
   objetivo,
   equipo,
+  preseleccion,
   onCerrar,
   onGuardado,
 }: {
   empresa: string;
   objetivo: Objetivo;
   equipo: Persona[];
+  preseleccion: string | null;
   onCerrar: () => void;
   onGuardado: () => void;
 }) {
   const [nombre, setNombre] = useState("");
-  const [persona, setPersona] = useState("");
+  const [persona, setPersona] = useState(preseleccion && objetivo.personas.includes(preseleccion) ? preseleccion : "");
   const [inicio, setInicio] = useState("");
   const [termino, setTermino] = useState("");
   const [ocupado, setOcupado] = useState(false);

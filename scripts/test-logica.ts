@@ -14,7 +14,7 @@ import { ErrorGasto, crearGasto, editarGasto, eliminarGasto, necesitaTipoCambio,
 import { borrarTarea, crearTarea, marcarTarea, tareasAbiertas } from "../lib/tareas";
 import { AVISO_PROYECTOS_POR_ETAPA, type EstadoProyecto, leerEtapas, registrarCambioEtapa } from "../lib/etapas";
 import { borradorCompleto, mesesDelRango, tocarDia } from "../lib/calendario";
-import { ErrorGantt, anteriorPendiente, cerrarObjetivo, comenzarObjetivo, marcarSubtarea, cambiarBloqueoSubtarea, borrarSubtareaAdmin, cambiarSubtareaAdmin, crearSubtareaAdmin, borrarObjetivo, cambiarObjetivo as cambiarObjetivoGantt, borrarSubtarea, cambiarSubtarea, colorDeUsuario, crearSubtarea, objetivosDePersona, resumenObjetivos, validarSubtarea, colorDePersona, crearObjetivo, diasHabilesEntre, feriadosEntre, leerObjetivos, ventana } from "../lib/gantt";
+import { ErrorGantt, anteriorPendiente, cartaStandup, cerrarObjetivo, comenzarObjetivo, marcarSubtarea, cambiarBloqueoSubtarea, borrarSubtareaAdmin, cambiarSubtareaAdmin, crearSubtareaAdmin, borrarObjetivo, cambiarObjetivo as cambiarObjetivoGantt, borrarSubtarea, cambiarSubtarea, colorDeUsuario, crearSubtarea, objetivosDePersona, resumenObjetivos, validarSubtarea, colorDePersona, crearObjetivo, diasHabilesEntre, feriadosEntre, leerObjetivos, ventana } from "../lib/gantt";
 import { errorDeHito, leerHitos } from "../lib/hitos";
 import { esquemaHito } from "../lib/esquemas";
 import { MIGRACIONES_CONTROL, MIGRACIONES_EMPRESA } from "../lib/migraciones";
@@ -155,6 +155,42 @@ async function main() {
     assert.equal(leerObjetivos(g, "2026-12-07").length, 4);
     assert.ok(dentro);
     assert.deepEqual(feriadosEntre(g, v.desde, v.hasta).map((f) => f.fecha), ["2026-12-08"]);
+  });
+  await prueba("Gantt standup: KPIs y campos por persona con hoy fijo; alcance; sin límite de ventana; ignora lo hecho", () => {
+    const g = dbNueva();
+    db2(g);
+    const adm = { id: "a1", nombre: "Adm" };
+    const viejo = crearObjetivo(g, { nombre: "Viejo", fecha_inicio: "2026-09-01", fecha_termino: "2026-09-30", personas: ["u1", "u2"] }, adm);
+    const ok = crearObjetivo(g, { nombre: "Cerrado", fecha_inicio: "2026-09-01", fecha_termino: "2026-09-30", personas: ["u1"] }, adm);
+    const vacio = crearObjetivo(g, { nombre: "Vacío", fecha_inicio: "2026-12-01", fecha_termino: "2026-12-20", personas: [] }, adm);
+    const sub = (id: string, o: string, u: string, fin: string, hecha: boolean, bloqueo: string | null) =>
+      g.prepare("INSERT INTO subtareas (id, objetivo_id, usuario_id, nombre, fecha_inicio, fecha_termino, hecha_en, bloqueo, creado_por_nombre) VALUES (?, ?, ?, 'x', '2026-09-02', ?, ?, ?, 'Adm')")
+        .run(id, o, u, fin, hecha ? "2026-09-10T10:00:00" : null, bloqueo);
+    sub("s1", viejo, "u1", "2026-09-10", false, null); // atrasada de u1, fuera de la ventana
+    sub("s2", viejo, "u1", "2026-09-10", true, null); // hecha: no cuenta
+    sub("s3", viejo, "u2", "2026-12-20", false, "Espera pieza"); // u2 con bloqueo, no atrasada
+    sub("s4", ok, "u1", "2026-09-10", true, null);
+    g.prepare("INSERT INTO ausencias_ooo (id, usuario_id, fecha, dia_completo, motivo) VALUES ('o1', 'u2', '2026-12-07', 1, 'Vacaciones')").run();
+    g.prepare("INSERT INTO ausencias_ooo (id, usuario_id, fecha, dia_completo, hora_inicio, hora_fin, motivo) VALUES ('o2', 'u1', '2026-12-07', 0, '10:00', '11:00', 'Dentista')").run();
+    const v = ventana("2026-12-07");
+    const t = cartaStandup(g, "2026-12-07", v, null);
+    const u1 = t.equipo.find((p) => p.id === "u1")!;
+    const u2 = t.equipo.find((p) => p.id === "u2")!;
+    assert.deepEqual([u1.total, u1.entregadas, u1.atrasado, u1.bloqueo, u1.ausente], [3, 2, true, false, null]);
+    assert.deepEqual([u2.total, u2.entregadas, u2.atrasado, u2.bloqueo, u2.ausente], [1, 0, false, true, { motivo: "Vacaciones" }]);
+    assert.deepEqual(t.kpis.ausentes, { cantidad: 1, detalle: [{ nombre: "Beto", motivo: "Vacaciones" }] });
+    assert.deepEqual(t.kpis.subtareas_atrasadas, { cantidad: 1, nombres: ["Ana"] });
+    assert.deepEqual(t.kpis.con_bloqueo, { cantidad: 1, nombres: ["Beto"] });
+    assert.deepEqual(t.kpis.objetivos_atrasados, { cantidad: 1, nombres: ["Viejo"] }); // "Cerrado" no tiene pendientes
+    assert.deepEqual(t.objetivos.map((o) => o.nombre).sort(), ["Vacío", "Viejo"]); // ventana: Viejo entra por tener pendientes
+    // alcance: solo u2; el color sigue siendo el de todo el equipo
+    const m = cartaStandup(g, "2026-12-07", v, new Set(["u2"]));
+    assert.deepEqual(m.equipo.map((p) => [p.id, p.color]), [["u2", colorDePersona(1)]]);
+    assert.deepEqual(m.objetivos.map((o) => [o.nombre, o.personas, o.subtareas.map((s) => s.id)]), [["Viejo", ["u2"], ["s3"]]]);
+    assert.deepEqual(m.kpis.subtareas_atrasadas, { cantidad: 0, nombres: [] });
+    assert.deepEqual(m.kpis.objetivos_atrasados, { cantidad: 1, nombres: ["Viejo"] });
+    assert.deepEqual(cartaStandup(g, "2026-12-07", v, new Set()).objetivos, []);
+    assert.ok(vacio);
   });
   await prueba("migración v13: tablas, feriados 2027 y borrado en cascada", () => {
     const g = dbNueva();

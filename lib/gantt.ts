@@ -526,3 +526,76 @@ export function cambiarSubtareaAdmin(db: DB, id: string, c: CambioSubtareaAdmin,
 export function borrarSubtareaAdmin(db: DB, id: string): void {
   if (!db.prepare("DELETE FROM subtareas WHERE id = ?").run(id).changes) throw new ErrorGantt(404, "Subtarea no encontrada");
 }
+
+// ───────────────────────────── Capa de standup sobre la carta ─────────────────────────────
+
+export interface PersonaGantt {
+  id: string;
+  nombre: string;
+  color: ColorPersona;
+  ausente: { motivo: string | null } | null;
+  total: number;
+  entregadas: number;
+  atrasado: boolean;
+  bloqueo: boolean;
+}
+
+export interface KpisGantt {
+  ausentes: { cantidad: number; detalle: { nombre: string; motivo: string | null }[] };
+  subtareas_atrasadas: { cantidad: number; nombres: string[] };
+  con_bloqueo: { cantidad: number; nombres: string[] };
+  objetivos_atrasados: { cantidad: number; nombres: string[] };
+}
+
+/**
+ * Carta con su capa de standup. `ids` = personas del alcance (null: todo el equipo activo).
+ * Con alcance acotado solo quedan esas personas, sus subtareas y los objetivos donde participa alguna.
+ * El color es la posición en todo el equipo activo; contadores y KPIs no se limitan a la ventana.
+ */
+export function cartaStandup(db: DB, hoy: string, v: { desde: string; hasta: string }, ids: Set<string> | null) {
+  const activos = equipoActivo(db);
+  const enAlcance = (id: string) => !ids || ids.has(id);
+  const nombres = new Map(activos.map((p) => [p.id, p.nombre]));
+  const restringir = (os: Objetivo[]): Objetivo[] =>
+    ids
+      ? os
+          .filter((o) => o.personas.some(enAlcance))
+          .map((o) => ({ ...o, personas: o.personas.filter(enAlcance), subtareas: o.subtareas.filter((s) => enAlcance(s.usuario_id)) }))
+      : os;
+  const todos = restringir(leerObjetivos(db, hoy));
+  const objetivos = restringir(leerObjetivos(db, hoy, v));
+
+  const ooo = db.prepare("SELECT motivo FROM ausencias_ooo WHERE usuario_id = ? AND fecha = ? AND dia_completo = 1");
+  const subs = todos.flatMap((o) => o.subtareas);
+  const equipo: PersonaGantt[] = activos
+    .map((p, i) => ({ p, i }))
+    .filter(({ p }) => enAlcance(p.id))
+    .map(({ p, i }) => {
+      const mias = subs.filter((s) => s.usuario_id === p.id);
+      const a = ooo.get(p.id, hoy) as { motivo: string | null } | undefined;
+      return {
+        id: p.id,
+        nombre: p.nombre,
+        color: colorDePersona(i),
+        ausente: a ? { motivo: a.motivo || null } : null,
+        total: mias.length,
+        entregadas: mias.filter((s) => s.hecha).length,
+        atrasado: mias.some((s) => !s.hecha && s.fecha_termino < hoy),
+        bloqueo: mias.some((s) => !s.hecha && s.bloqueo !== null),
+      };
+    });
+
+  const tarde = subs.filter((s) => !s.hecha && s.fecha_termino < hoy);
+  const unicos = (xs: string[]) => [...new Set(xs)];
+  const personasTarde = unicos(tarde.map((s) => nombres.get(s.usuario_id) ?? "").filter(Boolean));
+  const bloqueados = equipo.filter((p) => p.bloqueo).map((p) => p.nombre);
+  const objAtrasados = todos.filter((o) => o.fecha_termino < hoy && o.subtareas.some((s) => !s.hecha)).map((o) => o.nombre);
+  const ausentes = equipo.filter((p) => p.ausente);
+  const kpis: KpisGantt = {
+    ausentes: { cantidad: ausentes.length, detalle: ausentes.map((p) => ({ nombre: p.nombre, motivo: p.ausente!.motivo })) },
+    subtareas_atrasadas: { cantidad: tarde.length, nombres: personasTarde },
+    con_bloqueo: { cantidad: bloqueados.length, nombres: bloqueados },
+    objetivos_atrasados: { cantidad: objAtrasados.length, nombres: objAtrasados },
+  };
+  return { equipo, objetivos, kpis };
+}
