@@ -689,6 +689,20 @@ async function main() {
     assert.deepEqual((await lista(A)).datos.objetivos, []);
     assert.equal((await del(admin, D, rD.datos.id)).status, 200);
   });
+  await prueba("Gantt: cada persona conserva su color guardado; quien entra con un nombre que ordena antes no mueve a nadie", async () => {
+    const colores = async () => Object.fromEntries((await admin.pedir(q("/api/admin/objetivos", D, "&alcance=todos"))).datos.equipo.map((p) => [p.nombre, p.color]));
+    const antes = await colores();
+    assert.equal(antes["Dora Pérez"], "cielo");
+    await cuenta(admin, D, "mara@datasheq.com", "Mara Soto", "team");
+    await cuenta(admin, D, "nico@datasheq.com", "Nico Vega", "team");
+    const dos = await colores();
+    assert.deepEqual([dos["Dora Pérez"], dos["Mara Soto"], dos["Nico Vega"]], ["cielo", "mango", "rosa"]);
+    await cuenta(admin, D, "aaron@datasheq.com", "Aarón Abad", "team"); // ordena antes que todos
+    const tres = await colores();
+    assert.deepEqual([tres["Dora Pérez"], tres["Mara Soto"], tres["Nico Vega"]], ["cielo", "mango", "rosa"]);
+    assert.equal(tres["Aarón Abad"], "menta");
+    assert.equal(new Set(Object.values(tres)).size, Object.keys(tres).length); // sin repetidos entre las primeras 12
+  });
   await prueba("Gantt: alcance mios|todos limita equipo, subtareas y objetivos; con KPIs y totales por persona", async () => {
     const get = (cl, alc) => cl.pedir(q("/api/admin/objetivos", A, `&alcance=${alc}`)).then((r) => r.datos);
     const eq = (await get(admin, "todos")).equipo;
