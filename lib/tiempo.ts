@@ -101,6 +101,11 @@ export function sumarDias(fecha: string, dias: number): string {
   return d.toISOString().slice(0, 10);
 }
 
+/** Días de calendario de `desde` a `hasta` (negativo si `hasta` es anterior). */
+export function diasEntre(desde: string, hasta: string): number {
+  return Math.round((Date.parse(`${hasta}T12:00:00Z`) - Date.parse(`${desde}T12:00:00Z`)) / 86_400_000);
+}
+
 /** 0 = domingo … 6 = sábado */
 export function diaSemana(fecha: string): number {
   return new Date(`${fecha}T12:00:00Z`).getUTCDay();
