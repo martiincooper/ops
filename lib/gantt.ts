@@ -216,6 +216,34 @@ function leerSubtareasAdmin(db: DB, hoy: string): Map<string, SubtareaAdmin[]> {
 
 // ───────────────────────────── Subtareas de la persona ─────────────────────────────
 
+/** Estado de una subtarea borrada (todo menos id y objetivo/persona): «Deshacer» la vuelve a crear con esto. */
+export interface EstadoSubtarea {
+  hecha_en: string | null;
+  hecha_por_nombre: string | null;
+  bloqueo: string | null;
+  bloqueo_en: string | null;
+  nota: string | null;
+  nota_por_nombre: string | null;
+  nota_en: string | null;
+  creado_por_nombre: string;
+  de_jefatura: number;
+}
+
+export interface SubtareaBorrada extends EstadoSubtarea, EntradaSubtarea {
+  id: string;
+  objetivo_id: string;
+  usuario_id: string;
+}
+
+const COLUMNAS_ESTADO = ["hecha_en", "hecha_por_nombre", "bloqueo", "bloqueo_en", "nota", "nota_por_nombre", "nota_en", "de_jefatura"] as const;
+
+/** Devuelve la fila a su estado anterior (hecha, bloqueo, nota) tras crearla de nuevo. */
+function aplicarEstado(db: DB, id: string, r: Partial<EstadoSubtarea>): void {
+  const cols = COLUMNAS_ESTADO.filter((c) => r[c] !== undefined);
+  if (cols.length === 0) return;
+  db.prepare(`UPDATE subtareas SET ${cols.map((c) => `${c} = @${c}`).join(", ")} WHERE id = @id`).run({ ...r, id });
+}
+
 export interface EntradaSubtarea {
   nombre: string;
   fecha_inicio: string;
@@ -345,13 +373,20 @@ function asignacion(db: DB, objetivoId: string, usuarioId: string) {
   return o;
 }
 
-export function crearSubtarea(db: DB, objetivoId: string, persona: { id: string; nombre: string }, e: EntradaSubtarea): string {
+export function crearSubtarea(
+  db: DB,
+  objetivoId: string,
+  persona: { id: string; nombre: string },
+  e: EntradaSubtarea,
+  restaurar?: Partial<EstadoSubtarea>,
+): string {
   const o = asignacion(db, objetivoId, persona.id);
   const nombre = validarSubtarea(e, o);
   const id = randomUUID();
   db.prepare(
     "INSERT INTO subtareas (id, objetivo_id, usuario_id, nombre, fecha_inicio, fecha_termino, creado_por_nombre, de_jefatura) VALUES (?, ?, ?, ?, ?, ?, ?, 0)",
-  ).run(id, objetivoId, persona.id, nombre, e.fecha_inicio, e.fecha_termino, persona.nombre);
+  ).run(id, objetivoId, persona.id, nombre, e.fecha_inicio, e.fecha_termino, restaurar?.creado_por_nombre ?? persona.nombre);
+  if (restaurar) aplicarEstado(db, id, restaurar);
   return id;
 }
 
@@ -367,9 +402,12 @@ export function cambiarSubtarea(db: DB, id: string, usuarioId: string, e: Entrad
   db.prepare("UPDATE subtareas SET nombre = ?, fecha_inicio = ?, fecha_termino = ? WHERE id = ?").run(nombre, e.fecha_inicio, e.fecha_termino, id);
 }
 
-export function borrarSubtarea(db: DB, id: string, usuarioId: string): void {
+/** Borra una subtarea propia y devuelve la fila borrada, para poder deshacer. */
+export function borrarSubtarea(db: DB, id: string, usuarioId: string): SubtareaBorrada {
   asignacion(db, subtareaPropia(db, id, usuarioId), usuarioId);
+  const fila = db.prepare("SELECT * FROM subtareas WHERE id = ?").get(id) as SubtareaBorrada;
   db.prepare("DELETE FROM subtareas WHERE id = ?").run(id);
+  return fila;
 }
 
 // ───────────────────────────── Comenzar, marcar y cerrar ─────────────────────────────
@@ -484,6 +522,7 @@ export function crearSubtareaAdmin(
   usuarioId: string,
   e: EntradaSubtarea,
   admin: { nombre: string },
+  restaurar?: Partial<EstadoSubtarea>,
 ): string {
   const o = db.prepare("SELECT fecha_inicio, fecha_termino FROM objetivos WHERE id = ?").get(objetivoId) as
     | { fecha_inicio: string; fecha_termino: string }
@@ -498,8 +537,10 @@ export function crearSubtareaAdmin(
   db.transaction(() => {
     db.prepare(
       "INSERT INTO subtareas (id, objetivo_id, usuario_id, nombre, fecha_inicio, fecha_termino, creado_por_nombre, de_jefatura) VALUES (?, ?, ?, ?, ?, ?, ?, 1)",
-    ).run(id, objetivoId, usuarioId, nombre, e.fecha_inicio, e.fecha_termino, admin.nombre);
-    reabrirSiCerrado(db, objetivoId, usuarioId);
+    ).run(id, objetivoId, usuarioId, nombre, e.fecha_inicio, e.fecha_termino, restaurar?.creado_por_nombre ?? admin.nombre);
+    // Deshacer devuelve la fila como estaba: no reabre un objetivo que se cerró con ella.
+    if (restaurar) aplicarEstado(db, id, restaurar);
+    else reabrirSiCerrado(db, objetivoId, usuarioId);
   })();
   return id;
 }
@@ -545,8 +586,12 @@ export function cambiarSubtareaAdmin(db: DB, id: string, c: CambioSubtareaAdmin,
   })();
 }
 
-export function borrarSubtareaAdmin(db: DB, id: string): void {
-  if (!db.prepare("DELETE FROM subtareas WHERE id = ?").run(id).changes) throw new ErrorGantt(404, "Subtarea no encontrada");
+/** Borra la subtarea y devuelve la fila borrada, para poder deshacer. */
+export function borrarSubtareaAdmin(db: DB, id: string): SubtareaBorrada {
+  const fila = db.prepare("SELECT * FROM subtareas WHERE id = ?").get(id) as SubtareaBorrada | undefined;
+  if (!fila) throw new ErrorGantt(404, "Subtarea no encontrada");
+  db.prepare("DELETE FROM subtareas WHERE id = ?").run(id);
+  return fila;
 }
 
 // ───────────────────────────── Capa de standup sobre la carta ─────────────────────────────

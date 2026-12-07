@@ -1,8 +1,10 @@
 "use client";
 
 import { Check, ChevronLeft, ChevronRight, LoaderCircle, MessageSquare, Plus, Target, Trash2, X } from "lucide-react";
-import { useState } from "react";
-import { ErrorApi, api, cx } from "@/lib/cliente";
+import { useCallback, useState } from "react";
+import Toast, { type AvisoToast } from "@/components/Toast";
+import { ErrorApi, api, cuerpoRestaurarSubtarea, cx } from "@/lib/cliente";
+import type { SubtareaBorrada } from "@/lib/gantt";
 import { diaSemana, fechaLocal, sumarDias } from "@/lib/tiempo";
 import { Cargando, Vacio, conEmpresa, useDatos, type Alcance } from "./comun";
 
@@ -109,6 +111,24 @@ export default function Standup({ empresa, alcance }: { empresa: string; alcance
   const [agregando, setAgregando] = useState<Objetivo | undefined>(undefined);
   const [abierta, setAbierta] = useState<string | null>(null);
   const [filtro, setFiltro] = useState<string | null>(null);
+  const [toast, setToast] = useState<AvisoToast | null>(null);
+  const cerrarToast = useCallback(() => setToast(null), []);
+  // Eliminar una subtarea cuesta poco de deshacer: aviso de 5 s con «Deshacer», que la vuelve a crear igual.
+  const subtareaBorrada = (fila: SubtareaBorrada) =>
+    setToast({
+      texto: "Subtarea eliminada",
+      accion: {
+        etiqueta: "Deshacer",
+        alHacer: () => {
+          api(conEmpresa(`/api/admin/objetivos/${fila.objetivo_id}/subtareas`, empresa), {
+            method: "POST",
+            json: { ...cuerpoRestaurarSubtarea(fila), usuario_id: fila.usuario_id },
+          })
+            .then(recargar)
+            .catch((e: Error) => setToast({ texto: e.message || "No se pudo deshacer", tono: "error" }));
+        },
+      },
+    });
 
   const porId = new Map((datos?.equipo ?? []).map((p) => [p.id, p]));
   // El filtro es del cliente: si la persona ya no está en el alcance, equivale a «Todos»
@@ -219,6 +239,7 @@ export default function Standup({ empresa, alcance }: { empresa: string; alcance
                               abierta={abierta === x.id}
                               onAbrir={() => setAbierta(abierta === x.id ? null : x.id)}
                               onCambio={recargar}
+                              onBorrada={subtareaBorrada}
                             />
                           ))}
                         </ul>
@@ -231,6 +252,8 @@ export default function Standup({ empresa, alcance }: { empresa: string; alcance
           </div>
         )
       )}
+
+      <Toast aviso={toast} onCerrar={cerrarToast} />
 
       {datos && agregando && (
         <DialogoSubtarea
@@ -498,6 +521,7 @@ function FilaSubtarea({
   abierta,
   onAbrir,
   onCambio,
+  onBorrada,
 }: {
   x: Subtarea;
   persona: Persona | undefined;
@@ -506,6 +530,7 @@ function FilaSubtarea({
   abierta: boolean;
   onAbrir: () => void;
   onCambio: () => void;
+  onBorrada: (fila: SubtareaBorrada) => void;
 }) {
   const [nota, setNota] = useState(x.nota ?? "");
   const [ocupado, setOcupado] = useState(false);
@@ -616,7 +641,7 @@ function FilaSubtarea({
             <button
               type="button"
               disabled={ocupado}
-              onClick={() => llamar(() => api(url, { method: "DELETE" }))}
+              onClick={() => llamar(async () => onBorrada((await api<{ subtarea: SubtareaBorrada }>(url, { method: "DELETE" })).subtarea))}
               className="inline-flex min-h-11 items-center gap-1.5 rounded-full px-3 text-sm font-semibold text-error-tinta"
             >
               <Trash2 size={16} /> Eliminar subtarea

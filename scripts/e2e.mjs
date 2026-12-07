@@ -732,6 +732,55 @@ async function main() {
     assert.equal((await ana.cliente.pedir(`/api/subtareas/${sid}`, { metodo: "DELETE" })).status, 404);
     assert.equal((await admin.pedir(q(`/api/admin/objetivos/${oid}`, A), { metodo: "DELETE" })).status, 200);
   });
+  await prueba("Deshacer «Eliminar subtarea» (#102): el DELETE devuelve la fila y un POST con `restaurar` la deja igual salvo el id (ruta del equipo y del admin)", async () => {
+    const eq = (await admin.pedir(q("/api/admin/objetivos", A, "&alcance=todos"))).datos.equipo;
+    const anaId = eq.find((p) => p.nombre.startsWith("Ana")).id;
+    const r = await admin.pedir(q("/api/admin/objetivos", A), { metodo: "POST", json: { nombre: "Deshacer", fecha_inicio: "2026-12-01", fecha_termino: "2026-12-20", personas: [anaId] } });
+    assert.equal(r.status, 201);
+    const oid = r.datos.id;
+    const vista = async () => (await admin.pedir(q("/api/admin/objetivos", A, "&alcance=todos") + "&desde=2026-11-23")).datos.objetivos.find((o) => o.id === oid).subtareas;
+    const sinId = ({ id, ...resto }) => resto;
+    const ok = { nombre: "Cablear", fecha_inicio: "2026-12-02", fecha_termino: "2026-12-04" };
+    const nueva = async () => {
+      const c = await ana.cliente.pedir(`/api/objetivos/${oid}/subtareas`, { metodo: "POST", json: ok });
+      assert.equal(c.status, 201);
+      const id = c.datos.id;
+      assert.equal((await ana.cliente.pedir(`/api/subtareas/${id}`, { metodo: "PATCH", json: { bloqueo: "Falta el módulo" } })).status, 200);
+      assert.equal((await admin.pedir(q(`/api/admin/subtareas/${id}`, A), { metodo: "PATCH", json: { nota: "Ojo con esto" } })).status, 200);
+      return id;
+    };
+    // Equipo
+    let id = await nueva();
+    let antes = (await vista()).find((x) => x.id === id);
+    assert.equal(antes.bloqueo, "Falta el módulo");
+    assert.equal(antes.nota, "Ojo con esto");
+    let d = await ana.cliente.pedir(`/api/subtareas/${id}`, { metodo: "DELETE" });
+    assert.equal(d.status, 200);
+    assert.equal(d.datos.subtarea.id, id);
+    assert.deepEqual(await vista(), []);
+    const { id: _i, objetivo_id: _o, usuario_id: _u, ...resto } = d.datos.subtarea;
+    const { nombre, fecha_inicio, fecha_termino, ...estado } = resto;
+    let p = await ana.cliente.pedir(`/api/objetivos/${oid}/subtareas`, { metodo: "POST", json: { nombre, fecha_inicio, fecha_termino, restaurar: estado } });
+    assert.equal(p.status, 201);
+    let despues = await vista();
+    assert.equal(despues.length, 1);
+    assert.notEqual(despues[0].id, id);
+    assert.deepEqual(sinId(despues[0]), sinId(antes));
+    // Admin
+    id = despues[0].id;
+    antes = despues[0];
+    d = await admin.pedir(q(`/api/admin/subtareas/${id}`, A), { metodo: "DELETE" });
+    assert.equal(d.status, 200);
+    assert.deepEqual(await vista(), []);
+    const { id: _j, objetivo_id: _p, usuario_id: uid, nombre: n2, fecha_inicio: f1, fecha_termino: f2, ...estado2 } = d.datos.subtarea;
+    assert.equal((await ana.cliente.pedir(q(`/api/admin/objetivos/${oid}/subtareas`, A), { metodo: "POST", json: { usuario_id: uid, nombre: n2, fecha_inicio: f1, fecha_termino: f2, restaurar: estado2 } })).status, 403);
+    p = await admin.pedir(q(`/api/admin/objetivos/${oid}/subtareas`, A), { metodo: "POST", json: { usuario_id: uid, nombre: n2, fecha_inicio: f1, fecha_termino: f2, restaurar: estado2 } });
+    assert.equal(p.status, 201);
+    despues = await vista();
+    assert.equal(despues.length, 1);
+    assert.deepEqual(sinId(despues[0]), sinId(antes));
+    assert.equal((await admin.pedir(q(`/api/admin/objetivos/${oid}`, A), { metodo: "DELETE" })).status, 200);
+  });
   await prueba("«Mis objetivos» (#72): planear, comenzar, marcar todo y cerrar; el admin ve las subtareas hechas; reglas 409", async () => {
     const eq = (await admin.pedir(q("/api/admin/objetivos", A, "&alcance=todos"))).datos.equipo;
     const idAna = eq.find((p) => p.nombre.startsWith("Ana")).id;

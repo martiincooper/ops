@@ -1,4 +1,5 @@
 // Utilidades para componentes cliente.
+import type { SubtareaBorrada } from "./gantt";
 
 export class ErrorApi extends Error {
   constructor(public status: number, message: string, public datos: Record<string, unknown> = {}) {
@@ -48,4 +49,10 @@ export const horaDe = (iso: string) => fmtHora.format(new Date(iso));
 
 export function cx(...c: (string | false | null | undefined)[]) {
   return c.filter(Boolean).join(" ");
+}
+
+/** Cuerpo del POST que vuelve a crear una subtarea borrada (misma fila salvo el id): lo usa «Deshacer». */
+export function cuerpoRestaurarSubtarea(f: SubtareaBorrada) {
+  const { id: _id, objetivo_id: _o, usuario_id: _u, nombre, fecha_inicio, fecha_termino, ...restaurar } = f;
+  return { nombre, fecha_inicio, fecha_termino, restaurar };
 }
