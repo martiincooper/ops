@@ -108,6 +108,11 @@ function porcentajes(unico: number, recurrente: number): Record<TipoCostoVista, 
   return { unico: texto(unico, pu, recurrente), recurrente: texto(recurrente, 100 - pu, unico) };
 }
 
+/** Días de atraso de un proyecto «atrasado»: nunca 0 ni NaN aunque falte el dato. */
+function diasAtraso(diasRestantes: number | null | undefined): number {
+  return Math.max(1, -(diasRestantes ?? 0));
+}
+
 /** Entrega frente a lo estimado: «20 d atraso» o «A tiempo (15 d antes)». */
 function textoEntrega(desvio: number): string {
   return desvio > 0 ? `${desvio} d atraso` : desvio < 0 ? `A tiempo (${-desvio} d antes)` : "A tiempo";
@@ -402,7 +407,7 @@ export default async function Exec({ searchParams }: { searchParams: Promise<{ e
   const estadoPlazo = (p: ProyectoEnCurso) =>
     p.situacion === "atrasado" ? (
       <span className="inline-flex items-center gap-1 whitespace-nowrap text-xs font-semibold text-error-tinta">
-        <CircleX size={13} aria-hidden /> {-p.dias_restantes} d atraso
+        <CircleX size={13} aria-hidden /> {diasAtraso(p.dias_restantes)} d atraso
       </span>
     ) : p.situacion === "por_vencer" ? (
       <span className="inline-flex items-center gap-1 whitespace-nowrap text-xs font-semibold text-alerta-tinta">
@@ -618,7 +623,7 @@ export default async function Exec({ searchParams }: { searchParams: Promise<{ e
               </h3>
               <ul className="grid gap-x-10 gap-y-2 md:grid-cols-2" data-pausados>
                 {pipeline.pausados.map((p) => (
-                  <li key={p.id} className="flex items-baseline justify-between gap-2 text-sm">
+                  <li key={p.id} className="flex min-w-0 items-baseline justify-between gap-2 text-sm">
                     <span className="min-w-0 truncate" title={p.nombre}>
                       <span className="whitespace-nowrap font-mono text-xs font-semibold text-marca-tinta">{p.codigo}</span>{" "}
                       <span className="text-tinta-2">{p.nombre}</span>
@@ -1043,7 +1048,7 @@ export default async function Exec({ searchParams }: { searchParams: Promise<{ e
                       </div>
                       {p.situacion === "atrasado" && (
                         <span className="chip mt-1.5 whitespace-nowrap bg-error-fondo text-error-tinta">
-                          <CircleX size={13} aria-hidden /> {-p.dias_restantes} d atraso
+                          <CircleX size={13} aria-hidden /> {diasAtraso(p.dias_restantes)} d atraso
                         </span>
                       )}
                       {p.situacion === "por_vencer" && (
