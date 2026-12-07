@@ -281,3 +281,17 @@ export const esquemaSubtarea = z.object({
 
 /** Marcar o desmarcar una subtarea como hecha. */
 export const esquemaMarcaSubtarea = z.object({ hecha: z.boolean() });
+
+/** Subtarea que el admin agrega a una persona del objetivo. Las reglas las valida lib/gantt. */
+export const esquemaSubtareaAdmin = z.object({
+  nombre: z.string(),
+  usuario_id: z.string().min(1),
+  fecha_inicio: z.string(),
+  fecha_termino: z.string(),
+});
+
+/** Cambio de una subtarea desde el admin: marcarla o guardar / quitar su nota. */
+export const esquemaCambioSubtareaAdmin = z.object({
+  hecha: z.boolean().optional(),
+  nota: z.string().nullable().optional(),
+});

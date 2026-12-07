@@ -731,6 +731,44 @@ async function main() {
     assert.deepEqual((await lista(A)).datos.objetivos, []);
     assert.equal((await del(admin, D, rD.datos.id)).status, 200);
   });
+  await prueba("subtareas desde el admin: agregar, nota, tick, borrar; el GET lo refleja; no admin → 403", async () => {
+    const eq = (await admin.pedir(q("/api/admin/objetivos", A))).datos.equipo;
+    const anaId = eq.find((p) => p.nombre.startsWith("Ana")).id;
+    const betoId = eq.find((p) => p.nombre.startsWith("Beto")).id;
+    const r = await admin.pedir(q("/api/admin/objetivos", A), { metodo: "POST", json: { nombre: "Con subtareas", fecha_inicio: "2026-11-23", fecha_termino: "2026-12-18", personas: [anaId] } });
+    const oid = r.datos.id;
+    const url = (emp = A) => q(`/api/admin/objetivos/${oid}/subtareas`, emp);
+    const ok = { nombre: " Cablear ", usuario_id: anaId, fecha_inicio: "2026-11-30", fecha_termino: "2026-12-04" };
+    const mias = async () => (await admin.pedir(q("/api/admin/objetivos", A) + "&desde=2026-11-23")).datos.objetivos.find((o) => o.id === oid).subtareas;
+    assert.equal((await ana.cliente.pedir(url(), { metodo: "POST", json: ok })).status, 403);
+    assert.equal((await ggA.cliente.pedir(url(), { metodo: "POST", json: ok })).status, 403);
+    assert.equal((await admin.pedir(q("/api/admin/objetivos/no-existe/subtareas", A), { metodo: "POST", json: ok })).status, 404);
+    for (const mal of [{ ...ok, nombre: " " }, { ...ok, fecha_inicio: undefined }, { ...ok, fecha_termino: "2026-12-30" }, { ...ok, usuario_id: betoId }])
+      assert.equal((await admin.pedir(url(), { metodo: "POST", json: mal })).status, 400, JSON.stringify(mal));
+    const c = await admin.pedir(url(), { metodo: "POST", json: ok });
+    assert.equal(c.status, 201, JSON.stringify(c.datos));
+    const sid = c.datos.id;
+    const sub = q(`/api/admin/subtareas/${sid}`, A);
+    let s = (await mias())[0];
+    assert.deepEqual([s.nombre, s.usuario_id, s.hecha, s.de_jefatura, s.fase, s.nota], ["Cablear", anaId, false, true, "plan", null]);
+    assert.ok(s.atraso_dias >= 1, "vencida: atraso en días hábiles (el valor exacto lo cubre la prueba lógica con hoy fijo)");
+    assert.equal((await ana.cliente.pedir(sub, { metodo: "PATCH", json: { nota: "x" } })).status, 403);
+    assert.equal((await admin.pedir(q("/api/admin/subtareas/no-existe", A), { metodo: "PATCH", json: { nota: "x" } })).status, 404);
+    assert.equal((await admin.pedir(sub, { metodo: "PATCH", json: { hecha: true } })).status, 409); // el objetivo aún no comienza
+    assert.equal((await admin.pedir(sub, { metodo: "PATCH", json: { nota: "x".repeat(501) } })).status, 400);
+    assert.equal((await admin.pedir(sub, { metodo: "PATCH", json: { nota: " Ojo " } })).status, 200);
+    assert.equal((await mias())[0].nota, "Ojo");
+    assert.equal((await admin.pedir(sub, { metodo: "PATCH", json: { nota: "Otra" } })).status, 200);
+    assert.equal((await mias())[0].nota, "Otra");
+    assert.equal((await admin.pedir(sub, { metodo: "PATCH", json: { nota: null } })).status, 200);
+    assert.equal((await mias())[0].nota, null);
+    assert.equal((await ana.cliente.pedir(sub, { metodo: "DELETE" })).status, 403);
+    assert.equal((await admin.pedir(q(`/api/admin/subtareas/${sid}`, D), { metodo: "DELETE" })).status, 404);
+    assert.equal((await admin.pedir(sub, { metodo: "DELETE" })).status, 200);
+    assert.deepEqual(await mias(), []);
+    assert.equal((await admin.pedir(sub, { metodo: "DELETE" })).status, 404);
+    assert.equal((await admin.pedir(q(`/api/admin/objetivos/${oid}`, A), { metodo: "DELETE" })).status, 200);
+  });
   await prueba("«Mis objetivos»: cada persona ve solo lo suyo; crea, edita y borra subtareas propias; reglas → 400; ajeno → 404", async () => {
     const eq = (await admin.pedir(q("/api/admin/objetivos", A))).datos.equipo;
     const idDe = (n) => eq.find((p) => p.nombre.startsWith(n)).id;
