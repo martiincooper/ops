@@ -4,6 +4,8 @@ import { ArrowLeft, Bot, Check, FileText, ImagePlus, LoaderCircle, SendHorizonta
 import Link from "next/link";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Avatar } from "@/components/ui";
+import { FOTOS_MAX_POR_SOLICITUD } from "@/lib/chat/adjuntos";
+import { archivoDelError, planificarAdjuntos, textoQuedan } from "@/lib/chat/cupo";
 import { type Modulo, codigoTicket } from "@/lib/chat/modulos";
 import { ErrorApi, api, cx, horaDe } from "@/lib/cliente";
 import { CabeceraPortal, IconoModulo } from "./comun";
@@ -37,8 +39,18 @@ interface Vista {
   botones: boolean;
 }
 
-const FOTOS_MAX = 6;
 const FOTO_MAX_BYTES = 5 * 1024 * 1024;
+
+/** Decodifica la imagen al elegirla: un texto con extensión .png no pasa (el tipo declarado no basta). */
+async function imagenValida(f: File): Promise<boolean> {
+  if (typeof createImageBitmap !== "function") return true;
+  try {
+    (await createImageBitmap(f)).close();
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 const esPdf = (tipo: string) => tipo === "application/pdf";
 /** Tamaño legible de un archivo adjunto (KB o MB). */
@@ -76,7 +88,7 @@ export default function SalaChat({ modulo, nombre, email, esAdmin }: { modulo: M
   const entrada = useRef<HTMLTextAreaElement>(null);
   const alFinal = useRef(true);
   const selector = useRef<HTMLInputElement>(null);
-  const [fotos, setFotos] = useState<{ archivo: File; url: string }[]>([]);
+  const [fotos, setFotos] = useState<{ archivo: File; url: string; error?: string }[]>([]);
   const [ampliada, setAmpliada] = useState<{ id: number; nombre: string } | null>(null);
 
   const aplicar = useCallback((v: Vista, reemplazar: boolean) => {
@@ -128,6 +140,11 @@ export default function SalaChat({ modulo, nombre, email, esAdmin }: { modulo: M
     if (!cargando) window.scrollTo({ top: document.documentElement.scrollHeight });
   }, [cargando]);
 
+  // Al cambiar la bandeja o los avisos el compositor crece: baja para que la tarjeta de resumen quede encima, no debajo
+  useEffect(() => {
+    if (botones) window.scrollTo({ top: document.documentElement.scrollHeight });
+  }, [fotos.length, error, botones]);
+
   // El campo crece con el texto (hasta unas 4 líneas) y vuelve a su alto mínimo al enviar
   useLayoutEffect(() => {
     const el = entrada.current;
@@ -136,18 +153,28 @@ export default function SalaChat({ modulo, nombre, email, esAdmin }: { modulo: M
     el.style.height = `${el.scrollHeight}px`;
   }, [texto]);
 
-  const agregarFotos = (lista: FileList | null) => {
+  /** Archivos que el requerimiento abierto ya tiene (están en `mensajes`). */
+  const solicitudAbierta = solicitudes.find((x) => x.estado === "abierta");
+  const existentes = solicitudAbierta ? mensajes.filter((m) => m.solicitud_id === solicitudAbierta.id).reduce((n, m) => n + (m.adjuntos?.length ?? 0), 0) : 0;
+  const quedan = Math.max(0, FOTOS_MAX_POR_SOLICITUD - existentes - fotos.length);
+
+  const agregarFotos = async (lista: FileList | null) => {
     const nuevas = Array.from(lista ?? []);
     if (selector.current) selector.current.value = "";
     if (!nuevas.length) return;
-    if (fotos.length + nuevas.length > FOTOS_MAX) return setError(`Una solicitud admite como máximo ${FOTOS_MAX} archivos`);
-    if (nuevas.some((f) => f.type !== "application/pdf" && !/^image\/(jpeg|png|webp)$/.test(f.type))) {
-      return setError("Solo se aceptan fotos JPG, PNG o WEBP y documentos PDF");
+    const rechazos: string[] = [];
+    const validas: File[] = [];
+    for (const f of nuevas) {
+      if (f.type !== "application/pdf" && !/^image\/(jpeg|png|webp)$/.test(f.type)) rechazos.push(`«${f.name}» no es JPG, PNG, WEBP ni PDF`);
+      else if (f.size > FOTO_MAX_BYTES) rechazos.push(`«${f.name}» pesa más de 5 MB`);
+      else if (f.type !== "application/pdf" && !(await imagenValida(f))) rechazos.push(`«${f.name}» no es una imagen válida`);
+      else validas.push(f);
     }
-    const grande = nuevas.find((f) => f.size > FOTO_MAX_BYTES);
-    if (grande) return setError(`Cada archivo debe pesar como máximo 5 MB («${grande.name}»)`);
-    setError(null);
-    setFotos((f) => [...f, ...nuevas.map((archivo) => ({ archivo, url: URL.createObjectURL(archivo) }))]);
+    const plan = planificarAdjuntos(existentes, fotos.length, validas);
+    if (plan.aceptadas.length) setFotos((actuales) => [...actuales, ...plan.aceptadas.map((archivo) => ({ archivo, url: URL.createObjectURL(archivo) }))]);
+    const avisos = [...rechazos, ...(plan.aviso ? [plan.aviso] : [])];
+    // Un lote que cupo entero deja el cupo restante a la vista para quien siga adjuntando
+    setError(avisos.length ? avisos.join(". ") : null);
   };
   const quitarFoto = (i: number) =>
     setFotos((f) => {
@@ -192,7 +219,10 @@ export default function SalaChat({ modulo, nombre, email, esAdmin }: { modulo: M
       setMensajes((actuales) => unir(actuales, [r.mensaje]));
       setSolicitudes((s) => (s.some((x) => x.id === r.solicitud.id) ? s : [...s, { ...r.solicitud, iniciada_en: r.mensaje.creado_en }]));
     } catch (e) {
-      setError((e as ErrorApi).message);
+      const mensaje = (e as ErrorApi).message;
+      const nombre = archivoDelError(mensaje);
+      if (nombre) setFotos((actuales) => actuales.map((f) => (f.archivo.name === nombre ? { ...f, error: mensaje } : f)));
+      setError(mensaje);
     } finally {
       setEnviando(false);
       entrada.current?.focus();
@@ -352,10 +382,10 @@ export default function SalaChat({ modulo, nombre, email, esAdmin }: { modulo: M
             <p className="whitespace-pre-wrap break-words [overflow-wrap:anywhere] text-[15px] leading-relaxed text-tinta-2" data-testid="resumen-texto">{resumen}</p>
             {botones && (
               <div className="flex flex-wrap gap-2">
-                <button type="button" onClick={() => pulsar("terminar")} disabled={pulsando} className="boton" data-testid="terminar">
+                <button type="button" onClick={() => pulsar("terminar")} disabled={pulsando} className="boton min-h-11" data-testid="terminar">
                   Terminar
                 </button>
-                <button type="button" onClick={() => pulsar("olvide")} disabled={pulsando} className="boton-suave" data-testid="olvide">
+                <button type="button" onClick={() => pulsar("olvide")} disabled={pulsando} className="boton-suave min-h-11" data-testid="olvide">
                   Se me olvidó algo
                 </button>
               </div>
@@ -383,29 +413,39 @@ export default function SalaChat({ modulo, nombre, email, esAdmin }: { modulo: M
             </div>
           )}
           {fotos.length > 0 && (
-            <ul className="mb-2 flex flex-wrap gap-2" aria-label="Archivos por enviar">
+            <ul className="mb-2 flex gap-2 overflow-x-auto pb-1" aria-label="Archivos por enviar">
               {fotos.map((f, i) => (
-                <li key={f.url} className="relative">
+                <li key={f.url} className="flex shrink-0 items-center gap-1" data-error={f.error ? "1" : undefined}>
                   {f.archivo.type === "application/pdf" ? (
-                    <span className="flex h-16 max-w-[12rem] items-center gap-2 rounded-xl bg-superficie px-3 pr-4 text-sm text-tinta shadow-tarjeta">
+                    <span
+                      title={`${f.archivo.name} · ${tamanoLegible(f.archivo.size)}`}
+                      className={cx("flex h-12 max-w-[11rem] items-center gap-2 rounded-xl bg-superficie px-3 text-sm text-tinta shadow-tarjeta", f.error && "ring-2 ring-error-tinta")}
+                    >
                       <FileText size={20} className="shrink-0" aria-hidden />
-                      <span className="min-w-0 truncate">{f.archivo.name}</span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate">{f.archivo.name}</span>
+                        <span className="block text-xs text-tinta-3">{tamanoLegible(f.archivo.size)}</span>
+                      </span>
                     </span>
                   ) : (
                     // eslint-disable-next-line @next/next/no-img-element
-                    <img src={f.url} alt={f.archivo.name} className="h-16 w-16 rounded-xl object-cover" />
+                    <img src={f.url} alt={f.archivo.name} title={f.archivo.name} className={cx("h-12 w-12 shrink-0 overflow-hidden rounded-xl object-cover text-[0px]", f.error && "ring-2 ring-error-tinta")} />
                   )}
+                  {f.error && <span className="chip bg-error-fondo text-error-tinta">No se pudo enviar</span>}
                   <button
                     type="button"
                     onClick={() => quitarFoto(i)}
                     aria-label={`Quitar ${f.archivo.name}`}
-                    className="absolute -right-1.5 -top-1.5 flex h-6 w-6 items-center justify-center rounded-full bg-tinta text-white"
+                    className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-tinta text-white"
                   >
-                    <X size={14} />
+                    <X size={16} aria-hidden />
                   </button>
                 </li>
               ))}
             </ul>
+          )}
+          {!enviando && existentes + fotos.length > 0 && existentes + fotos.length < FOTOS_MAX_POR_SOLICITUD && (
+            <p className="mb-2 text-xs text-tinta-3" data-testid="cupo">{textoQuedan(quedan)}</p>
           )}
           <form
             className="flex items-end gap-2"
