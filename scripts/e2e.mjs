@@ -689,7 +689,7 @@ async function main() {
     assert.equal((await hitosDe(A, pA)).length, 1);
   });
   await prueba("objetivos con fechas y personas: el admin crea, edita y borra en cada empresa; reglas; otros roles 403; aislados por empresa", async () => {
-    const lista = (emp) => admin.pedir(q("/api/admin/objetivos", emp));
+    const lista = (emp) => admin.pedir(q("/api/admin/objetivos", emp, "&alcance=todos"));
     const post = (cl, emp, json) => cl.pedir(q("/api/admin/objetivos", emp), { metodo: "POST", json });
     const put = (cl, emp, id, json) => cl.pedir(q(`/api/admin/objetivos/${id}`, emp), { metodo: "PUT", json });
     const eqA = (await lista(A)).datos.equipo;
@@ -708,9 +708,9 @@ async function main() {
     assert.equal(l.hoy, hoy);
     assert.equal(l.hasta, l.desde.replace(/.*/, (d) => new Date(Date.parse(`${d}T12:00:00Z`) + 27 * 864e5).toISOString().slice(0, 10)));
     assert.ok(Array.isArray(l.feriados));
-    const lv = (await admin.pedir(q("/api/admin/objetivos", A) + "&desde=2026-11-23")).datos;
+    const lv = (await admin.pedir(q("/api/admin/objetivos", A, "&alcance=todos") + "&desde=2026-11-23")).datos;
     assert.deepEqual([lv.desde, lv.hasta, lv.feriados.map((f) => f.fecha)], ["2026-11-23", "2026-12-20", ["2026-12-08"]]);
-    assert.deepEqual((await admin.pedir(q("/api/admin/objetivos", A) + "&desde=2026-01-05")).datos.objetivos, []); // ventana lejana: sin objetivos ni subtareas pendientes
+    assert.deepEqual((await admin.pedir(q("/api/admin/objetivos", A, "&alcance=todos") + "&desde=2026-01-05")).datos.objetivos, []); // ventana lejana: sin objetivos ni subtareas pendientes
     assert.deepEqual(l.objetivos.map((o) => [o.nombre, o.fecha_inicio, o.fecha_termino, o.personas, o.subtareas.length]), [["Piloto Gantt", "2026-11-23", "2026-12-04", [anaId], 0]]);
     assert.ok(eqA.every((p) => ["cielo", "mango", "rosa", "menta", "violeta", "lima"].includes(p.color)));
     assert.deepEqual((await lista(D)).datos.objetivos, []); // aislado por empresa
@@ -731,15 +731,44 @@ async function main() {
     assert.deepEqual((await lista(A)).datos.objetivos, []);
     assert.equal((await del(admin, D, rD.datos.id)).status, 200);
   });
+  await prueba("Gantt: alcance mios|todos limita equipo, subtareas y objetivos; con KPIs y totales por persona", async () => {
+    const get = (cl, alc) => cl.pedir(q("/api/admin/objetivos", A, `&alcance=${alc}`)).then((r) => r.datos);
+    const eq = (await get(admin, "todos")).equipo;
+    const anaG = eq.find((p) => p.nombre.startsWith("Ana"));
+    const betoG = eq.find((p) => p.nombre.startsWith("Beto"));
+    const mk = async (nombre, personas) =>
+      (await admin.pedir(q("/api/admin/objetivos", A), { metodo: "POST", json: { nombre, fecha_inicio: "2026-11-23", fecha_termino: "2026-12-18", personas } })).datos.id;
+    const oAna = await mk("Solo Ana G", [anaG.id]);
+    const oBeto = await mk("Solo Beto G", [betoG.id]);
+    const oAmbos = await mk("Ambos G", [anaG.id, betoG.id]);
+    const oNadie = await mk("Nadie G", []);
+    await admin.pedir(q(`/api/admin/objetivos/${oAmbos}/subtareas`, A), { metodo: "POST", json: { nombre: "De Beto", usuario_id: betoG.id, fecha_inicio: "2026-11-24", fecha_termino: "2026-11-25" } });
+    await admin.pedir(q(`/api/admin/objetivos/${oAmbos}/subtareas`, A), { metodo: "POST", json: { nombre: "De Ana", usuario_id: anaG.id, fecha_inicio: "2026-11-24", fecha_termino: "2026-11-25" } });
+    const nombres = (d) => d.objetivos.map((o) => o.nombre).sort();
+    const m1 = await get(admin, "mios");
+    assert.deepEqual(m1.equipo.map((p) => p.id), [anaG.id]);
+    assert.deepEqual(nombres(m1), ["Ambos G", "Solo Ana G"]);
+    assert.deepEqual(m1.objetivos.find((o) => o.nombre === "Ambos G").subtareas.map((s) => s.nombre), ["De Ana"]);
+    assert.equal(m1.equipo[0].color, eq.find((p) => p.id === anaG.id).color); // el color no depende del alcance
+    assert.deepEqual([m1.equipo[0].total, m1.equipo[0].entregadas, m1.equipo[0].atrasado, m1.equipo[0].bloqueo], [1, 0, true, false]);
+    assert.equal(m1.kpis.subtareas_atrasadas.cantidad, 1);
+    const m2 = await get(admin2, "mios");
+    assert.deepEqual(m2.equipo.map((p) => p.id), [betoG.id]);
+    assert.deepEqual(nombres(m2), ["Ambos G", "Solo Beto G"]);
+    const t = await get(admin, "todos");
+    assert.deepEqual(nombres(t), ["Ambos G", "Nadie G", "Solo Ana G", "Solo Beto G"]);
+    assert.equal(t.kpis.subtareas_atrasadas.cantidad, 2);
+    for (const id of [oAna, oBeto, oAmbos, oNadie]) await admin.pedir(q(`/api/admin/objetivos/${id}`, A), { metodo: "DELETE" });
+  });
   await prueba("subtareas desde el admin: agregar, nota, tick, borrar; el GET lo refleja; no admin → 403", async () => {
-    const eq = (await admin.pedir(q("/api/admin/objetivos", A))).datos.equipo;
+    const eq = (await admin.pedir(q("/api/admin/objetivos", A, "&alcance=todos"))).datos.equipo;
     const anaId = eq.find((p) => p.nombre.startsWith("Ana")).id;
     const betoId = eq.find((p) => p.nombre.startsWith("Beto")).id;
     const r = await admin.pedir(q("/api/admin/objetivos", A), { metodo: "POST", json: { nombre: "Con subtareas", fecha_inicio: "2026-11-23", fecha_termino: "2026-12-18", personas: [anaId] } });
     const oid = r.datos.id;
     const url = (emp = A) => q(`/api/admin/objetivos/${oid}/subtareas`, emp);
     const ok = { nombre: " Cablear ", usuario_id: anaId, fecha_inicio: "2026-11-30", fecha_termino: "2026-12-04" };
-    const mias = async () => (await admin.pedir(q("/api/admin/objetivos", A) + "&desde=2026-11-23")).datos.objetivos.find((o) => o.id === oid).subtareas;
+    const mias = async () => (await admin.pedir(q("/api/admin/objetivos", A, "&alcance=todos") + "&desde=2026-11-23")).datos.objetivos.find((o) => o.id === oid).subtareas;
     assert.equal((await ana.cliente.pedir(url(), { metodo: "POST", json: ok })).status, 403);
     assert.equal((await ggA.cliente.pedir(url(), { metodo: "POST", json: ok })).status, 403);
     assert.equal((await admin.pedir(q("/api/admin/objetivos/no-existe/subtareas", A), { metodo: "POST", json: ok })).status, 404);
@@ -770,7 +799,7 @@ async function main() {
     assert.equal((await admin.pedir(q(`/api/admin/objetivos/${oid}`, A), { metodo: "DELETE" })).status, 200);
   });
   await prueba("«Mis objetivos»: cada persona ve solo lo suyo; crea, edita y borra subtareas propias; reglas → 400; ajeno → 404", async () => {
-    const eq = (await admin.pedir(q("/api/admin/objetivos", A))).datos.equipo;
+    const eq = (await admin.pedir(q("/api/admin/objetivos", A, "&alcance=todos"))).datos.equipo;
     const idDe = (n) => eq.find((p) => p.nombre.startsWith(n)).id;
     const r = await admin.pedir(q("/api/admin/objetivos", A), { metodo: "POST", json: { nombre: "Solo Ana", fecha_inicio: "2026-12-01", fecha_termino: "2026-12-20", personas: [idDe("Ana")] } });
     assert.equal(r.status, 201);
@@ -804,7 +833,7 @@ async function main() {
     assert.equal((await admin.pedir(q(`/api/admin/objetivos/${oid}`, A), { metodo: "DELETE" })).status, 200);
   });
   await prueba("«Mis objetivos» (#72): planear, comenzar, marcar todo y cerrar; el admin ve las subtareas hechas; reglas 409", async () => {
-    const eq = (await admin.pedir(q("/api/admin/objetivos", A))).datos.equipo;
+    const eq = (await admin.pedir(q("/api/admin/objetivos", A, "&alcance=todos"))).datos.equipo;
     const idAna = eq.find((p) => p.nombre.startsWith("Ana")).id;
     const crear = async (nombre, ini, fin) => (await admin.pedir(q("/api/admin/objetivos", A), { metodo: "POST", json: { nombre, fecha_inicio: ini, fecha_termino: fin, personas: [idAna] } })).datos.id;
     const antes = await crear("Antes", "2026-11-02", "2026-11-13");
@@ -861,7 +890,7 @@ async function main() {
     assert.equal((await patch(a, false)).status, 409);
     assert.equal((await bloq(ana.cliente, b, "x")).status, 409); // cerrado
     assert.equal((await sub(oid, "Tarde", "2026-12-02", "2026-12-04")).status, 409);
-    const ad = (await admin.pedir(q("/api/admin/objetivos", A) + "&desde=2026-11-23")).datos.objetivos.find((x) => x.id === oid);
+    const ad = (await admin.pedir(q("/api/admin/objetivos", A, "&alcance=todos") + "&desde=2026-11-23")).datos.objetivos.find((x) => x.id === oid);
     assert.deepEqual(ad.subtareas.map((x) => [x.nombre, x.hecha]), [["Uno", true], ["Dos", true]]);
     for (const id of [antes, oid, futuro]) assert.equal((await admin.pedir(q(`/api/admin/objetivos/${id}`, A), { metodo: "DELETE" })).status, 200);
   });
