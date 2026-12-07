@@ -1,12 +1,14 @@
 import { z } from "zod";
+import "./errores-zod";
 import { esFechaValida } from "./tiempo";
 
-const texto = (max: number) => z.string().trim().min(1, "Requerido").max(max, `Máximo ${max} caracteres`);
-const fecha = z.string().refine(esFechaValida, "Fecha inválida (YYYY-MM-DD)");
-const pin = z.string().regex(/^\d{6}$/, "El código debe tener 6 dígitos");
+const texto = (max: number, quien = "El nombre") =>
+  z.string().trim().min(1, `${quien} es obligatorio`).max(max, `${quien} puede tener hasta ${max} caracteres`);
+const fecha = z.string().refine(esFechaValida, "Fecha inválida: usa el formato AAAA-MM-DD");
+const pin = z.string().regex(/^\d{6}$/, "El PIN debe tener 6 dígitos");
 
 export const esquemaLogin = z.object({
-  email: z.string().trim().toLowerCase().pipe(z.email("Email inválido")),
+  email: z.string().trim().toLowerCase().pipe(z.email("Escribe un email válido")),
   pin,
 });
 
@@ -20,7 +22,7 @@ const proyectosDe = (max: number) =>
   z
     .array(z.string().min(1))
     .min(1, "Elige al menos un proyecto")
-    .max(max, `Máximo ${max} proyectos`)
+    .max(max, `Puedes elegir hasta ${max} proyectos`)
     .transform((ids) => [...new Set(ids)]);
 
 const conProyectoUnico = (v: unknown) => {
@@ -34,14 +36,14 @@ const conProyectoUnico = (v: unknown) => {
 /** Día no disponible (día completo). Campos de versiones anteriores (dia_completo, horas) se ignoran. */
 export const esquemaNoDisponible = z.object({
   fecha,
-  motivo: z.string().trim().max(200).optional().nullable(),
+  motivo: z.string().trim().max(200, "El motivo puede tener hasta 200 caracteres").optional().nullable(),
 });
 
 const montoClp = z.coerce
-  .number({ error: "Monto inválido" })
-  .int("Los montos en CLP no llevan decimales")
-  .min(0, "Monto inválido")
-  .max(1_000_000_000, "Monto fuera de rango");
+  .number({ error: "Escribe un monto válido" })
+  .int("Usa un número entero (sin decimales)")
+  .min(0, "El monto no puede ser negativo")
+  .max(1_000_000_000, "El monto no puede superar $1.000.000.000");
 
 export const TIPOS_COSTO = ["unico", "diario", "mensual", "anual"] as const;
 export type TipoCosto = (typeof TIPOS_COSTO)[number];
@@ -55,10 +57,10 @@ export type EstadoPago = (typeof ESTADOS_PAGO)[number];
 
 /** Monto en dólares: hasta 2 decimales (centavos) y hasta US$ 1 millón. */
 const montoUsd = z.coerce
-  .number({ error: "Monto inválido" })
-  .min(0, "Monto inválido")
-  .max(1_000_000, "Monto fuera de rango")
-  .refine((n) => Math.abs(n * 100 - Math.round(n * 100)) < 1e-6, "Los montos en dólares llevan hasta 2 decimales");
+  .number({ error: "Escribe un monto válido" })
+  .min(0, "El monto no puede ser negativo")
+  .max(1_000_000, "El monto no puede superar US$ 1.000.000")
+  .refine((n) => Math.abs(n * 100 - Math.round(n * 100)) < 1e-6, "Los montos en dólares llevan hasta 2 decimales (centavos)");
 
 /**
  * Campos de una compra. monto_clp es la compra; envío e impuesto son partes aparte que suman al total. Cada monto puede
@@ -66,26 +68,26 @@ const montoUsd = z.coerce
  */
 const camposGasto = {
   proyecto_ids: proyectosDe(10),
-  item: texto(120),
-  descripcion: z.string().trim().max(500, "Máximo 500 caracteres").optional().nullable(),
+  item: texto(120, "El nombre de la compra"),
+  descripcion: z.string().trim().max(500, "La descripción puede tener hasta 500 caracteres").optional().nullable(),
   monto_clp: montoClp.refine((n) => n > 0, "El monto debe ser mayor a 0").optional(),
   monto_usd: montoUsd.refine((n) => n > 0, "El monto debe ser mayor a 0").optional().nullable(),
   envio_clp: montoClp.optional().nullable(),
   envio_usd: montoUsd.optional().nullable(),
   impuesto_clp: montoClp.optional().nullable(),
   impuesto_usd: montoUsd.optional().nullable(),
-  tipo_costo: z.enum(TIPOS_COSTO, { error: "Tipo de costo inválido" }).optional(),
-  estado_pago: z.enum(ESTADOS_PAGO, { error: "Estado de pago inválido" }).optional(),
+  tipo_costo: z.enum(TIPOS_COSTO, { error: "Elige un tipo de costo válido" }).optional(),
+  estado_pago: z.enum(ESTADOS_PAGO, { error: "Elige un estado de pago válido" }).optional(),
   // Reparto por montos: lo asignado de la compra a cada proyecto, en la moneda del monto (null = partes iguales).
   // Que traiga los proyectos de la compra y sume el monto se valida al guardar (lib/gastos).
   reparto: z
     .array(
       z.object({
         proyecto_id: z.string().min(1),
-        monto: z.coerce.number({ error: "Monto inválido" }).positive("Cada proyecto debe llevar un monto mayor a 0").max(1_000_000_000, "Monto fuera de rango"),
+        monto: z.coerce.number({ error: "Escribe un monto válido" }).positive("Cada proyecto debe llevar un monto mayor a 0").max(1_000_000_000, "El monto no puede superar $1.000.000.000"),
       }),
     )
-    .max(10, "Máximo 10 proyectos")
+    .max(10, "Puedes repartir entre hasta 10 proyectos")
     .optional()
     .nullable(),
 };
@@ -104,7 +106,7 @@ export const esquemaGasto = z.preprocess(
   z
     .object(camposGasto)
     .refine((v) => v.monto_clp !== undefined || typeof v.monto_usd === "number", { message: "Ingresa el monto de la compra", path: ["monto_clp"] })
-    .refine(totalEnRango, { message: "Monto fuera de rango", path: ["envio_clp"] }),
+    .refine(totalEnRango, { message: "El total de la compra no puede superar $1.000.000.000", path: ["monto_clp"] }),
 );
 
 /**
@@ -116,12 +118,12 @@ export const esquemaGastoCambio = z.preprocess(
   z
     .object(camposGasto)
     .partial()
-    .refine(totalEnRango, { message: "Monto fuera de rango", path: ["envio_clp"] })
-    .refine((v) => Object.values(v).some((x) => x !== undefined), "Nada que cambiar"),
+    .refine(totalEnRango, { message: "El total de la compra no puede superar $1.000.000.000", path: ["monto_clp"] })
+    .refine((v) => Object.values(v).some((x) => x !== undefined), "No hay nada que cambiar"),
 );
 
-const emailNormalizado = z.string().trim().toLowerCase().pipe(z.email("Email inválido"));
-const listaIds = z.array(z.string().min(1)).max(20);
+const emailNormalizado = z.string().trim().toLowerCase().pipe(z.email("Escribe un email válido"));
+const listaIds = z.array(z.string().min(1)).max(20, "Puedes elegir hasta 20 administradores");
 
 /** Cuenta de una empresa: equipo o gerencia. Los supervisores (administradores) aplican al equipo. */
 export const esquemaUsuarioNuevo = z.object({
@@ -154,10 +156,10 @@ export const esquemaAdminCambio = z.object({
 export const esquemaValidacionGasto = z
   .object({
     estado: z.enum(["aprobado", "rechazado", "pendiente"]),
-    observacion: z.string().trim().max(300).optional().nullable(),
+    observacion: z.string().trim().max(300, "El motivo puede tener hasta 300 caracteres").optional().nullable(),
   })
   .refine((v) => v.estado !== "rechazado" || !!v.observacion, {
-    message: "Indica el motivo del rechazo",
+    message: "Escribe el motivo del rechazo",
     path: ["observacion"],
   });
 
@@ -167,7 +169,7 @@ const codigoProyecto = z
   .string()
   .trim()
   .toUpperCase()
-  .regex(/^[A-Z0-9][A-Z0-9-]{1,23}$/, "Código: letras, números y guiones (ej. AETH-SEN-01)");
+  .regex(/^[A-Z0-9][A-Z0-9-]{1,23}$/, "El código debe tener entre 2 y 24 caracteres: letras, números y guiones (ej. AET-SEN-01)");
 
 export const esquemaProyectoNuevo = z
   .object({
@@ -187,8 +189,8 @@ export const esquemaProyectoNuevo = z
 export const esquemaEtapas = z.object({
   etapas: z
     .array(z.object({ id: z.number().int().positive(), desde: fecha }))
-    .min(1, "Sin etapas")
-    .max(100),
+    .min(1, "Falta al menos una etapa")
+    .max(100, "Puede haber hasta 100 etapas"),
 });
 
 /** Edición de un proyecto: solo los campos enviados cambian. */
@@ -203,11 +205,11 @@ export const esquemaProyectoCambio = z.object({
 
 /** Hito de un proyecto: algo ya logrado en una etapa de desarrollo. */
 export const esquemaHito = z.object({
-  titulo: texto(120),
+  titulo: texto(120, "El título"),
   detalle: z
     .string()
     .trim()
-    .max(1000, "Máximo 1000 caracteres")
+    .max(1000, "El detalle puede tener hasta 1000 caracteres")
     .optional()
     .nullable()
     .transform((v) => v || null),

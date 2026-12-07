@@ -1,6 +1,7 @@
 import "server-only";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
+import { mensajeZod } from "./errores-zod";
 
 export class HttpError extends Error {
   constructor(
@@ -25,12 +26,7 @@ export function manejar<C = unknown>(fn: Handler<C>): Handler<C> {
         return NextResponse.json({ error: e.message, ...e.extra }, { status: e.status });
       }
       if (e instanceof z.ZodError) {
-        const primero = e.issues[0];
-        const campo = primero?.path.join(".");
-        return NextResponse.json(
-          { error: primero ? `${campo ? campo + ": " : ""}${primero.message}` : "Datos inválidos" },
-          { status: 400 },
-        );
+        return NextResponse.json({ error: mensajeZod(e) }, { status: 400 });
       }
       console.error("[aether-ops]", req.method, req.nextUrl.pathname, e);
       return NextResponse.json({ error: "Error interno" }, { status: 500 });

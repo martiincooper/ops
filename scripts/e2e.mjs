@@ -312,6 +312,27 @@ async function main() {
     assert.equal(await mal({ proyecto_ids: [] }), 400);
     assert.equal(await mal({ proyecto_ids: [pA, pD] }), 400);
   });
+  await prueba("Zod errors: mensajes en español, sin «campo:» ni inglés", async () => {
+    const limpio = (r, esperado) => {
+      assert.equal(r.status, 400, JSON.stringify(r.datos));
+      const e = r.datos.error;
+      assert.ok(!/^[a-z_]+: /.test(e), e);
+      assert.ok(!/Invalid|expected|received/i.test(e), e);
+      if (esperado) assert.equal(e, esperado);
+    };
+    limpio(await admin.pedir(q("/api/admin/usuarios", A), { metodo: "POST", json: { email: "z@aether-tech.dev", nombre: " ", rol: "team" } }), "El nombre es obligatorio");
+    limpio(
+      await admin.pedir(q("/api/admin/proyectos", A), { metodo: "POST", json: { presupuesto_clp: 1000, fecha_inicio: "2026-09-01", fecha_entrega_objetivo: "2026-12-15", codigo: "A", nombre: "x" } }),
+      "El código debe tener entre 2 y 24 caracteres: letras, números y guiones (ej. AET-SEN-01)",
+    );
+    limpio(await admin.pedir(q(`/api/admin/gastos/${anaGastoId}`, A), { metodo: "PATCH", json: { estado: "rechazado", observacion: "   " } }), "Escribe el motivo del rechazo");
+    limpio(await admin.pedir(q("/api/admin/metas", A), { metodo: "PUT", json: { tolerancia_costo_pct: 12.5 } }), "Usa un número entero (sin decimales)");
+    limpio(await ana.cliente.pedir("/api/gastos", { metodo: "POST", json: compra({ monto_clp: 99_999_999_999 }) }), "El monto no puede superar $1.000.000.000");
+  });
+  await prueba("compra + envío sobre el tope: el error habla del total", async () => {
+    const r = await ana.cliente.pedir("/api/gastos", { metodo: "POST", json: compra({ monto_clp: 1_000_000_000, envio_clp: 5000 }) });
+    assert.deepEqual([r.status, r.datos.error], [400, "El total de la compra no puede superar $1.000.000.000"]);
+  });
   await prueba("la otra empresa registra sus compras aparte", async () => {
     const r = await dora.cliente.pedir("/api/gastos", { metodo: "POST", json: compra({ proyecto_ids: [pD] }) });
     assert.equal(r.status, 201, JSON.stringify(r.datos));
