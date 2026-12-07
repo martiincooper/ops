@@ -14,7 +14,7 @@ const REFRESCO_MS = 15_000;
  * Las salas activas que creó el administrador, en orden, y si tienen una solicitud abierta (actualizado cada 15
  * segundos). Las que aún no tienen un repositorio verificado salen en gris, «Próximamente», y no se pueden abrir.
  */
-export default function Portal({ nombre, aviso }: { nombre: string; aviso?: string }) {
+export default function Portal({ nombre, aviso, esAdmin = false }: { nombre: string; aviso?: string; esAdmin?: boolean }) {
   const [salas, setSalas] = useState<EstadoSala[] | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -152,9 +152,16 @@ export default function Portal({ nombre, aviso }: { nombre: string; aviso?: stri
                 {s.abierta ? "Unirse a la conversación" : "Entrar a la sala"} <ArrowRight size={16} aria-hidden />
               </Link>
             ) : (
-              <button type="button" disabled className="boton mt-4 self-start">
-                Aún no disponible
-              </button>
+              <div className="mt-4 flex flex-wrap items-center gap-3">
+                <button type="button" disabled className="boton self-start">
+                  Aún no disponible
+                </button>
+                {esAdmin && (
+                  <Link href="/admin?vista=chat" className="boton-suave min-h-11">
+                    Vincular repositorio
+                  </Link>
+                )}
+              </div>
             )}
           </li>
         ))}

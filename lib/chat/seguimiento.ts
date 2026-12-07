@@ -173,10 +173,11 @@ export async function sincronizar(
 }
 
 // ── Estado para mostrar
-export type EstadoVisible = "pendiente" | "abierto" | "en_curso" | "cerrado" | "descartado";
+export type EstadoVisible = "pendiente" | "guardado" | "abierto" | "en_curso" | "cerrado" | "descartado";
 
 export const NOMBRE_ESTADO: Record<EstadoVisible, string> = {
   pendiente: "Pendiente de envío",
+  guardado: "Se enviará al activar",
   abierto: "Abierto",
   en_curso: "En curso",
   cerrado: "Cerrado",

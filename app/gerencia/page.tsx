@@ -18,7 +18,7 @@ export default async function Gerencia({ searchParams }: { searchParams: Promise
   return (
     <div className="min-h-dvh">
       <CabeceraPortal nombre={u.nombre} subtitulo={`${u.nombre} · ${fechaLarga(hoyLocal())}`} esAdmin={u.rol === "admin"} />
-      <Portal nombre={u.nombre} aviso={aviso ? AVISOS[aviso] : undefined} />
+      <Portal nombre={u.nombre} aviso={aviso ? AVISOS[aviso] : undefined} esAdmin={u.rol === "admin"} />
     </div>
   );
 }

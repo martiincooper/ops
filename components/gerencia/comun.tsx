@@ -22,6 +22,7 @@ export function IconoModulo({ color, tamano = 22, className }: { clave?: string;
 
 const ESTADO_ISSUE: Record<EstadoVisible, { clase: string; Icono: typeof Clock }> = {
   pendiente: { clase: "bg-alerta-fondo text-alerta-tinta", Icono: Clock },
+  guardado: { clase: "bg-pastel-azul text-pastel-azul-tinta", Icono: Clock },
   abierto: { clase: "bg-marca-suave text-marca-tinta", Icono: CircleDot },
   en_curso: { clase: "bg-pastel-azul text-pastel-azul-tinta", Icono: Wrench },
   cerrado: { clase: "bg-ok-fondo text-ok-tinta", Icono: CircleCheck },

@@ -43,17 +43,26 @@ export const GET = manejar(async (req) => {
         LIMIT 300`,
     )
     .all() as Fila[];
+  const historial = filas.map((f) => {
+    // sala propuesta: la especificación espera en ops a que se active el módulo (no es un error)
+    const guardado = f.estado === "terminada" && !!f.titulo && !f.issue_numero && moduloPorClave(db, f.sala)?.estado_modulo === "propuesto";
+    return {
+      ...f,
+      ticket: codigoTicket(f.ticket),
+      estado_issue: f.estado !== "terminada" ? null : guardado ? ("guardado" as const) : estadoVisible(f),
+      guardado,
+    };
+  });
   return NextResponse.json({
+    resumen: {
+      terminadas: historial.filter((f) => f.estado === "terminada").length,
+      pendientes: historial.filter((f) => f.estado === "terminada" && !f.issue_numero && !f.guardado).length,
+      guardadas: historial.filter((f) => f.guardado).length,
+    },
     salas: estadoSalas(db, true),
     archivadas: listarModulos(db, true),
     nombres: Object.fromEntries(todosLosModulos(db).map((m) => [m.clave, m.nombre])),
-    historial: filas.map((f) => ({
-      ...f,
-      ticket: codigoTicket(f.ticket),
-      estado_issue: f.estado === "terminada" ? estadoVisible(f) : null,
-      // sala propuesta: la especificación espera en ops a que se active el módulo (no es un error)
-      guardado: f.estado === "terminada" && !!f.titulo && !f.issue_numero && moduloPorClave(db, f.sala)?.estado_modulo === "propuesto",
-    })),
+    historial,
     seguimiento,
     config: {
       github: githubConfigurado(),

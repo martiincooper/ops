@@ -1781,6 +1781,10 @@ async function main() {
     assert.ok(JSON.stringify(mis).includes('"guardado":true'));
     const panel = (await gAdmin.pedir("/api/admin/chat")).datos;
     assert.ok(panel.historial.some((f) => f.sala === "c-prueba" && f.guardado));
+    // #133: la especificación guardada no cuenta como Issue pendiente
+    assert.equal(panel.resumen.pendientes, 0);
+    assert.ok(panel.resumen.guardadas >= 1);
+    assert.equal(panel.historial.find((f) => f.sala === "c-prueba" && f.guardado).estado_issue, "guardado");
   });
 
   await prueba("módulos propuestos (#49): el admin ve la lista y el detalle (spec, CONTEXT.md, ADR, foto, transcripción) y descarga .md y .zip; los demás, 403", async () => {
