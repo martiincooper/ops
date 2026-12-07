@@ -14,7 +14,7 @@ import { ErrorGasto, crearGasto, editarGasto, eliminarGasto, necesitaTipoCambio,
 import { borrarTarea, crearTarea, marcarTarea, tareasAbiertas } from "../lib/tareas";
 import { AVISO_PROYECTOS_POR_ETAPA, type EstadoProyecto, leerEtapas, registrarCambioEtapa } from "../lib/etapas";
 import { borradorCompleto, mesesDelRango, tocarDia } from "../lib/calendario";
-import { ErrorGantt, anteriorPendiente, cerrarObjetivo, comenzarObjetivo, marcarSubtarea, borrarSubtareaAdmin, cambiarSubtareaAdmin, crearSubtareaAdmin, borrarObjetivo, cambiarObjetivo as cambiarObjetivoGantt, borrarSubtarea, cambiarSubtarea, colorDeUsuario, crearSubtarea, objetivosDePersona, resumenObjetivos, validarSubtarea, colorDePersona, crearObjetivo, diasHabilesEntre, feriadosEntre, leerObjetivos, ventana } from "../lib/gantt";
+import { ErrorGantt, anteriorPendiente, cerrarObjetivo, comenzarObjetivo, marcarSubtarea, cambiarBloqueoSubtarea, borrarSubtareaAdmin, cambiarSubtareaAdmin, crearSubtareaAdmin, borrarObjetivo, cambiarObjetivo as cambiarObjetivoGantt, borrarSubtarea, cambiarSubtarea, colorDeUsuario, crearSubtarea, objetivosDePersona, resumenObjetivos, validarSubtarea, colorDePersona, crearObjetivo, diasHabilesEntre, feriadosEntre, leerObjetivos, ventana } from "../lib/gantt";
 import { errorDeHito, leerHitos } from "../lib/hitos";
 import { esquemaHito } from "../lib/esquemas";
 import { MIGRACIONES_CONTROL, MIGRACIONES_EMPRESA } from "../lib/migraciones";
@@ -273,6 +273,10 @@ async function main() {
     assert.equal(cod(() => cerrarObjetivo(g, o1, "u1", t0)), 409);
     const a = s(o1, "A", "2026-12-02", "2026-12-03");
     const b = s(o1, "B", "2026-12-02", "2026-12-03");
+    const bq = (id: string, v: string | null, u = "u1") => cambiarBloqueoSubtarea(g, id, u, v, t0);
+    const leer = (id: string) => g.prepare("SELECT bloqueo, bloqueo_en FROM subtareas WHERE id = ?").get(id);
+    bq(b, "En plan también se puede");
+    bq(b, null);
     assert.equal(cod(() => comenzarObjetivo(g, o1, "u2", "2026-12-07", t0)), 404);
     // ticking en plan
     assert.equal(msg(() => marcarSubtarea(g, a, ana, true, t0)), "Aún no comienza este objetivo");
@@ -288,14 +292,29 @@ async function main() {
     assert.equal(cod(() => comenzarObjetivo(g, o1, "u1", "2026-12-07", t0)), 409);
     // el plan sigue editable en curso
     const c = s(o1, "C");
+    assert.equal(cod(() => bq(a, "x")), 0); // en curso se puede
+    bq(a, null);
     cambiarSubtarea(g, c, "u1", { nombre: "C2", fecha_inicio: "2026-12-08", fecha_termino: "2026-12-09" });
     borrarSubtarea(g, c, "u1");
+    // bloqueo: dueño, plan/curso, recorte, 1–280
+    bq(b, "  Falta el módulo LoRa ");
+    assert.deepEqual(leer(b), { bloqueo: "Falta el módulo LoRa", bloqueo_en: t0 });
+    bq(b, "Otro motivo");
+    assert.equal((leer(b) as { bloqueo: string }).bloqueo, "Otro motivo");
+    assert.equal(cod(() => bq(b, "x", "u2")), 404);
+    assert.equal(cod(() => bq(b, "   ")), 0); // vacío limpia
+    assert.deepEqual(leer(b), { bloqueo: null, bloqueo_en: null });
+    assert.equal(cod(() => bq(b, "x".repeat(281))), 400);
+    bq(b, "x".repeat(280));
+    bq(b, null);
+    assert.deepEqual(leer(b), { bloqueo: null, bloqueo_en: null });
     // marcar
     g.prepare("UPDATE subtareas SET bloqueo = 'x', bloqueo_en = ? WHERE id = ?").run(t0, a);
     marcarSubtarea(g, a, ana, true, t0);
     let sa = objetivosDePersona(g, "u1", t0)[0].subtareas.find((x) => x.id === a)!;
     assert.deepEqual([sa.hecha, sa.bloqueo], [true, null]);
     assert.equal((g.prepare("SELECT hecha_por_nombre AS n FROM subtareas WHERE id = ?").get(a) as { n: string }).n, "Ana");
+    assert.equal(cod(() => bq(a, "x")), 409); // hecha
     assert.deepEqual(anteriorPendiente(g, "u1", o2), { nombre: "Uno", faltan: 1 });
     assert.equal(msg(() => cerrarObjetivo(g, o1, "u1", t0)), "Falta 1 subtarea para cerrar");
     marcarSubtarea(g, a, ana, false, t0);
@@ -307,6 +326,7 @@ async function main() {
     const cerrado = objetivosDePersona(g, "u1", t0)[0];
     assert.deepEqual([cerrado.fase, cerrado.cerrado_en], ["cerrado", t0]);
     // cerrado: todo escritura → 409
+    assert.equal(cod(() => bq(a, "x")), 409);
     assert.equal(cod(() => marcarSubtarea(g, a, ana, false, t0)), 409);
     assert.equal(msg(() => marcarSubtarea(g, a, ana, false, t0)), "Este objetivo ya está cerrado");
     assert.equal(cod(() => cerrarObjetivo(g, o1, "u1", t0)), 409);

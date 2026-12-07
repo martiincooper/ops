@@ -282,6 +282,9 @@ export const esquemaSubtarea = z.object({
 /** Marcar o desmarcar una subtarea como hecha. */
 export const esquemaMarcaSubtarea = z.object({ hecha: z.boolean() });
 
+/** PATCH de una subtarea propia: marcar como hecha, o declarar / quitar el bloqueo (texto vacío o null lo quita). */
+export const esquemaPatchSubtarea = z.union([esquemaMarcaSubtarea, z.object({ bloqueo: z.string().nullable() })]);
+
 /** Subtarea que el admin agrega a una persona del objetivo. Las reglas las valida lib/gantt. */
 export const esquemaSubtareaAdmin = z.object({
   nombre: z.string(),
