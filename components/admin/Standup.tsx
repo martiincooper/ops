@@ -307,7 +307,7 @@ export default function Standup({ empresa, alcance }: { empresa: string; alcance
             if (g && (g.fecha_termino < datos.desde || g.fecha_inicio > datos.hasta))
               setToast({
                 texto: `Objetivo ${g.creado ? "creado" : "actualizado"} (${rango(g)})`,
-                accion: { etiqueta: "Ir a esas fechas", alHacer: () => setDesde(g.fecha_inicio) },
+                accion: { etiqueta: "Ir a esas fechas", alHacer: () => setDesde(sumarDias(g.fecha_inicio, -((diaSemana(g.fecha_inicio) + 6) % 7))) },
               });
           }}
         />
