@@ -163,7 +163,10 @@ async function main() {
   await prueba("cuentas: el dominio debe coincidir con la empresa elegida", async () => {
     const x = (empresa, email) => admin.pedir(q("/api/admin/usuarios", empresa), { metodo: "POST", json: { email, nombre: "X", rol: "team" } });
     assert.equal((await x(D, "x@aether-tech.dev")).status, 400);
-    assert.equal((await x(A, "x@datasheq.com")).status, 400);
+    const mal = await x(A, "x@datasheq.com");
+    assert.equal(mal.status, 400);
+    assert.match(JSON.stringify(mal.datos), /Ese email es de Datasheq: cambia la empresa arriba/);
+    assert.match(JSON.stringify((await x(D, "x@aether-tech.dev")).datos), /Ese email es de Aether Tech: cambia la empresa arriba/);
     assert.equal((await x(A, "x@gmail.com")).status, 400);
   });
   await prueba("crear equipo y gerencia en ambas empresas, con supervisores", async () => {
@@ -176,6 +179,26 @@ async function main() {
     assert.deepEqual(u.find((x) => x.email === "ana@aether-tech.dev").supervisores.map((s) => s.id), [adminId]);
     assert.deepEqual(u.find((x) => x.email === "beto@aether-tech.dev").supervisores.map((s) => s.id), [admin2Id]);
     assert.equal(u.find((x) => x.email === "gg@aether-tech.dev").supervisores.length, 0);
+  });
+  await prueba("renombrar cuenta y administrador: persiste; vacío o de más de 80 caracteres se rechaza", async () => {
+    const lista = async () => (await admin.pedir(q("/api/admin/usuarios", A))).datos.usuarios;
+    const idAna = (await lista()).find((x) => x.email === "ana@aether-tech.dev").id;
+    const patchU = (nombre) => admin.pedir(q(`/api/admin/usuarios/${idAna}`, A), { metodo: "PATCH", json: { nombre } });
+    assert.equal((await patchU("Ana Rojas Soto")).status, 200);
+    assert.equal((await lista()).find((x) => x.id === idAna).nombre, "Ana Rojas Soto");
+    for (const mal of ["   ", "x".repeat(81)]) {
+      const r = await patchU(mal);
+      assert.equal(r.status, 400);
+      assert.match(JSON.stringify(r.datos), /nombre/i);
+    }
+    assert.equal((await patchU("Ana Rojas")).status, 200);
+    const idSeg = (await admin.pedir("/api/admin/administradores")).datos.admins.find((x) => x.email === "segunda@ejemplo.org").id;
+    const patchA = (nombre) => admin.pedir(`/api/admin/administradores/${idSeg}`, { metodo: "PATCH", json: { nombre } });
+    assert.equal((await patchA("Segunda Jefa Mayor")).status, 200);
+    assert.equal((await admin.pedir("/api/admin/administradores")).datos.admins.find((x) => x.id === idSeg).nombre, "Segunda Jefa Mayor");
+    assert.equal((await patchA("")).status, 400);
+    assert.equal((await patchA("y".repeat(81))).status, 400);
+    assert.equal((await patchA("Segunda Jefa")).status, 200);
   });
   await prueba("emails únicos entre administradores y cuentas", async () => {
     assert.equal((await admin.pedir("/api/admin/administradores", { metodo: "POST", json: { email: "ANA@aether-tech.dev", nombre: "x" } })).status, 409);

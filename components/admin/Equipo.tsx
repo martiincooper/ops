@@ -5,6 +5,7 @@ import { Fragment, useRef, useState } from "react";
 import { Avatar } from "@/components/ui";
 import { ConfirmarEnLinea } from "@/components/ConfirmarEnLinea";
 import { api, cx } from "@/lib/cliente";
+import { NombreEditable } from "./NombreEditable";
 import { Aviso, AvisoFila, Cargando, conEmpresa, fechaHora, useAccion, useDatos, type EmpresaPublica, type Yo } from "./comun";
 
 interface Cuenta {
@@ -257,10 +258,15 @@ export default function Equipo({ empresa, yo }: { empresa: EmpresaPublica; yo: Y
                   <Fragment key={u.id}>
                   <tr className={cx(!u.activo && confirmar !== u.id && "opacity-60")}>
                     <td>
-                      <span className="flex items-center gap-2.5">
+                      <span className="flex items-start gap-2.5">
                         <Avatar nombre={u.nombre} tamano={36} />
                         <span>
-                          <span className="block font-semibold text-tinta">{u.nombre}</span>
+                          <NombreEditable
+                            nombre={u.nombre}
+                            ocupado={ocupado === u.id}
+                            deshabilitado={ocupado !== null}
+                            onGuardar={(n) => patch(u, { nombre: n }, `Nombre cambiado a ${n.trim()}.`)}
+                          />
                           <span className="block text-xs text-tinta-3">{u.email}</span>
                         </span>
                       </span>
