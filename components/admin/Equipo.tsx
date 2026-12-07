@@ -4,7 +4,7 @@ import { Ban, Check, LoaderCircle, Lock, Pencil, RotateCcw, Trash2, UserPlus } f
 import { Fragment, useState } from "react";
 import { Avatar } from "@/components/ui";
 import { api, cx } from "@/lib/cliente";
-import { Aviso, Cargando, conEmpresa, fechaHora, useAccion, useDatos, type EmpresaPublica, type Yo } from "./comun";
+import { Aviso, AvisoFila, Cargando, conEmpresa, fechaHora, useAccion, useDatos, type EmpresaPublica, type Yo } from "./comun";
 
 interface Cuenta {
   id: string;
@@ -138,7 +138,7 @@ export default function Equipo({ empresa, yo }: { empresa: EmpresaPublica; yo: Y
   const { datos, error, cargando, recargar } = useDatos<{ usuarios: Cuenta[] }>(conEmpresa("/api/admin/usuarios", empresa.clave));
   const { datos: dAdmins } = useDatos<{ admins: AdminLista[] }>("/api/admin/administradores");
   const admins = dAdmins?.admins ?? [];
-  const { ocupado, aviso, ejecutar } = useAccion();
+  const { ocupado, aviso, limpiarAviso, ejecutar, toast, cerrarToast } = useAccion({ filasEnToast: true });
   const [confirmar, setConfirmar] = useState<string | null>(null);
   const [editando, setEditando] = useState<{ id: string; sup: string[] } | null>(null);
 
@@ -174,6 +174,7 @@ export default function Equipo({ empresa, yo }: { empresa: EmpresaPublica; yo: Y
             return `${e2} agregado a ${empresa.nombre}. Ingresa con el código inicial y deberá cambiarlo; pídele que entre hoy.`;
           });
         }}
+        onInvalidCapture={limpiarAviso}
         className="tarjeta mb-6 space-y-4 p-5"
       >
         <div className="grid gap-3 md:grid-cols-[2fr_2fr_1.2fr_auto] md:items-end">
@@ -274,7 +275,10 @@ export default function Equipo({ empresa, yo }: { empresa: EmpresaPublica; yo: Y
                         <button
                           type="button"
                           disabled={!u.activo}
-                          onClick={() => setEditando({ id: u.id, sup: u.supervisores.map((s) => s.id) })}
+                          onClick={() => {
+                            limpiarAviso();
+                            setEditando({ id: u.id, sup: u.supervisores.map((s) => s.id) });
+                          }}
                           className="group flex flex-wrap items-center gap-1 text-left"
                         >
                           {u.supervisores.length === 0 ? (
@@ -379,6 +383,7 @@ export default function Equipo({ empresa, yo }: { empresa: EmpresaPublica; yo: Y
           </table>
         </div>
       )}
+      <AvisoFila toast={toast} onCerrar={cerrarToast} />
       {datos && usuarios.length === 0 && (
         <p className="tarjeta px-6 py-10 text-center text-sm text-tinta-3">{empresa.nombre} aún no tiene cuentas. Agrega la primera arriba.</p>
       )}
