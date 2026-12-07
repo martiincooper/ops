@@ -360,9 +360,9 @@ export default function SalaChat({ modulo, nombre, email, esAdmin }: { modulo: M
                                   key={a.id}
                                   type="button"
                                   onClick={(e) => {
-                    origenFoto.current = e.currentTarget;
-                    setAmpliada(a);
-                  }}
+                                    origenFoto.current = e.currentTarget;
+                                    setAmpliada(a);
+                                  }}
                                   aria-label={`Ver foto ${a.nombre}`}
                                   className="block overflow-hidden rounded-xl focus-visible:outline-2 focus-visible:outline-offset-2"
                                 >
@@ -402,7 +402,7 @@ export default function SalaChat({ modulo, nombre, email, esAdmin }: { modulo: M
               );
             })}
             {asistente === "pensando" && (
-              <li role="status" data-testid="asistente-pensando" className="flex items-end gap-2">
+              <li data-testid="asistente-pensando" className="flex items-end gap-2">
                 <span aria-hidden className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-marca text-white">
                   <Bot size={16} />
                 </span>
