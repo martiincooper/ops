@@ -153,6 +153,8 @@ export const esquemaAdminCambio = z.object({
   resetear_pin: z.literal(true).optional(),
 });
 
+export const esquemaAdminBorrar = z.object({ reemplazo: z.string().min(1).max(64).optional() });
+
 export const esquemaValidacionGasto = z
   .object({
     estado: z.enum(["aprobado", "rechazado", "pendiente"]),

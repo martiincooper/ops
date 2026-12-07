@@ -958,6 +958,21 @@ async function main() {
     const u = (await admin.pedir(q("/api/admin/usuarios", D))).datos.usuarios.find((x) => x.email === "dora@datasheq.com");
     assert.deepEqual(u.supervisores.map((s) => s.id), [adminId]);
   });
+  await prueba("eliminar un administrador supervisor exclusivo exige reemplazo", async () => {
+    const r = await admin.pedir("/api/admin/administradores", { metodo: "POST", json: { email: "tercero@ejemplo.org", nombre: "Tercero Externo" } });
+    const terceroId = r.datos.id;
+    const c = await cuenta(admin, D, "solo.uno@datasheq.com", "Solo Uno", "team", undefined, [terceroId]);
+    const lista = (await admin.pedir("/api/admin/administradores")).datos.admins;
+    assert.deepEqual(lista.find((a) => a.id === terceroId).exclusivos.map((x) => x.nombre), ["Solo Uno"]);
+    const sin = await admin.pedir(`/api/admin/administradores/${terceroId}`, { metodo: "DELETE" });
+    assert.equal(sin.status, 400);
+    assert.match(sin.datos.error, /sin supervisor/);
+    assert.equal((await admin.pedir(`/api/admin/administradores/${terceroId}`, { metodo: "DELETE", json: { reemplazo: terceroId } })).status, 400);
+    assert.equal((await admin.pedir(`/api/admin/administradores/${terceroId}`, { metodo: "DELETE", json: { reemplazo: "no-existe" } })).status, 400);
+    assert.equal((await admin.pedir(`/api/admin/administradores/${terceroId}`, { metodo: "DELETE", json: { reemplazo: adminId } })).status, 200);
+    const u = (await admin.pedir(q("/api/admin/usuarios", D))).datos.usuarios.find((x) => x.id === c.id);
+    assert.deepEqual(u.supervisores.map((s) => s.id), [adminId]);
+  });
   await prueba("desactivar y reactivar una cuenta: sin acceso mientras está desactivada", async () => {
     assert.equal((await admin.pedir(q(`/api/admin/usuarios/${beto.id}`, A), { metodo: "PATCH", json: { activo: false } })).status, 200);
     assert.equal((await beto.cliente.pedir("/api/jornada")).status, 401);

@@ -1,7 +1,8 @@
 "use client";
 
 import { Ban, LoaderCircle, Lock, RotateCcw, ShieldCheck, Trash2, UserPlus } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
+import { ConfirmarEnLinea } from "@/components/ConfirmarEnLinea";
 import { Avatar } from "@/components/ui";
 import { api, cx } from "@/lib/cliente";
 import { Aviso, AvisoFila, Cargando, fechaHora, useAccion, useDatos, type Yo } from "./comun";
@@ -15,6 +16,7 @@ interface Admin {
   ultimo_acceso: string | null;
   bloqueado_hasta: string | null;
   supervisados: number;
+  exclusivos: { empresa: string; id: string; nombre: string }[];
 }
 
 function estado(a: Admin) {
@@ -30,7 +32,11 @@ export default function Administradores({ yo }: { yo: Yo }) {
   const [email, setEmail] = useState("");
   const [nombre, setNombre] = useState("");
   const [confirmar, setConfirmar] = useState<string | null>(null);
+  const [reemplazo, setReemplazo] = useState("");
+  const [errorReemplazo, setErrorReemplazo] = useState(false);
+  const disparador = useRef<HTMLButtonElement>(null);
   const admins = datos?.admins ?? [];
+  const pendiente = admins.find((x) => x.id === confirmar && x.id !== yo.id);
 
   const patch = (a: Admin, cambios: Record<string, unknown>, texto: string) =>
     ejecutar(a.id, async () => {
@@ -117,8 +123,9 @@ export default function Administradores({ yo }: { yo: Yo }) {
                     <td className="text-right text-tinta-2">{a.supervisados}</td>
                     <td className="text-tinta-3">{fechaHora(a.ultimo_acceso)}</td>
                     <td>
+                      {soyYo && <p className="text-right text-xs text-tinta-3">No puedes desactivarte ni eliminarte</p>}
                       {!soyYo && (
-                        <div className="flex items-center justify-end gap-1">
+                        <div className="flex flex-wrap items-center justify-end gap-2">
                           {ocupado === a.id && <LoaderCircle size={14} className="mr-1 animate-spin text-tinta-3" />}
                           {a.activo ? (
                             <>
@@ -126,7 +133,7 @@ export default function Administradores({ yo }: { yo: Yo }) {
                                 type="button"
                                 disabled={ocupado !== null}
                                 onClick={() => patch(a, { resetear_pin: true }, `Código de ${a.email} reseteado.`)}
-                                className="boton-texto px-2.5 py-1 text-xs"
+                                className="boton-texto min-h-11 px-2.5 py-1 text-xs"
                               >
                                 <RotateCcw size={13} /> Resetear código
                               </button>
@@ -135,7 +142,7 @@ export default function Administradores({ yo }: { yo: Yo }) {
                                 disabled={ocupado !== null}
                                 onClick={() => patch(a, { activo: false }, `${a.email} desactivado: ya no puede ingresar.`)}
                                 title="Sin acceso; se puede reactivar"
-                                className="boton-texto px-2.5 py-1 text-xs"
+                                className="boton-texto min-h-11 px-2.5 py-1 text-xs"
                               >
                                 <Ban size={13} /> Desactivar
                               </button>
@@ -145,36 +152,24 @@ export default function Administradores({ yo }: { yo: Yo }) {
                               type="button"
                               disabled={ocupado !== null}
                               onClick={() => patch(a, { activo: true, resetear_pin: true }, `${a.email} reactivado con código inicial.`)}
-                              className="rounded-full px-3 py-1 text-xs font-semibold text-marca-tinta hover:bg-marca-suave"
+                              className="min-h-11 rounded-full px-3 py-1 text-xs font-semibold text-marca-tinta hover:bg-marca-suave"
                             >
                               Reactivar
                             </button>
                           )}
-                          {confirmar === a.id ? (
-                            <button
-                              type="button"
-                              onClick={() =>
-                                ejecutar(a.id, async () => {
-                                  await api(`/api/admin/administradores/${a.id}`, { method: "DELETE" });
-                                  setConfirmar(null);
-                                  await recargar();
-                                  return `${a.email} eliminado definitivamente; sus supervisiones se quitaron (las validaciones que hizo conservan su nombre).`;
-                                })
-                              }
-                              className="rounded-full bg-error px-3 py-1 text-xs font-semibold text-white"
-                            >
-                              ¿Eliminar definitivamente?
-                            </button>
-                          ) : (
-                            <button
-                              type="button"
-                              disabled={ocupado !== null}
-                              onClick={() => setConfirmar(a.id)}
-                              className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium text-tinta-2 hover:bg-error-fondo hover:text-error-tinta"
-                            >
-                              <Trash2 size={13} /> Eliminar
-                            </button>
-                          )}
+                          <button
+                            ref={confirmar === a.id ? disparador : undefined}
+                            type="button"
+                            disabled={ocupado !== null}
+                            onClick={() => {
+                              setReemplazo("");
+                              setConfirmar(confirmar === a.id ? null : a.id);
+                            }}
+                            aria-expanded={confirmar === a.id}
+                            className="inline-flex min-h-11 items-center gap-1 rounded-full px-3 text-xs font-medium text-tinta-2 hover:bg-error-fondo hover:text-error-tinta"
+                          >
+                            <Trash2 size={13} /> Eliminar
+                          </button>
                         </div>
                       )}
                     </td>
@@ -183,6 +178,67 @@ export default function Administradores({ yo }: { yo: Yo }) {
               })}
             </tbody>
           </table>
+        </div>
+      )}
+      {pendiente && (
+        <div className="mt-4">
+          <ConfirmarEnLinea
+            key={pendiente.id}
+            etiqueta="Eliminar definitivamente"
+            ocupado={ocupado === pendiente.id}
+            disparador={disparador}
+            onCancelar={() => setConfirmar(null)}
+            onConfirmar={() => {
+              if (pendiente.exclusivos.length > 0 && !reemplazo) {
+                limpiarAviso();
+                setErrorReemplazo(true);
+                return;
+              }
+              ejecutar(pendiente.id, async () => {
+                await api(`/api/admin/administradores/${pendiente.id}`, {
+                  method: "DELETE",
+                  ...(pendiente.exclusivos.length > 0 ? { json: { reemplazo } } : {}),
+                });
+                setConfirmar(null);
+                await recargar();
+                const nuevo = admins.find((x) => x.id === reemplazo);
+                return `${pendiente.email} eliminado definitivamente${nuevo ? `; ${nuevo.nombre} supervisa ahora a sus supervisados exclusivos` : "; sus supervisiones se quitaron"} (las validaciones que hizo conservan su nombre).`;
+              });
+            }}
+          >
+            <p className="font-semibold">¿Eliminar definitivamente a {pendiente.nombre}?</p>
+            {pendiente.exclusivos.length > 0 ? (
+              <>
+                <p>
+                  {pendiente.exclusivos.length === 1 ? "1 integrante quedará sin supervisor" : `${pendiente.exclusivos.length} integrantes quedarán sin supervisor`}:{" "}
+                  {pendiente.exclusivos.map((x) => x.nombre).join(", ")}. Elige quién los supervisa.
+                </p>
+                <label htmlFor={`reemplazo-${pendiente.id}`} className="etiqueta">Nuevo supervisor</label>
+                <select
+                  id={`reemplazo-${pendiente.id}`}
+                  value={reemplazo}
+                  onChange={(e) => {
+                    setReemplazo(e.target.value);
+                    setErrorReemplazo(false);
+                  }}
+                  aria-invalid={errorReemplazo && !reemplazo}
+                  className="campo min-h-11 text-base sm:text-sm"
+                >
+                  <option value="">Elegir administrador…</option>
+                  {admins
+                    .filter((x) => x.id !== pendiente.id && x.activo)
+                    .map((x) => (
+                      <option key={x.id} value={x.id}>
+                        {x.nombre}{x.id === yo.id ? " (tú)" : ""}
+                      </option>
+                    ))}
+                </select>
+                {errorReemplazo && !reemplazo && <p className="text-error-tinta">Elige un administrador para continuar.</p>}
+              </>
+            ) : (
+              <p>Nadie quedará sin supervisor. Sus supervisiones se quitan; las validaciones que hizo conservan su nombre.</p>
+            )}
+          </ConfirmarEnLinea>
         </div>
       )}
       <AvisoFila toast={toast} onCerrar={cerrarToast} />
