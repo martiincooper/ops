@@ -7,6 +7,7 @@ import path from "node:path";
 import http from "node:http";
 import Database from "better-sqlite3";
 import { MAX_POR_IP, VENTANA_MS, esperaIp, registrarFalloIp, reiniciarLimiteIp } from "../lib/limite-ip";
+import { leerMonto, textoDeMonto } from "../lib/montos";
 import { empresaPorEmail } from "../lib/empresas";
 import { esquemaGasto, esquemaGastoCambio } from "../lib/esquemas";
 import { mensajeZod } from "../lib/errores-zod";
@@ -115,6 +116,40 @@ async function main() {
     assert.equal(horaLocal("2026-07-15T23:00:00Z"), "19:00");
   });
   await prueba("sumarDias cruza meses", () => assert.equal(sumarDias("2026-10-01", -1), "2026-09-30"));
+
+  console.log("Montos: lectura a la chilena");
+  await prueba("leerMonto: montos a la chilena en CLP y US$", () => {
+    const L = (t: string, m: "CLP" | "USD") => leerMonto(t, m);
+    assert.equal(L("1.500", "CLP").valor, 1500);
+    assert.equal(L("1500", "CLP").valor, 1500);
+    const a = L("15.990,50", "CLP");
+    assert.deepEqual([a.valor, a.nota], [15991, "Los pesos no llevan decimales: se guardó $15.991"]);
+    const b = L("5001,5", "CLP");
+    assert.deepEqual([b.valor, b.nota], [5002, "Los pesos no llevan decimales: se guardó $5.002"]);
+    assert.equal(L("1500,49", "CLP").valor, 1500);
+    const n = L("-1500,75", "CLP");
+    assert.deepEqual([n.valor, n.error], [null, "El monto no puede ser negativo"]);
+    assert.equal(L("-4.500", "CLP").error, "El monto no puede ser negativo");
+    const tope = L("9999999999999", "CLP");
+    assert.deepEqual([tope.valor, tope.error], [null, "El monto máximo es $1.000.000.000"]);
+    assert.equal(L("1.000.000.000", "CLP").valor, 1_000_000_000);
+    assert.equal(L("1.000.000.001", "CLP").error, "El monto máximo es $1.000.000.000");
+    for (const t of ["1.234,56", "1234,56", "1,234.56"]) assert.equal(L(t, "USD").valor, 123456, t);
+    assert.equal(L("120,5", "USD").valor, 12050);
+    assert.equal(L("123,456", "USD").valor, 12345600);
+    assert.equal(L("5.001,7", "USD").valor, 500170);
+    assert.deepEqual(L("", "CLP"), { valor: null, nota: undefined });
+    assert.equal(L("", "CLP").error, undefined);
+    assert.equal(L("", "USD").valor, null);
+    assert.equal(L("0", "CLP").valor, 0);
+    assert.equal(L("0", "USD").valor, 0);
+    const c = L("$ 1.500 CLP", "CLP");
+    assert.deepEqual([c.valor, c.nota], [1500, "Se quitaron caracteres que no son números"]);
+    assert.equal(L("1.500", "CLP").nota, undefined);
+    assert.equal(textoDeMonto(150000, "CLP"), "150.000");
+    assert.equal(textoDeMonto(123456, "USD"), "1.234,56");
+    assert.equal(textoDeMonto(12050, "USD"), "120,50");
+  });
 
   console.log("Carta Gantt: objetivos, personas y días hábiles");
   await prueba("ventana: lunes dos semanas antes, acepta lunes, cae al defecto si no es lunes o es inválido", () => {

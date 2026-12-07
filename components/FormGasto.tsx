@@ -6,7 +6,8 @@ import { SelectorPago } from "@/components/EstadoPago";
 import SelectorProyectos from "@/components/SelectorProyectos";
 import type { ProyectoActivo } from "@/lib/dominio";
 import type { EstadoPago, TipoCosto } from "@/lib/esquemas";
-import { ErrorApi, api, clp, cx, dia, miles, tasa, usd } from "@/lib/cliente";
+import { ErrorApi, api, clp, cx, dia, tasa, usd } from "@/lib/cliente";
+import { TOPE_CLP, leerMonto, textoDeMonto } from "@/lib/montos";
 import { partesPorProyecto } from "@/lib/reparto";
 
 /** Compra existente a editar. monto_clp es el total (compra + envío + impuesto). */
@@ -32,26 +33,30 @@ export interface GastoEditable {
 type Moneda = "clp" | "usd";
 type TipoCambio = { valor: number; fecha: string };
 
-/** Texto del campo → número ("120,5" → 120.5). */
-const aNumero = (v: string) => Number(v.replace(",", ".")) || 0;
-/** Número en dólares → texto del campo (120.5 → "120,5"). */
-const usdATexto = (n: number) => String(n).replace(".", ",");
-/** Lo que se escribe en un campo de monto → solo dígitos (pesos) o dígitos con coma y hasta 2 decimales (dólares). */
-const limpiarMonto = (v: string, enUsd: boolean) =>
-  enUsd
-    ? v
-        .replace(/[^\d.,]/g, "")
-        .replace(/[.,]/, "\u0000")
-        .replace(/[.,]/g, "")
-        .replace("\u0000", ",")
-        .replace(/^0+(?=\d)/, "")
-        .replace(/(,\d{2})\d+$/, "$1")
-        .slice(0, 10)
-    : v.replace(/\D/g, "").replace(/^0+(?=\d)/, "").slice(0, 10);
 /** Monto escrito → unidades enteras: pesos, o centavos de dólar. Así las sumas del reparto son exactas. */
-const aUnidades = (v: string, enUsd: boolean) => (enUsd ? Math.round(aNumero(v) * 100) : aNumero(v));
-/** Unidades enteras → texto del campo. */
-const unidadesATexto = (u: number, enUsd: boolean) => (enUsd ? usdATexto(u / 100) : String(u));
+const aUnidades = (v: string, enUsd: boolean) => leerMonto(v, enUsd ? "USD" : "CLP").valor ?? 0;
+/** Unidades enteras → texto del campo ("1.234,56" o "1.500"). */
+const unidadesATexto = (u: number, enUsd: boolean) => textoDeMonto(u, enUsd ? "USD" : "CLP");
+/** Texto de un monto guardado en dólares (puede traer decimales de punto flotante). */
+const usdATexto = (n: number) => textoDeMonto(Math.round(n * 100), "USD");
+/** Lo escrito en un campo → el mismo monto con separadores de miles (al salir del campo); si no se entiende, se deja igual. */
+const formatearMonto = (v: string, enUsd: boolean) => {
+  const r = leerMonto(v, enUsd ? "USD" : "CLP");
+  return r.valor === null ? v : unidadesATexto(r.valor, enUsd);
+};
+/** Aviso o error de lo escrito en un campo de monto. */
+function AvisoMonto({ id, texto, enUsd }: { id: string; texto: string; enUsd: boolean }) {
+  const r = leerMonto(texto, enUsd ? "USD" : "CLP");
+  if (!r.error && !r.nota) return null;
+  return r.error ? (
+    <p id={id} role="alert" className="mt-1.5 flex items-start gap-1 text-xs font-semibold text-error-tinta">
+      <CircleAlert size={14} aria-hidden className="mt-px shrink-0" />
+      {r.error}
+    </p>
+  ) : (
+    <p id={id} role="status" className="mt-1.5 text-xs text-alerta-tinta">{r.nota}</p>
+  );
+}
 type ModoReparto = "igual" | "montos";
 
 interface Props {
@@ -159,7 +164,8 @@ function CampoMonto({
   ayuda?: string;
 }) {
   const enUsd = moneda === "usd";
-  const n = aNumero(valor);
+  const n = aUnidades(valor, enUsd) / (enUsd ? 100 : 1);
+  const lectura = leerMonto(valor, enUsd ? "USD" : "CLP");
   return (
     <div>
       <div className="mb-1.5 flex items-center justify-between gap-2">
@@ -175,9 +181,11 @@ function CampoMonto({
           type="text"
           inputMode={enUsd ? "decimal" : "numeric"}
           autoComplete="off"
-          aria-describedby={`${id}-ayuda`}
-          value={enUsd ? valor : valor ? miles(Number(valor)) : ""}
-          onChange={(e) => onCambio(limpiarMonto(e.target.value, enUsd))}
+          aria-describedby={`${id}-ayuda ${id}-aviso`}
+          aria-invalid={lectura.error ? true : undefined}
+          value={valor}
+          onChange={(e) => onCambio(e.target.value)}
+          onBlur={() => onCambio(formatearMonto(valor, enUsd))}
           placeholder={enUsd ? "0,00" : "0"}
           className={cx("campo bg-superficie pr-14 tabular-nums", enUsd ? "pl-12" : "pl-8")}
         />
@@ -192,6 +200,7 @@ function CampoMonto({
             : "Hasta 2 decimales. Ej: 120,50"
           : ayuda}
       </p>
+      <AvisoMonto id={`${id}-aviso`} texto={valor} enUsd={enUsd} />
     </div>
   );
 }
@@ -253,7 +262,7 @@ function EditorReparto({
       </div>
       <ul className="space-y-2">
         {proyectos.map((p, i) => (
-          <li key={p.id} className="flex items-center gap-2">
+          <li key={p.id} className="flex flex-wrap items-center gap-x-2">
             <span className="min-w-0 flex-1">
               <span className="block truncate font-mono text-xs font-semibold text-marca-tinta">{p.codigo}</span>
               {/* Un solo campo vacío: un toque le asigna lo que falta */}
@@ -276,15 +285,20 @@ function EditorReparto({
                     inputMode={enUsd ? "decimal" : "numeric"}
                     autoComplete="off"
                     aria-label={`Monto de la compra para ${p.codigo}`}
-                    aria-describedby={`${uid}-cuadre`}
-                    value={enUsd ? (partes[p.id] ?? "") : partes[p.id] ? miles(Number(partes[p.id])) : ""}
-                    onChange={(e) => onParte(p.id, limpiarMonto(e.target.value, enUsd))}
+                    aria-describedby={`${uid}-cuadre ${uid}-aviso-${p.id}`}
+                    aria-invalid={leerMonto(partes[p.id] ?? "", enUsd ? "USD" : "CLP").error ? true : undefined}
+                    value={partes[p.id] ?? ""}
+                    onChange={(e) => onParte(p.id, e.target.value)}
+                    onBlur={() => onParte(p.id, formatearMonto(partes[p.id] ?? "", enUsd))}
                     placeholder={enUsd ? "0,00" : "0"}
                     className={cx("campo py-2 pr-3 text-right tabular-nums", enUsd ? "pl-11" : "pl-7")}
                   />
                 </span>
               </>
             )}
+            <span className="w-full">
+              <AvisoMonto id={`${uid}-aviso-${p.id}`} texto={modo === "montos" ? (partes[p.id] ?? "") : ""} enUsd={enUsd} />
+            </span>
           </li>
         ))}
       </ul>
@@ -357,15 +371,15 @@ export default function FormGasto({
   const [item, setItem] = useState(inicial?.item ?? "");
   const [descripcion, setDescripcion] = useState(inicial?.descripcion ?? "");
   const [monto, setMonto] = useState(
-    inicial ? (inicial.monto_usd !== null ? usdATexto(inicial.monto_usd) : String(inicial.monto_clp - inicial.envio_clp - inicial.impuesto_clp)) : "",
+    inicial ? (inicial.monto_usd !== null ? usdATexto(inicial.monto_usd) : textoDeMonto(inicial.monto_clp - inicial.envio_clp - inicial.impuesto_clp, "CLP")) : "",
   );
   const [monedaMonto, setMonedaMonto] = useState<Moneda>(inicial?.monto_usd != null ? "usd" : "clp");
   const [conEnvio, setConEnvio] = useState(Boolean(inicial?.envio_clp || inicial?.envio_usd));
-  const [envio, setEnvio] = useState(inicial?.envio_usd ? usdATexto(inicial.envio_usd) : inicial?.envio_clp ? String(inicial.envio_clp) : "");
+  const [envio, setEnvio] = useState(inicial?.envio_usd ? usdATexto(inicial.envio_usd) : inicial?.envio_clp ? textoDeMonto(inicial.envio_clp, "CLP") : "");
   const [monedaEnvio, setMonedaEnvio] = useState<Moneda>(inicial?.envio_usd ? "usd" : "clp");
   const [conImpuesto, setConImpuesto] = useState(Boolean(inicial?.impuesto_clp || inicial?.impuesto_usd));
   const [impuesto, setImpuesto] = useState(
-    inicial?.impuesto_usd ? usdATexto(inicial.impuesto_usd) : inicial?.impuesto_clp ? String(inicial.impuesto_clp) : "",
+    inicial?.impuesto_usd ? usdATexto(inicial.impuesto_usd) : inicial?.impuesto_clp ? textoDeMonto(inicial.impuesto_clp, "CLP") : "",
   );
   const [monedaImpuesto, setMonedaImpuesto] = useState<Moneda>(inicial?.impuesto_usd ? "usd" : "clp");
   // Dólar del día: solo para la vista previa; al guardar, el servidor lo vuelve a pedir y convierte.
@@ -378,7 +392,7 @@ export default function FormGasto({
   const [modo, setModo] = useState<ModoReparto>(conReparto ? "montos" : "igual");
   const [partes, setPartes] = useState<Record<string, string>>(() =>
     conReparto
-      ? Object.fromEntries(inicial.proyecto_refs.map((r) => [r.id, inicial.monto_usd !== null ? usdATexto(r.parte_compra!) : String(r.parte_compra)]))
+      ? Object.fromEntries(inicial.proyecto_refs.map((r) => [r.id, inicial.monto_usd !== null ? usdATexto(r.parte_compra!) : textoDeMonto(r.parte_compra!, "CLP")]))
       : {},
   );
   const [detalles, setDetalles] = useState(Boolean(inicial?.descripcion) || (inicial ? inicial.tipo_costo !== "unico" : false));
@@ -401,8 +415,10 @@ export default function FormGasto({
 
   /** Monto ingresado (en su moneda) y su equivalente en pesos (null = en dólares sin dólar del día todavía). */
   const valorDe = (v: string, m: Moneda, activo = true) => {
-    const n = activo ? aNumero(v) : 0;
-    return { n, clp: m === "clp" ? n : tc ? Math.round(n * tc.valor) : null, m };
+    const lectura = activo ? leerMonto(v, m === "usd" ? "USD" : "CLP") : { valor: 0 };
+    const n = (lectura.valor ?? 0) / (m === "usd" ? 100 : 1);
+    const error = "error" in lectura ? lectura.error : undefined;
+    return { n, clp: m === "clp" ? n : tc ? Math.round(n * tc.valor) : null, m, error };
   };
   const vCompra = valorDe(monto, monedaMonto);
   const vEnvio = valorDe(envio, monedaEnvio, conEnvio);
@@ -412,6 +428,8 @@ export default function FormGasto({
   const costoImpuesto = vImpuesto.clp ?? 0;
   const totalConocido = [vCompra, vEnvio, vImpuesto].every((v) => v.clp !== null);
   const total = compra + costoEnvio + costoImpuesto;
+  const pasaDelTope = total > TOPE_CLP;
+  const errorMonto = vCompra.error ?? vEnvio.error ?? vImpuesto.error;
   // Reparto
   const enUsd = monedaMonto === "usd";
   const porMontos = ids.length > 1 && modo === "montos";
@@ -429,6 +447,12 @@ export default function FormGasto({
     setError(null);
     if (!ids.length) return setError("Elige al menos un proyecto");
     if (!item.trim()) return setError("Escribe el nombre de la compra");
+    if (errorMonto) return setError(errorMonto);
+    if (porMontos) {
+      const malo = ids.map((id) => leerMonto(partes[id] ?? "", enUsd ? "USD" : "CLP").error).find(Boolean);
+      if (malo) return setError(malo);
+    }
+    if (pasaDelTope) return setError(`El total supera el máximo de $${TOPE_CLP.toLocaleString("es-CL")}`);
     if (vCompra.n <= 0) return setError("Ingresa el monto de la compra");
     if (conEnvio && vEnvio.n <= 0) return setError("Ingresa el costo del envío o desactívalo");
     if (conImpuesto && vImpuesto.n <= 0) return setError("Ingresa el monto del impuesto o desactívalo");
@@ -493,7 +517,7 @@ export default function FormGasto({
           setError(null);
         }}
         tc={tc}
-        ayuda="Sin decimales. Ej: 15.990"
+        ayuda={`Sin decimales. Ej: 15.990. Máximo ${TOPE_CLP.toLocaleString("es-CL")} en total (compra + envío + impuesto)`}
       />
       {usaDolares && (
         <p className="rounded-2xl bg-superficie px-4 py-2.5 text-xs text-tinta-2">
@@ -616,13 +640,19 @@ export default function FormGasto({
         )}
       </div>
 
-      {vCompra.n > 0 && (extras.length > 0 || usaDolares) && (
+      {vCompra.n > 0 && (extras.length > 0 || usaDolares || pasaDelTope) && (
         <p className="flex items-baseline justify-between gap-3 rounded-2xl bg-marca-suave px-4 py-3 text-sm text-marca-tinta">
           <span>
             Total en pesos{" "}
             {extras.length > 0 && <span className="text-xs">(compra {texto(vCompra)} + {extras.join(" + ")})</span>}
           </span>
           <span className="whitespace-nowrap text-base font-bold tabular-nums">{totalConocido ? clp(total) : "—"}</span>
+        </p>
+      )}
+      {pasaDelTope && (
+        <p role="alert" className="flex items-start gap-1 rounded-2xl bg-error-fondo px-4 py-2.5 text-sm font-semibold text-error-tinta">
+          <CircleAlert size={16} aria-hidden className="mt-0.5 shrink-0" />
+          El total (compra + envío + impuesto) supera el máximo de ${TOPE_CLP.toLocaleString("es-CL")}
         </p>
       )}
       <SelectorPago id={`${uid}-pago`} valor={pago} onCambio={setPago} />
