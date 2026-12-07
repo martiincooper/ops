@@ -317,11 +317,11 @@ export function editarGasto(
 
   db.transaction(() => {
     const reabrible = editor.reabrir && actual.estado === "aprobado";
-    const antesDeEditar = reabrible ? datosValidados(db, gastoId) : null;
+    const antesDeEditar = datosValidados(db, gastoId);
     db.prepare(
       `UPDATE gastos SET item = ?, descripcion = ?, monto_clp = ?, envio_clp = ?, impuesto_clp = ?,
               monto_usd = ?, envio_usd = ?, impuesto_usd = ?, tipo_cambio = ?, tipo_cambio_fecha = ?, tipo_costo = ?,
-              estado_pago = ?, editado_en = ?, editado_por_nombre = ?
+              estado_pago = ?
         WHERE id = ?`,
     ).run(
       c.item ?? actual.item,
@@ -336,12 +336,13 @@ export function editarGasto(
       m.tipo_cambio_fecha,
       c.tipo_costo ?? actual.tipo_costo,
       c.estado_pago ?? actual.estado_pago,
-      editor.ahora,
-      editor.nombre,
       gastoId,
     );
     if (proyectos.length) repartir(db, gastoId, m, proyectos, pesos);
-    if (reabrible && datosValidados(db, gastoId) !== antesDeEditar)
+    // Cambiar solo el estado de pago no es editar: no marca «Editada por».
+    if (datosValidados(db, gastoId) === antesDeEditar) return;
+    db.prepare("UPDATE gastos SET editado_en = ?, editado_por_nombre = ? WHERE id = ?").run(editor.ahora, editor.nombre, gastoId);
+    if (reabrible)
       db.prepare("UPDATE gastos SET estado = 'pendiente', validado_por = NULL, validado_por_nombre = NULL, validado_en = NULL WHERE id = ?").run(gastoId);
   })();
 }

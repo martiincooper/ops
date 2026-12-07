@@ -14,6 +14,8 @@ import { ErrorApi, api, clp } from "@/lib/cliente";
 
 const ESTADO: Record<GastoResumen["estado"], Tono> = { pendiente: "alerta", aprobado: "ok", rechazado: "error" };
 
+const NOMBRE_ESTADO: Record<GastoResumen["estado"], string> = { pendiente: "Pendiente", aprobado: "Aprobado", rechazado: "Rechazado" };
+
 const fmtFecha = new Intl.DateTimeFormat("es-CL", { weekday: "short", day: "numeric", month: "short", timeZone: "America/Santiago" });
 const fmtFechaAnio = new Intl.DateTimeFormat("es-CL", { day: "numeric", month: "short", year: "numeric", timeZone: "America/Santiago" });
 /** "lun, 6 oct" este año; "29 dic 2025" otros años. */
@@ -92,8 +94,8 @@ export default function ListaCompras({
               <Receipt size={18} />
             </span>
             <div className="min-w-0 flex-1">
-              <p className="line-clamp-2 font-medium leading-snug text-tinta">{g.item}</p>
-              {!conFecha && g.descripcion && <p className="line-clamp-2 text-sm text-tinta-3">{g.descripcion}</p>}
+              <p title={g.item} className="line-clamp-2 font-medium leading-snug text-tinta [overflow-wrap:anywhere]">{g.item}</p>
+              {!conFecha && g.descripcion && <p className="line-clamp-2 text-sm text-tinta-3 [overflow-wrap:anywhere]">{g.descripcion}</p>}
               {conFecha && (
                 <p className="text-xs text-tinta-3">
                   <span className="capitalize">{fecha(g.creado_en)}</span>
@@ -123,13 +125,13 @@ export default function ListaCompras({
               )}
               {error?.id === g.id && <p className="mt-1 text-xs text-error-tinta">{error.texto}</p>}
               <NotaDolares g={g} className="mt-1" />
-              {g.editado_por_nombre && <p className="mt-1 text-[11px] text-tinta-3">Editada por {g.editado_por_nombre}</p>}
+              {g.editado_por_nombre && g.editado_por_nombre !== g.persona && <p className="mt-1 text-[11px] text-tinta-3">Editada por {g.editado_por_nombre}</p>}
             </div>
             <div className="flex shrink-0 flex-col items-end gap-1">
               <span className="font-semibold tabular-nums text-tinta">{clp(g.monto_clp)}</span>
               {g.envio_clp > 0 && <span className="whitespace-nowrap text-xs tabular-nums text-tinta-3">incl. envío {clp(g.envio_clp)}</span>}
               {g.impuesto_clp > 0 && <span className="whitespace-nowrap text-xs tabular-nums text-tinta-3">incl. impuesto {clp(g.impuesto_clp)}</span>}
-              <Insignia tono={ESTADO[g.estado]}>{g.estado}</Insignia>
+              <Insignia tono={ESTADO[g.estado]}>{NOMBRE_ESTADO[g.estado]}</Insignia>
               <div className="mt-0.5 flex items-center gap-2">
                 {g.propia && (
                   <button
@@ -148,7 +150,7 @@ export default function ListaCompras({
                   type="button"
                   onClick={() => setEditando(g.id)}
                   aria-label={`Editar compra: ${g.item}`}
-                  className="inline-flex min-h-11 items-center gap-1 rounded-full px-3 text-xs font-semibold text-marca-tinta hover:bg-superficie"
+                  className="inline-flex min-h-11 items-center gap-1 rounded-full px-3 text-base font-semibold text-marca-tinta hover:bg-superficie sm:text-xs"
                 >
                   <Pencil size={12} /> Editar
                 </button>

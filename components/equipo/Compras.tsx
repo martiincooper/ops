@@ -61,7 +61,7 @@ export default function Compras({
       </section>
 
       <section className="tarjeta p-5">
-        <div className="mb-3 flex items-center justify-between gap-3">
+        <div className="mb-3 space-y-2">
           <h2 className="titulo-seccion whitespace-nowrap">Compras</h2>
           <div className="segmentos" role="group" aria-label="Qué compras ver">
             {(["todas", "mias"] as const).map((v) => (
@@ -70,7 +70,7 @@ export default function Compras({
                 type="button"
                 aria-pressed={vista === v}
                 onClick={() => setVista(v)}
-                className={cx("segmento", vista === v && "segmento-activo bg-superficie text-marca-tinta shadow-sm")}
+                className={cx("segmento min-h-11 sm:min-h-0", vista === v && "segmento-activo bg-superficie text-marca-tinta shadow-sm")}
               >
                 {v === "todas" ? "Del equipo" : "Mías"}
               </button>

@@ -987,7 +987,7 @@ async function main() {
     aprobar();
     editarGasto(d, id, { estado_pago: "esperando_pago" }, { nombre: "Beto", ahora: "x", reabrir: true }); // solo el pago
     editarGasto(d, id, { item: "Módulo", monto_clp: 20000 }, { nombre: "Beto", ahora: "x", reabrir: true }); // mismos datos
-    assert.deepEqual(estado(), { estado: "aprobado", validado_por_nombre: "Jefa", editado_por_nombre: "Beto" });
+    assert.deepEqual(estado(), { estado: "aprobado", validado_por_nombre: "Jefa", editado_por_nombre: "Jefa" }); // solo el pago o los mismos datos no marcan «Editada por»
     editarGasto(d, id, { item: "Módulo v2" }, { nombre: "Jefa", ahora: "x" }); // la jefatura edita: sigue aprobada
     assert.equal(estado().estado, "aprobado");
     editarGasto(d, id, { item: "Módulo v3" }, { nombre: "Beto", ahora: "x", reabrir: true }); // otra persona del equipo
