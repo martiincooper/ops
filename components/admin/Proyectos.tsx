@@ -1,8 +1,10 @@
 "use client";
 
 import { AlertTriangle, Flag, History, LoaderCircle, Pencil, Trash2 } from "lucide-react";
-import { Fragment, useState } from "react";
-import { api, clp, cx, miles } from "@/lib/cliente";
+import { Fragment, useRef, useState } from "react";
+import { api, clp, cx } from "@/lib/cliente";
+import { leerMonto, textoDeMonto } from "@/lib/montos";
+import { ConfirmarEnLinea } from "@/components/ConfirmarEnLinea";
 import { Aviso, AvisoFila, Cargando, conEmpresa, useAccion, useDatos, type EmpresaPublica } from "./comun";
 
 interface Etapa {
@@ -21,6 +23,8 @@ interface Proyecto {
   estado: "concepto" | "prototipado" | "pruebas" | "entregado" | "pausado";
   etapas: Etapa[];
   hitos: Hito[];
+  /** Lo que se borra con el proyecto: objetivos y compras registrados solo para él, y compras compartidas. */
+  uso: { objetivos: number; compras: number; compartidas: number };
 }
 
 type EtapaHito = "concepto" | "prototipado" | "pruebas";
@@ -258,11 +262,48 @@ function EditorHitos({ p, empresa, hoy, onCambio, onEnviar, onCerrar }: { p: Pro
   );
 }
 
+/** Campo del costo BOM: lee el monto a la chilena, avisa lo descartado, el tope y el 0, y da formato al salir. */
+function CampoBom({ id, valor, onCambio, placeholder, className }: { id: string; valor: string; onCambio: (v: string) => void; placeholder?: string; className: string }) {
+  const r = leerMonto(valor, "CLP");
+  const cero = r.valor === 0;
+  const mensaje = r.error ?? r.nota ?? (cero ? "Sin BOM, el proyecto no entra al indicador de costo" : null);
+  return (
+    <>
+      <input
+        id={id}
+        type="text"
+        inputMode="numeric"
+        autoComplete="off"
+        required
+        value={valor}
+        placeholder={placeholder}
+        aria-invalid={r.error ? true : undefined}
+        aria-describedby={mensaje ? `${id}-aviso` : undefined}
+        onChange={(e) => onCambio(e.target.value)}
+        onBlur={() => r.valor !== null && onCambio(textoDeMonto(r.valor, "CLP"))}
+        className={className}
+      />
+      {mensaje && (
+        <p id={`${id}-aviso`} role={r.error ? "alert" : "status"} className={cx("mt-1.5 text-xs", r.error ? "font-semibold text-error-tinta" : "text-alerta-tinta")}>
+          {mensaje}
+        </p>
+      )}
+    </>
+  );
+}
+
+/** Monto del campo BOM listo para enviar; lanza el error de lectura si lo hay. */
+function bomEnviable(texto: string): number {
+  const r = leerMonto(texto, "CLP");
+  if (r.error) throw new Error(r.error);
+  return r.valor ?? 0;
+}
+
 /** Edición de los datos del proyecto. Solo se envían los campos que cambiaron. */
 function EditorProyecto({ p, empresa, onGuardado, onEnviar, onCerrar }: { p: Proyecto; empresa: string; onGuardado: (texto: string) => void; onEnviar: () => void; onCerrar: () => void }) {
   const [codigo, setCodigo] = useState(p.codigo);
   const [nombre, setNombre] = useState(p.nombre);
-  const [presupuesto, setPresupuesto] = useState(String(p.presupuesto_clp));
+  const [presupuesto, setPresupuesto] = useState(textoDeMonto(p.presupuesto_clp, "CLP"));
   const [inicio, setInicio] = useState(p.fecha_inicio);
   const [entrega, setEntrega] = useState(p.fecha_entrega_objetivo);
   const [ocupado, setOcupado] = useState(false);
@@ -271,7 +312,8 @@ function EditorProyecto({ p, empresa, onGuardado, onEnviar, onCerrar }: { p: Pro
   const cambios: Record<string, string | number> = {};
   if (codigo.trim().toUpperCase() !== p.codigo) cambios.codigo = codigo;
   if (nombre.trim() !== p.nombre) cambios.nombre = nombre;
-  if (Number(presupuesto || 0) !== p.presupuesto_clp) cambios.presupuesto_clp = Number(presupuesto || 0);
+  const bom = leerMonto(presupuesto, "CLP");
+  if ((bom.valor ?? 0) !== p.presupuesto_clp && !bom.error) cambios.presupuesto_clp = bom.valor ?? 0;
   if (inicio !== p.fecha_inicio) cambios.fecha_inicio = inicio;
   if (entrega !== p.fecha_entrega_objetivo) cambios.fecha_entrega_objetivo = entrega;
   const hayCambios = Object.keys(cambios).length > 0;
@@ -279,6 +321,7 @@ function EditorProyecto({ p, empresa, onGuardado, onEnviar, onCerrar }: { p: Pro
 
   async function guardar(e: React.FormEvent) {
     e.preventDefault();
+    if (bom.error) return setError(bom.error);
     if (!hayCambios) return onCerrar();
     onEnviar();
     setError(null);
@@ -307,14 +350,7 @@ function EditorProyecto({ p, empresa, onGuardado, onEnviar, onCerrar }: { p: Pro
         </div>
         <div>
           <label htmlFor={id("bom")} className="etiqueta">Costo estimado BOM (CLP)</label>
-          <input
-            id={id("bom")}
-            inputMode="numeric"
-            required
-            value={presupuesto ? miles(Number(presupuesto)) : ""}
-            onChange={(e) => setPresupuesto(e.target.value.replace(/\D/g, "").slice(0, 12))}
-            className="campo bg-superficie text-sm tabular-nums"
-          />
+          <CampoBom id={id("bom")} valor={presupuesto} onCambio={setPresupuesto} className="campo bg-superficie text-base tabular-nums sm:text-sm" />
         </div>
         <div>
           <label htmlFor={id("inicio")} className="etiqueta">Inicio</label>
@@ -340,6 +376,7 @@ export default function Proyectos({ empresa, hoy }: { empresa: EmpresaPublica; h
   const { datos, error, cargando, recargar } = useDatos<{ proyectos: Proyecto[] }>(conEmpresa("/api/admin/proyectos", empresa.clave));
   const { ocupado, aviso, limpiarAviso, ejecutar, toast, cerrarToast } = useAccion({ filasEnToast: true });
   const [confirmar, setConfirmar] = useState<string | null>(null);
+  const botonBorrar = useRef<HTMLButtonElement>(null);
   const [abierto, setAbierto] = useState<{ id: string; modo: "editar" | "etapas" | "hitos" } | null>(null);
   const alternar = (id: string, modo: "editar" | "etapas" | "hitos") => {
     limpiarAviso();
@@ -363,7 +400,7 @@ export default function Proyectos({ empresa, hoy }: { empresa: EmpresaPublica; h
               json: {
                 codigo,
                 nombre,
-                presupuesto_clp: Number(presupuesto || 0),
+                presupuesto_clp: bomEnviable(presupuesto),
                 fecha_inicio: inicio,
                 fecha_entrega_objetivo: entrega,
               },
@@ -381,7 +418,7 @@ export default function Proyectos({ empresa, hoy }: { empresa: EmpresaPublica; h
       >
         <div>
           <label htmlFor="p-codigo" className="etiqueta">Código</label>
-          <input id="p-codigo" required value={codigo} onChange={(e) => setCodigo(e.target.value.toUpperCase())} placeholder="AETH-SEN-01" className="campo font-mono text-sm" />
+          <input id="p-codigo" required value={codigo} onChange={(e) => setCodigo(e.target.value.toUpperCase())} placeholder="AET-SEN-01" className="campo font-mono text-sm" />
         </div>
         <div>
           <label htmlFor="p-nombre" className="etiqueta">Nombre</label>
@@ -389,7 +426,7 @@ export default function Proyectos({ empresa, hoy }: { empresa: EmpresaPublica; h
         </div>
         <div>
           <label htmlFor="p-presupuesto" className="etiqueta">Costo estimado BOM (CLP)</label>
-          <input id="p-presupuesto" inputMode="numeric" required value={presupuesto ? miles(Number(presupuesto)) : ""} onChange={(e) => setPresupuesto(e.target.value.replace(/\D/g, "").slice(0, 12))} placeholder="5.000.000" className="campo text-sm tabular-nums" />
+          <CampoBom id="p-presupuesto" valor={presupuesto} onCambio={setPresupuesto} placeholder="5.000.000" className="campo text-base tabular-nums sm:text-sm" />
         </div>
         <div>
           <label htmlFor="p-inicio" className="etiqueta">Inicio</label>
@@ -450,13 +487,14 @@ export default function Proyectos({ empresa, hoy }: { empresa: EmpresaPublica; h
                       aria-label={`Estado de ${p.codigo}`}
                       value={p.estado}
                       disabled={ocupado !== null}
-                      onChange={(e) =>
+                      onChange={(e) => {
+                        const nuevo = e.target.value as Proyecto["estado"];
                         ejecutar(p.id, async () => {
-                          await api(conEmpresa(`/api/admin/proyectos/${p.id}`, empresa.clave), { method: "PATCH", json: { estado: e.target.value } });
+                          await api(conEmpresa(`/api/admin/proyectos/${p.id}`, empresa.clave), { method: "PATCH", json: { estado: nuevo } });
                           await recargar();
-                          return `${p.codigo}: ${e.target.value}.`;
-                        })
-                      }
+                          return `${p.codigo}: ${NOMBRE[nuevo]}.`;
+                        });
+                      }}
                       className="rounded-full border-0 bg-suave px-3 py-1.5 capitalize text-tinta"
                       style={{ fontSize: 12 }}
                     >
@@ -488,10 +526,28 @@ export default function Proyectos({ empresa, hoy }: { empresa: EmpresaPublica; h
                         </button>
                       );
                     })}
-                    {confirmar === p.id ? (
-                      <button
-                        type="button"
-                        onClick={() =>
+                    <button
+                      type="button"
+                      ref={confirmar === p.id ? botonBorrar : undefined}
+                      disabled={ocupado !== null}
+                      onClick={() => setConfirmar(confirmar === p.id ? null : p.id)}
+                      aria-expanded={confirmar === p.id}
+                      aria-label={`Eliminar ${p.codigo}`}
+                      className="ml-2 inline-flex min-h-11 min-w-11 items-center justify-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium text-tinta-2 hover:bg-error-fondo hover:text-error-tinta disabled:opacity-50"
+                    >
+                      <Trash2 size={13} />
+                    </button>
+                  </td>
+                </tr>
+                {confirmar === p.id && (
+                  <tr>
+                    <td colSpan={7}>
+                      <ConfirmarEnLinea
+                        etiqueta="Eliminar"
+                        ocupado={ocupado === p.id}
+                        disparador={botonBorrar}
+                        onCancelar={() => setConfirmar(null)}
+                        onConfirmar={() =>
                           ejecutar(p.id, async () => {
                             const r = await api<{ objetivos: number; compras: number; compras_reasignadas: number }>(
                               conEmpresa(`/api/admin/proyectos/${p.id}`, empresa.clave),
@@ -503,24 +559,15 @@ export default function Proyectos({ empresa, hoy }: { empresa: EmpresaPublica; h
                               (r.compras_reasignadas ? `; ${r.compras_reasignadas} compra(s) compartidas repartidas entre sus otros proyectos.` : ".");
                           })
                         }
-                        title="Borra también los objetivos y compras registrados solo para este proyecto. No se puede deshacer."
-                        className="rounded-full bg-error px-3 py-1 text-xs font-semibold text-white"
                       >
-                        ¿Eliminar?
-                      </button>
-                    ) : (
-                      <button
-                        type="button"
-                        disabled={ocupado !== null}
-                        onClick={() => setConfirmar(p.id)}
-                        aria-label={`Eliminar ${p.codigo}`}
-                        className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium text-tinta-2 hover:bg-error-fondo hover:text-error-tinta disabled:opacity-50"
-                      >
-                        <Trash2 size={13} />
-                      </button>
-                    )}
-                  </td>
-                </tr>
+                        <p className="m-0 font-semibold">¿Eliminar {p.codigo}? No se puede deshacer.</p>
+                        <p className="m-0">
+                          Se borrarán {p.uso.objetivos} objetivo(s) y {p.uso.compras} compra(s) registrados solo para este proyecto. Las compras compartidas pasan completas a los otros proyectos.
+                        </p>
+                      </ConfirmarEnLinea>
+                    </td>
+                  </tr>
+                )}
                 {abierto?.id === p.id && (
                   <tr>
                     <td colSpan={7}>

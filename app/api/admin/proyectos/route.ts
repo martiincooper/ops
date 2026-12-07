@@ -8,6 +8,16 @@ import { HttpError, leerJson, manejar } from "@/lib/http";
 
 export const dynamic = "force-dynamic";
 
+/** Lo que borra eliminar el proyecto (misma regla que DELETE): lo exclusivo se borra, lo compartido se reparte. */
+function usoDe(db: ReturnType<typeof import("better-sqlite3")>, id: string) {
+  const n = (sql: string) => (db.prepare(sql).get(id, id) as { n: number }).n;
+  const exclusivos = (tabla: string, col: string) =>
+    n(`SELECT COUNT(*) n FROM (SELECT ${col} FROM ${tabla} GROUP BY ${col} HAVING COUNT(*) = 1 AND MAX(proyecto_id = ?) = 1 AND ? IS NOT NULL)`);
+  const compartidas = (db.prepare("SELECT COUNT(*) n FROM gasto_proyectos WHERE proyecto_id = ?").get(id) as { n: number }).n;
+  const compras = exclusivos("gasto_proyectos", "gasto_id");
+  return { objetivos: exclusivos("tarea_proyectos", "tarea_id"), compras, compartidas: compartidas - compras };
+}
+
 export const GET = manejar(async (req: NextRequest) => {
   const { db } = await contexto(req, ["admin"]);
   const etapas = leerEtapas(db);
@@ -19,7 +29,7 @@ export const GET = manejar(async (req: NextRequest) => {
            FROM proyectos ORDER BY estado IN ('entregado', 'pausado'), codigo`,
       )
       .all() as { id: string }[]
-  ).map((p) => ({ ...p, etapas: (etapas.get(p.id) ?? []).map(({ id, estado, desde }) => ({ id, estado, desde })), hitos: hitos.get(p.id) ?? [] }));
+  ).map((p) => ({ ...p, uso: usoDe(db, p.id), etapas: (etapas.get(p.id) ?? []).map(({ id, estado, desde }) => ({ id, estado, desde })), hitos: hitos.get(p.id) ?? [] }));
   return NextResponse.json({ proyectos });
 });
 

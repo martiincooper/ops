@@ -86,7 +86,8 @@ export function diasPorEtapa(t: Tramo[]): DiasPorEtapa {
 /**
  * Registra un cambio de estado en el historial con la fecha local de hoy.
  * Un segundo cambio el mismo día corrige el anterior (no deja tramos de 0 días); si vuelve al estado previo, se
- * fusiona con él. Debe llamarse dentro de la misma transacción que actualiza proyectos.estado.
+ * fusiona con él. La primera fila (la etapa de inicio del proyecto) nunca se corrige ni se borra: el historial
+ * siempre empieza en la fecha de inicio. Debe llamarse dentro de la misma transacción que actualiza proyectos.estado.
  */
 export function registrarCambioEtapa(
   db: DB,
@@ -101,7 +102,7 @@ export function registrarCambioEtapa(
     filas.push({ id: Number(r.lastInsertRowid), proyecto_id: p.id, estado: p.estado as EstadoProyecto, desde: p.fecha_inicio });
   }
   const ultima = filas[filas.length - 1];
-  if (ultima.desde >= hoy) {
+  if (ultima.desde >= hoy && filas.length > 1) {
     const previa = filas[filas.length - 2];
     if (previa && previa.estado === nuevo) db.prepare("DELETE FROM proyecto_etapas WHERE id = ?").run(ultima.id);
     else db.prepare("UPDATE proyecto_etapas SET estado = ? WHERE id = ?").run(nuevo, ultima.id);
