@@ -10,6 +10,7 @@ import { MAX_POR_IP, VENTANA_MS, esperaIp, registrarFalloIp, reiniciarLimiteIp }
 import { leerMonto, textoDeMonto } from "../lib/montos";
 import { empresaPorEmail } from "../lib/empresas";
 import { esquemaGasto, esquemaGastoCambio } from "../lib/esquemas";
+import { campoDeErrorCompra, errorMontoNoPositivo } from "../lib/errores-compra";
 import { mensajeZod } from "../lib/errores-zod";
 import { z } from "zod";
 import { FOTO_MAX_BYTES } from "../lib/chat/adjuntos";
@@ -2660,6 +2661,18 @@ async function main() {
     const g = esquemaGasto.safeParse({ proyecto_ids: ["p"], item: "x", monto_clp: 999_999_999, envio_clp: 5000 });
     assert.ok(!g.success);
     assert.equal(mensajeZod(g.error), "El total de la compra no puede superar $1.000.000.000");
+  });
+
+  await prueba("errores del formulario de compra (#98): «Monto fuera de rango» va al monto, el total al total, «0» explica «mayor a 0»", () => {
+    assert.equal(campoDeErrorCompra("Monto fuera de rango", false), "monto");
+    assert.equal(campoDeErrorCompra("El total de la compra no puede superar $1.000.000.000", false), "total");
+    assert.equal(campoDeErrorCompra("El total (compra + envío + impuesto) supera el máximo de $1.000.000.000", true), "total");
+    assert.equal(campoDeErrorCompra("Envío fuera de rango", false), "envio");
+    assert.equal(campoDeErrorCompra("Elige al menos un proyecto", false), "proyectos");
+    assert.equal(campoDeErrorCompra("Lo asignado a los proyectos no suma", true), "reparto");
+    assert.equal(campoDeErrorCompra("Algo raro", false), "general");
+    assert.equal(errorMontoNoPositivo("0"), "El monto debe ser mayor a 0");
+    assert.equal(errorMontoNoPositivo(""), "Ingresa el monto de la compra");
   });
 
   console.log(`\n${ok} pruebas OK${process.exitCode ? " — HAY FALLOS" : ""}`);
