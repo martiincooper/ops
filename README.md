@@ -1,7 +1,7 @@
 # Aether Ops (`ops.aether.cl`)
 
-Jornadas por objetivos (comenzar con objetivos → terminar con el balance), días no disponibles, compras
-por proyecto y Say-Do, para **dos empresas en el mismo sitio** (Aether Tech y Datasheq), cada
+Objetivos con subtareas, días no disponibles y compras
+por proyecto, para **dos empresas en el mismo sitio** (Aether Tech y Datasheq), cada
 una con su propia base de datos. Pensado para un equipo que trabaja **por objetivos, sin horario**. Un solo contenedor: Next.js 15 (standalone) + SQLite (WAL).
 
 - Revisión técnica de la especificación original y decisiones tomadas: [`docs/REVISION.md`](docs/REVISION.md) (en inglés)
@@ -28,32 +28,21 @@ una con su propia base de datos. Pensado para un equipo que trabaja **por objeti
   crea). Puede ser compartida o exclusiva y se cambia en **Equipo**. Standup (carta Gantt) y compras se filtran por
   «Mis supervisados» o «Todo el equipo».
 
-## La jornada del integrante (sin horario)
+## El tablero del integrante (sin horario)
 
-El equipo trabaja por objetivos (boleta de honorarios), así que la aplicación no impone horas:
+El equipo trabaja por objetivos (boleta de honorarios), así que la aplicación no impone horas ni jornadas: en
+`/checkin` la persona ve **Mis objetivos** (resumen, tarjetas de objetivo con sus subtareas y bloqueos) y, en la barra
+inferior, **Objetivos** y **Compras**.
 
-1. **Comenzar jornada** (botón en `/checkin`, un toque, a cualquier hora y cualquier día): marca el comienzo.
-2. En el mismo tablero agrega sus objetivos (sin tope práctico, cada uno con uno o más proyectos), los edita o quita y
-   toca cada uno cuando lo logra.
-3. **Terminar jornada**: confirma lo logrado, explica lo pendiente y, si quiere, avisa un bloqueo (necesita al
-   menos un objetivo).
-
-Comenzar y terminar son eventos que le dan a la jefatura la información final antes del standup. Después de
-terminar, todo sigue **editable hasta comenzar la próxima jornada**: agregar, editar, quitar o marcar objetivos,
-el motivo de lo pendiente y el bloqueo (si el texto del bloqueo cambia, vuelve a quedar sin resolver).
-
-- Una jornada por día. Si alguien olvida terminarla, **queda abierta** (también pasada la medianoche): al
-  volver a la app se le pide terminarla antes de comenzar la siguiente.
-- Nada se abre ni se exige por la hora. Fuera de una jornada, la persona ve su tablero: objetivos del día,
-  % logrado, su semana y sus compras. En `/mi-progreso`: objetivos logrados en 14 días e historial.
-- Sin gamificación: no hay racha, XP, niveles, logros ni confeti. Lo que se mide es el % de objetivos
-  logrados (Say-Do), lo mismo que ve la jefatura.
+- Sin gamificación: no hay racha, XP, niveles, logros ni confeti. No existe diario de jornada ni Say-Do (los datos
+  antiguos siguen en la base de datos, sin uso).
+- **Mi progreso** (`/mi-progreso`): objetivos entregados (el más reciente primero), próximos días no disponibles,
+  compras y cambio del código de acceso.
 - **Días no disponibles** (ícono de calendario en la cabecera): días completos en que la persona no trabajará,
-  para que la jefatura planifique. No cuentan en el Say-Do. No se puede comenzar jornada un día marcado.
+  para que la jefatura planifique.
 
-**Qué ve la jefatura**: en el standup (carta Gantt con objetivos, subtareas e indicadores), la última jornada de cada persona (en curso o terminada, con sus
-objetivos y resultado), bloqueos y Say-Do, **sin horas de comienzo ni de término** y sin alertas por días sin
-jornada.
+**Qué ve la jefatura**: en el standup (carta Gantt con objetivos, subtareas e indicadores), **sin horas de comienzo ni
+de término** y sin alertas por días sin registro.
 
 > Contexto: con boleta de honorarios, imponer horario, controlar asistencia o medir puntualidad son señales de
 > subordinación que pueden usarse para calificar la relación como laboral. Por eso la aplicación no exige
@@ -79,7 +68,7 @@ envío y el impuesto siempre se reparten en partes iguales entre los proyectos d
 editar (p. ej. al agregar el impuesto de aduana); si cambia el monto sin indicar un reparto nuevo, se mantiene la
 proporción, y si se elimina uno de los proyectos, los que quedan conservan la suya (`gasto_proyectos.parte_compra`,
 migración v12; API: `reparto: [{ proyecto_id, monto }]`, `null` = partes iguales). En el teléfono, el integrante
-registra y revisa las compras en la pestaña **Compras** de `/checkin` (barra inferior: Jornada · Compras). Ahí ve
+registra y revisa las compras en la pestaña **Compras** de `/checkin` (barra inferior: Objetivos · Compras). Ahí ve
 **todas las compras de la empresa** («Del equipo») o solo las suyas («Mías») y puede editar cualquiera, aprobada o no
 (eliminar, solo las propias). Si alguien del equipo cambia los datos de una compra **aprobada** (nombre, descripción,
 montos, tipo de costo, proyectos o reparto), vuelve a **pendiente** y la jefatura la valida de nuevo; cambiar solo el
@@ -295,7 +284,7 @@ Capturas: [ingreso](docs/capturas/v09-21-portal-ingreso.png) ·
 | Incluido | Próxima etapa |
 |---|---|
 | Ingreso con email + código de 6 dígitos (inicial `000000`, cambio obligatorio, bloqueo por intentos) | Editor de feriados (vienen cargados los de Chile 2026) |
-| `/checkin`: comenzar / terminar jornada (eventos, sin horario); objetivos editables en el tablero hasta la próxima jornada | |
+| `/checkin`: «Mis objetivos» (objetivos y subtareas) y compras, sin horario | |
 | Cuentas: desactivar, reactivar y eliminar (los registros pasan a un administrador) | |
 | Objetivos (2 a 4 por día) y compras con uno o más proyectos | |
 | Días no disponibles (días completos) para la planificación | |
@@ -600,7 +589,7 @@ No cambies la `clave` de una empresa con datos: es el nombre de su carpeta.
 ```bash
 npm ci
 npm run typecheck
-npm run test:logica       # zona horaria, Say-Do, esquema y migraciones, envío, etapas, pipeline, objetivos editables, eliminar cuentas, gerencia, desglose de costos, estado de pago, compras en dólares, portal gerencial (migración v7, salas como chat grupal, historial, tickets, límite de uso, seguimiento de Issues y reintentos del envío con un GitHub simulado) (70 pruebas)
+npm run test:logica       # zona horaria, esquema y migraciones, envío, etapas, pipeline, objetivos editables, eliminar cuentas, gerencia, desglose de costos, estado de pago, compras en dólares, portal gerencial (migración v7, salas como chat grupal, historial, tickets, límite de uso, seguimiento de Issues y reintentos del envío con un GitHub simulado) (70 pruebas)
 
 # extremo a extremo contra un servidor con datos VACÍOS: dos empresas, aislamiento, supervisión,
 # comenzar/terminar jornada, días no disponibles, varios proyectos, objetivos editables, etapas, pipeline, editar y eliminar proyectos, desactivar y eliminar cuentas, tableros, desglose de costos, estado de pago, historial de compras del equipo, compras en dólares, portal gerencial (69 pruebas)
@@ -619,18 +608,16 @@ docker rm -f aether-test
 app/globals.css     sistema de diseño (colores, tarjetas, botones)
 app/                páginas (login, cambiar-pin, checkin, mi-progreso, admin, exec) y api/ (route handlers)
 components/         componentes cliente (PinPad, FormGasto, SelectorProyectos, ModalNoDisponible, Anillo, ui)
-components/equipo/  jornada del integrante (comenzar, terminar, tablero)
+components/equipo/  tablero del integrante (mis objetivos, compras)
 components/admin/   tablero de jefatura (selector, standup, compras, equipo, proyectos, administradores, portal gerencial)
 components/gerencia/ portal gerencial: salas, chat con el asistente, acceso denegado
 lib/chat/           portal gerencial: módulos, salas como chat grupal, envío a GitHub con reintentos
 lib/empresas.ts     empresas y dominios
 lib/db.ts           una conexión por base (control + una por empresa) + PRAGMA por conexión + migraciones
 lib/migraciones.ts  esquemas de control y de empresa (versionados con PRAGMA user_version)
-lib/metricas.ts     Say-Do e historial (por objetivos, sin horario)
 lib/tableros.ts     cálculos de compras e indicadores de gerencia
 lib/metas.ts        tolerancia de costo de gerencia (por empresa)
 lib/etapas.ts       historial de etapas de cada proyecto y umbral del aviso del pipeline
-lib/objetivos.ts    objetivos de la jornada editable (agregar, editar, quitar, bloqueo)
 lib/registros.ts    eliminar cuentas y traspasar sus registros a un administrador
 lib/supervision.ts  administradores ↔ integrantes supervisados
 lib/tiempo.ts       fechas de negocio en America/Santiago

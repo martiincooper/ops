@@ -85,3 +85,12 @@ export function fechaEnPalabras(fecha: string): string {
   const [, m, d] = fecha.split("-").map(Number);
   return `${DIAS[diaSemana(fecha)].toLowerCase()} ${d} de ${MESES[m - 1]}`;
 }
+
+/** "23 nov – 4 dic" */
+export function rangoCorto(desde: string, hasta: string): string {
+  const f = (x: string) => {
+    const [, m, d] = x.split("-").map(Number);
+    return `${d} ${MESES[m - 1].slice(0, 3).toLowerCase()}`;
+  };
+  return `${f(desde)} – ${f(hasta)}`;
+}

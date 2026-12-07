@@ -1,7 +1,7 @@
 # Aether Ops (`ops.aether.cl`) — English
 
-Goal-based work sessions ("jornadas": start with objectives → finish with results), unavailable days, purchases
-per project and Say-Do, for two companies on one site. Built for a team that works by
+Objectives with subtasks, unavailable days and purchases
+per project, for two companies on one site. Built for a team that works by
 goals with no fixed hours (freelancers on boleta de honorarios). Single container: Next.js 15 standalone + SQLite (WAL). UI in Spanish.
 
 The Spanish [`README.md`](README.md) is the maintained one; this file is a summary.
@@ -20,20 +20,14 @@ Design decisions and spec review: [`docs/REVISION.md`](docs/REVISION.md).
 - Supervision is many-to-many (admin ↔ team member, per company), set when creating an account and editable later.
 - Data: `/data/control.db` and `/data/empresas/<clave>/app.db`.
 
-## Team member's jornada (no schedule)
+## Team member's board (no schedule)
 
-- **Comenzar jornada** (button, one tap, any time, any day) marks the start. Objectives (no practical limit, each with one
-  or more projects) are added, edited, removed and ticked on the dashboard. **Terminar jornada**: results, reasons
-  for pending items, optional blocker (needs at least one objective).
-- Start and finish are events that give admins the final picture before the standup. After finishing, everything
-  (objectives, done/pending, reasons, blocker) stays editable until the next jornada starts.
-- One jornada per day. A forgotten one stays open (also past midnight) and must be finished before starting
-  the next. Nothing is opened or required by the clock.
-- No gamification (no streak, XP, levels, achievements or confetti). The one measure is the share of
-  objectives achieved (Say-Do), the same number admins see. No time-based metrics.
-- Unavailable days (whole days) for planning; they don't count toward Say-Do.
-- Admins see each person's latest jornada (objectives and results), blockers and Say-Do — never start/finish
-  times, and no alerts for days without work. Rationale: with boleta de honorarios, fixed hours, attendance
+- `/checkin` shows **Mis objetivos** (summary, objective cards with subtasks and blockers) with bottom tabs
+  "Objetivos" and "Compras". There is no daily journal and no Say-Do (old data stays in the database, unused).
+- "Mi progreso" lists delivered objectives (newest first), upcoming unavailable days and purchases.
+- No gamification (no streak, XP, levels, achievements or confetti). No time-based metrics.
+- Unavailable days (whole days) for planning.
+- Admins never see start/finish times. Rationale: with boleta de honorarios, fixed hours, attendance
   control or punctuality metrics are indicators of an employment relationship (not legal advice).
 
 Objectives and purchases can belong to **one or more projects**. A purchase is name, optional description,
@@ -230,7 +224,7 @@ objectives and purchases keep their single project). The `comprobantes/` folders
 
 ```bash
 npm run typecheck
-npm run test:logica   # timezone, Say-Do, schema + migrations, shipping, stages, pipeline, editable objectives, account deletion, exec, cost breakdown, payment status, USD purchases, executive portal (v7 migration, group-chat rooms, history, tickets, usage limit, Issue tracking and send retries against a mock GitHub) (70)
+npm run test:logica   # timezone, schema + migrations, shipping, stages, pipeline, editable objectives, account deletion, exec, cost breakdown, payment status, USD purchases, executive portal (v7 migration, group-chat rooms, history, tickets, usage limit, Issue tracking and send retries against a mock GitHub) (70)
 # end-to-end against a server with an EMPTY data dir, started with TIPO_CAMBIO_USD=950 (69, executive portal included)
 BASE=http://127.0.0.1:3100 ADMIN_EMAIL=admin@aether-tech.dev npm run test:e2e
 ```
