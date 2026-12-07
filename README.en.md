@@ -30,7 +30,7 @@ Design decisions and spec review: [`docs/REVISION.md`](docs/REVISION.md).
 - Admins never see start/finish times. Rationale: with boleta de honorarios, fixed hours, attendance
   control or punctuality metrics are indicators of an employment relationship (not legal advice).
 
-Objectives and purchases can belong to **one or more projects**. A purchase is name, optional description,
+An objective is a name, start and end dates and the people it affects (no per-day limit, no project link). Purchases can belong to **one or more projects**. A purchase is name, optional description,
 amount in Chilean pesos (CLP, no decimals), an optional shipping cost (CLP, behind an "Agregar envío" toggle) and
 projects. The total (purchase + shipping) is stored and the shipping part shown separately; with several projects
 the total, shipping included, is split equally (leftover pesos go to the first ones) or **by amounts** ("Reparto
@@ -218,7 +218,7 @@ Upgrading from 0.4: adds the `metas` table (automatic migration); "Presupuesto" 
 Upgrading from 0.3: no schema change; `VENTANA_MANANA`, `VENTANA_TARDE` and `JORNADA` are no longer used.
 Upgrading from 0.2: back up, then restart with the new code. Each company DB migrates on start (purchase amount
 becomes the total paid; document type, folio, RUT and shipping are kept in the description; existing
-objectives and purchases keep their single project). The `comprobantes/` folders are no longer used.
+purchases keep their single project). The `comprobantes/` folders are no longer used.
 
 ## Tests
 
