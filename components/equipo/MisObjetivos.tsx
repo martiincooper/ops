@@ -504,7 +504,6 @@ function Tarjeta({ o, d, abierta, onAlternar, onRecargar }: { o: ObjetivoPersona
           </button>
         </div>
       )}
-
     </li>
   );
 }
