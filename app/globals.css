@@ -7,6 +7,8 @@
  *   marca        bg-indigo · bg-indigo-hondo · bg-indigo-suave · text-indigo-tinta
  *   pasteles     bg-pastel-{azul,lila,durazno,rosa,menta}   (tarjetas de objetivos)
  *   estado       {ok,alerta,error} + -tinta (texto) + -fondo (fondo)   — siempre con ícono y texto
+ *   personas     bg-persona-{cielo,mango,rosa,menta,violeta,lima} (fuerte) · bg-persona-*-fondo (suave) — carta Gantt
+ *   atraso       bg-atraso (días de atraso de un objetivo en la carta Gantt)
  *   costo        bg-recurrente · text-recurrente-tinta · bg-recurrente-fondo (único usa bg-indigo)
  */
 @theme {
@@ -34,6 +36,21 @@
   --color-recurrente: #0e8fa8;
   --color-recurrente-tinta: #0a6475;
   --color-recurrente-fondo: #e3f3f6;
+
+  /* Carta Gantt: un color por persona del equipo (fuerte = barra/punto, fondo = barra planificada) y el atraso */
+  --color-persona-cielo: #4cc3ff;
+  --color-persona-cielo-fondo: #dcf3ff;
+  --color-persona-mango: #ffb84d;
+  --color-persona-mango-fondo: #fff0d6;
+  --color-persona-rosa: #ff7eb6;
+  --color-persona-rosa-fondo: #ffe3f0;
+  --color-persona-menta: #3ddbb0;
+  --color-persona-menta-fondo: #d8f8ee;
+  --color-persona-violeta: #9b8cff;
+  --color-persona-violeta-fondo: #ebe8ff;
+  --color-persona-lima: #a3d94a;
+  --color-persona-lima-fondo: #edf8d6;
+  --color-atraso: #ff5d6c;
 
   --color-ok: #22a06b;
   --color-ok-tinta: #146c46;

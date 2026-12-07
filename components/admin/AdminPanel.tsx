@@ -2,6 +2,7 @@
 
 import {
   CalendarRange,
+  ChartGantt,
   ChevronRight,
   FolderKanban,
   KeyRound,
@@ -27,12 +28,14 @@ import Compras from "./Compras";
 import Equipo from "./Equipo";
 import Proyectos from "./Proyectos";
 import Standup from "./Standup";
+import StandupGantt from "./StandupGantt";
 import type { Alcance, EmpresaPublica, Yo } from "./comun";
 
-export type Vista = "standup" | "capacidad" | "compras" | "equipo" | "proyectos" | "admins" | "chat" | "propuestos";
+export type Vista = "standup" | "gantt" | "capacidad" | "compras" | "equipo" | "proyectos" | "admins" | "chat" | "propuestos";
 
 const VISTAS: { clave: Vista; titulo: string; corto: string; icono: typeof Users; conAlcance?: boolean }[] = [
   { clave: "standup", titulo: "Standup", corto: "Standup", icono: LayoutList, conAlcance: true },
+  { clave: "gantt", titulo: "Carta Gantt", corto: "Gantt", icono: ChartGantt, conAlcance: true },
   { clave: "capacidad", titulo: "Disponibilidad 14 días", corto: "Agenda", icono: CalendarRange, conAlcance: true },
   { clave: "compras", titulo: "Compras", corto: "Compras", icono: Receipt, conAlcance: true },
   { clave: "equipo", titulo: "Equipo", corto: "Equipo", icono: Users },
@@ -186,6 +189,7 @@ export default function AdminPanel({
           </div>
 
           {vista === "standup" && <Standup key={empresa} empresa={empresa} alcance={alcance} />}
+          {vista === "gantt" && <StandupGantt key={empresa} empresa={empresa} alcance={alcance} />}
           {vista === "capacidad" && <Capacidad key={empresa} empresa={empresa} alcance={alcance} />}
           {vista === "compras" && <Compras key={empresa} empresa={empresa} alcance={alcance} />}
           {vista === "equipo" && <Equipo key={empresa} empresa={emp} yo={yo} />}

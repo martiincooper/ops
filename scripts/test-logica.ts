@@ -13,6 +13,7 @@ import { FOTO_MAX_BYTES } from "../lib/chat/adjuntos";
 import { ErrorGasto, crearGasto, editarGasto, eliminarGasto, necesitaTipoCambio, recalcularReparto } from "../lib/gastos";
 import { borrarTarea, crearTarea, marcarTarea, tareasAbiertas } from "../lib/tareas";
 import { AVISO_PROYECTOS_POR_ETAPA, type EstadoProyecto, leerEtapas, registrarCambioEtapa } from "../lib/etapas";
+import { ErrorGantt, borrarObjetivo, cambiarObjetivo as cambiarObjetivoGantt, colorDePersona, crearObjetivo, diasHabilesEntre, feriadosEntre, leerObjetivos } from "../lib/gantt";
 import { errorDeHito, leerHitos } from "../lib/hitos";
 import { esquemaHito } from "../lib/esquemas";
 import { MIGRACIONES_CONTROL, MIGRACIONES_EMPRESA } from "../lib/migraciones";
@@ -93,6 +94,12 @@ function dbNueva() {
   return db;
 }
 
+/** Agrega a Beto (activo) y Cata (inactiva) a la base de pruebas. */
+function db2(db: Database.Database) {
+  db.prepare("INSERT INTO usuarios (id, nombre, email, rol, creado_en) VALUES ('u2','Beto','beto@aether.cl','team','2026-09-01T12:00:00.000Z')").run();
+  db.prepare("INSERT INTO usuarios (id, nombre, email, rol, activo, creado_en) VALUES ('u3','Cata','cata@aether.cl','team',0,'2026-09-01T12:00:00.000Z')").run();
+}
+
 let n = 0;
 /** Crea una bitácora con tareas. estados: c=completado, p=pendiente, o=postergado_ooo */
 function bitacora(db: Database.Database, fecha: string, estados: string, cierreUtc: string | null) {
@@ -122,6 +129,58 @@ async function main() {
     assert.equal(horaLocal("2026-07-15T23:00:00Z"), "19:00");
   });
   await prueba("sumarDias cruza meses", () => assert.equal(sumarDias("2026-10-01", -1), "2026-09-30"));
+
+  console.log("Carta Gantt: objetivos, personas y días hábiles");
+  await prueba("migración v13: tablas, feriados 2027 y borrado en cascada", () => {
+    const g = dbNueva();
+    assert.equal(feriadosEntre(g, "2027-01-01", "2027-12-31").length, 17);
+    db2(g);
+    const id = crearObjetivo(g, { nombre: "Piloto", fecha_inicio: "2026-12-01", fecha_termino: "2026-12-20", personas: ["u1", "u2"] }, { id: "a1", nombre: "Adm" });
+    g.prepare("INSERT INTO subtareas (id, objetivo_id, usuario_id, nombre, fecha_inicio, fecha_termino, creado_por_nombre) VALUES ('s1', ?, 'u2', 'x', '2026-12-02', '2026-12-03', 'Adm')").run(id);
+    g.prepare("DELETE FROM usuarios WHERE id = 'u2'").run();
+    assert.equal((g.prepare("SELECT COUNT(*) n FROM subtareas").get() as { n: number }).n, 0);
+    assert.equal((g.prepare("SELECT COUNT(*) n FROM objetivo_personas").get() as { n: number }).n, 1);
+    borrarObjetivo(g, id);
+    assert.equal((g.prepare("SELECT COUNT(*) n FROM objetivo_personas").get() as { n: number }).n, 0);
+    assert.throws(() => borrarObjetivo(g, id), (e) => e instanceof ErrorGantt && e.status === 404);
+  });
+  await prueba("diasHabilesEntre salta fines de semana y feriados", () => {
+    const fer = new Set(feriadosEntre(dbNueva(), "2026-12-01", "2026-12-31").map((f) => f.fecha));
+    assert.equal(diasHabilesEntre("2026-12-04", "2026-12-07", fer), 1);
+    assert.equal(diasHabilesEntre("2026-12-07", "2026-12-09", fer), 1); // 8-dic es feriado
+    assert.equal(diasHabilesEntre("2026-12-07", "2026-12-07", fer), 0);
+    assert.equal(diasHabilesEntre("2026-12-09", "2026-12-07", fer), 0);
+  });
+  await prueba("colorDePersona recorre los seis colores", () => {
+    assert.deepEqual([0, 1, 2, 3, 4, 5, 6, 7].map(colorDePersona), ["cielo", "mango", "rosa", "menta", "violeta", "lima", "cielo", "mango"]);
+  });
+  await prueba("reglas de objetivos: nombre, fechas, personas, subtareas y atraso", () => {
+    const g = dbNueva();
+    db2(g);
+    const adm = { id: "a1", nombre: "Adm" };
+    const base = { nombre: " Piloto ", fecha_inicio: "2026-11-23", fecha_termino: "2026-12-04", personas: ["u1", "u2"] };
+    const msg = (f: () => void) => { try { f(); } catch (e) { return e instanceof ErrorGantt ? e.message : "otro"; } return "sin error"; };
+    assert.equal(msg(() => crearObjetivo(g, { ...base, nombre: "  " }, adm)), "El nombre es obligatorio");
+    assert.notEqual(msg(() => crearObjetivo(g, { ...base, nombre: "x".repeat(121) }, adm)), "sin error");
+    assert.notEqual(msg(() => crearObjetivo(g, { ...base, fecha_termino: "2026-11-22" }, adm)), "sin error");
+    assert.notEqual(msg(() => crearObjetivo(g, { ...base, fecha_inicio: "2026-13-01" }, adm)), "sin error");
+    assert.notEqual(msg(() => crearObjetivo(g, { ...base, personas: ["u3"] }, adm)), "sin error"); // inactivo
+    const id = crearObjetivo(g, base, adm);
+    assert.equal(leerObjetivos(g, "2026-12-07")[0].nombre, "Piloto");
+    assert.deepEqual(leerObjetivos(g, "2026-12-07")[0].personas, ["u1", "u2"]); // por nombre: Ana, Beto
+    assert.equal(leerObjetivos(g, "2026-12-07")[0].atraso_dias, 0); // sin subtareas no está atrasado
+    g.prepare("INSERT INTO subtareas (id, objetivo_id, usuario_id, nombre, fecha_inicio, fecha_termino, creado_por_nombre) VALUES ('s1', ?, 'u2', 'x', '2026-12-01', '2026-12-03', 'Adm')").run(id);
+    assert.equal(leerObjetivos(g, "2026-12-07")[0].atraso_dias, 1);
+    assert.equal(leerObjetivos(g, "2026-12-04")[0].atraso_dias, 0);
+    g.prepare("UPDATE subtareas SET hecha_en = '2026-12-03T12:00:00Z'").run();
+    assert.equal(leerObjetivos(g, "2026-12-07")[0].atraso_dias, 0);
+    assert.equal(msg(() => cambiarObjetivoGantt(g, id, { ...base, fecha_inicio: "2026-12-02" }, "x")), "Hay subtareas fuera de las fechas nuevas");
+    assert.equal(msg(() => cambiarObjetivoGantt(g, id, { ...base, fecha_termino: "2026-12-02" }, "x")), "Hay subtareas fuera de las fechas nuevas");
+    assert.equal(msg(() => cambiarObjetivoGantt(g, id, { ...base, personas: ["u1"] }, "x")), "Beto tiene subtareas en este objetivo: elimínalas primero");
+    cambiarObjetivoGantt(g, id, { ...base, nombre: "Nuevo", personas: ["u2"], fecha_termino: "2026-12-10" }, "x");
+    assert.deepEqual(leerObjetivos(g, "2026-12-07")[0].personas, ["u2"]);
+    assert.equal(msg(() => cambiarObjetivoGantt(g, "nada", base, "x")), "Objetivo no encontrado");
+  });
 
   console.log("Say-Do por objetivos (sin horario)");
   const hoy = "2026-10-01"; // jueves
