@@ -1,8 +1,9 @@
 "use client";
 
-import { LoaderCircle, Plus, Target, Trash2, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, LoaderCircle, Plus, Target, Trash2, X } from "lucide-react";
 import { useState } from "react";
 import { ErrorApi, api, cx } from "@/lib/cliente";
+import { diaSemana, sumarDias } from "@/lib/tiempo";
 import { Cargando, Vacio, conEmpresa, useDatos, type Alcance } from "./comun";
 
 type Color = "cielo" | "mango" | "rosa" | "menta" | "violeta" | "lima";
@@ -25,6 +26,9 @@ interface Objetivo {
 
 interface Datos {
   hoy: string;
+  desde: string;
+  hasta: string;
+  feriados: { fecha: string; nombre: string }[];
   equipo: Persona[];
   objetivos: Objetivo[];
 }
@@ -51,7 +55,10 @@ function Punto({ color }: { color: Color }) {
 }
 
 export default function StandupGantt({ empresa }: { empresa: string; alcance: Alcance }) {
-  const { datos, error, cargando, recargar } = useDatos<Datos>(conEmpresa("/api/admin/objetivos", empresa));
+  // undefined = ventana por defecto del servidor
+  const [desde, setDesde] = useState<string | undefined>(undefined);
+  const base = conEmpresa("/api/admin/objetivos", empresa);
+  const { datos, error, cargando, recargar } = useDatos<Datos>(desde ? `${base}${base.includes("?") ? "&" : "?"}desde=${desde}` : base);
   // undefined = cerrado, null = nuevo, Objetivo = edición
   const [editando, setEditando] = useState<Objetivo | null | undefined>(undefined);
 
@@ -59,45 +66,79 @@ export default function StandupGantt({ empresa }: { empresa: string; alcance: Al
 
   return (
     <div className="space-y-5">
-      <div className="flex justify-end">
-        <button type="button" onClick={() => setEditando(null)} className="boton-primario !w-auto !py-3 min-h-11">
+      <div className="flex flex-wrap items-center gap-2">
+        {datos && (
+          <>
+            <button type="button" onClick={() => setDesde(sumarDias(datos.desde, -14))} className="boton-suave min-h-11">
+              <ChevronLeft size={16} /> Anterior
+            </button>
+            <button type="button" onClick={() => setDesde(undefined)} className="boton-suave min-h-11">
+              Hoy
+            </button>
+            <button type="button" onClick={() => setDesde(sumarDias(datos.desde, 14))} className="boton-suave min-h-11">
+              Siguiente <ChevronRight size={16} />
+            </button>
+            <p className="text-sm font-semibold text-tinta" aria-live="polite">
+              {corta(datos.desde)} – {corta(datos.hasta)}
+            </p>
+          </>
+        )}
+        <button type="button" onClick={() => setEditando(null)} className="boton-primario !w-auto !py-3 ml-auto min-h-11">
           <Plus size={18} /> Nuevo objetivo
         </button>
       </div>
+
+      <ul className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-tinta-2" aria-label="Leyenda">
+        <li className="flex items-center gap-1.5"><span aria-hidden="true" className="h-3 w-5 rounded-md bg-indigo" />Objetivo</li>
+        <li className="flex items-center gap-1.5"><span aria-hidden="true" className="h-3 w-5 rounded-sm border border-linea bg-[#f0eef9]" />Fin de semana</li>
+        <li className="flex items-center gap-1.5"><span aria-hidden="true" className="h-3 w-5 rounded-sm border border-linea bg-[#ffe9c2]" />Feriado</li>
+      </ul>
 
       <Cargando cargando={cargando && !datos} error={error} />
 
       {datos &&
         (datos.objetivos.length === 0 ? (
-          <Vacio>Aún no hay objetivos. Crea el primero.</Vacio>
+          <Vacio>Aún no hay objetivos en estas fechas. Crea el primero.</Vacio>
         ) : (
-          <ul className="tarjeta divide-y divide-linea overflow-x-auto p-0">
-            {datos.objetivos.map((o) => (
-              <li key={o.id} className="flex items-stretch bg-suave/60">
-                <div className="w-full shrink-0 px-4 py-3 lg:w-[380px]">
-                  <p className="text-[15px] font-semibold text-tinta">{o.nombre}</p>
-                  <p className="mt-0.5 text-xs text-tinta-2">
-                    {rango(o)} · <Estado o={o} />
-                  </p>
-                  <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1">
-                    {o.personas.map((id) => {
-                      const p = porId.get(id);
-                      return p ? (
-                        <span key={id} className="flex items-center gap-1.5 text-xs font-semibold text-tinta">
-                          <Punto color={p.color} />
-                          {p.nombre}
-                        </span>
-                      ) : null;
-                    })}
-                    <button type="button" onClick={() => setEditando(o)} className="boton-suave min-h-11 !px-3 !py-1 text-xs">
-                      Editar
-                    </button>
-                  </div>
-                </div>
-                {/* Aquí irá la pista del calendario (siguiente ticket) */}
-              </li>
-            ))}
-          </ul>
+          <div className="tarjeta overflow-x-auto p-0">
+            <div className="min-w-[1040px]">
+              <div className="flex border-b border-linea">
+                <div className="w-[380px] shrink-0" />
+                <Pista datos={datos}>
+                  <Cabecera datos={datos} />
+                </Pista>
+              </div>
+              <ul className="divide-y divide-linea">
+                {datos.objetivos.map((o) => (
+                  <li key={o.id} className="flex items-stretch bg-suave/60">
+                    <div className="w-[380px] shrink-0 px-4 py-3">
+                      <p className="text-[15px] font-semibold text-tinta">{o.nombre}</p>
+                      <p className="mt-0.5 text-xs text-tinta-2">
+                        {rango(o)} · <Estado o={o} />
+                      </p>
+                      <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1">
+                        {o.personas.map((id) => {
+                          const p = porId.get(id);
+                          return p ? (
+                            <span key={id} className="flex items-center gap-1.5 text-xs font-semibold text-tinta">
+                              <Punto color={p.color} />
+                              {p.nombre}
+                            </span>
+                          ) : null;
+                        })}
+                        <button type="button" onClick={() => setEditando(o)} className="boton-suave min-h-11 !px-3 !py-1 text-xs">
+                          Editar
+                        </button>
+                      </div>
+                    </div>
+                    <Pista datos={datos} centrada>
+                      <Barra o={o} datos={datos} />
+                    </Pista>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </div>
         ))}
 
       {datos && editando !== undefined && (
@@ -114,6 +155,115 @@ export default function StandupGantt({ empresa }: { empresa: string; alcance: Al
         />
       )}
     </div>
+  );
+}
+
+const DIAS_VENTANA = 28;
+const ANCHO_DIA = 100 / DIAS_VENTANA;
+const INICIALES = ["D", "L", "M", "M", "J", "V", "S"];
+
+/** Las 28 fechas de la ventana. */
+const diasDe = (desde: string) => Array.from({ length: DIAS_VENTANA }, (_, i) => sumarDias(desde, i));
+
+/** Pista de 28 columnas: línea por día, línea fuerte por semana, fines de semana, feriados y hoy. */
+function Pista({ datos, centrada, children }: { datos: Datos; centrada?: boolean; children: React.ReactNode }) {
+  const feriados = new Set(datos.feriados.map((f) => f.fecha));
+  const dias = diasDe(datos.desde);
+  return (
+    <div
+      className={cx("relative min-w-0 flex-1 border-l border-linea", centrada && "flex items-center")}
+      style={{
+        backgroundImage: "linear-gradient(to right,#c9c8e0 1px,transparent 1px),linear-gradient(to right,#e7e5f4 1px,transparent 1px)",
+        backgroundSize: `${ANCHO_DIA * 7}% 100%,${ANCHO_DIA}% 100%`,
+      }}
+    >
+      {dias.map((f, i) => {
+        const fer = feriados.has(f);
+        const finde = diaSemana(f) === 0 || diaSemana(f) === 6;
+        return fer || finde ? (
+          <div
+            key={f}
+            aria-hidden="true"
+            className="absolute bottom-0 top-0"
+            style={{ left: `${i * ANCHO_DIA}%`, width: `${ANCHO_DIA}%`, background: fer ? "#ffe9c2" : "#f0eef9" }}
+          />
+        ) : null;
+      })}
+      {dias.includes(datos.hoy) && (
+        <div
+          aria-hidden="true"
+          className="absolute bottom-0 top-0 box-border border-x-2 border-indigo bg-indigo/10"
+          style={{ left: `${dias.indexOf(datos.hoy) * ANCHO_DIA}%`, width: `${ANCHO_DIA}%` }}
+        />
+      )}
+      <div className="relative w-full">{children}</div>
+    </div>
+  );
+}
+
+function Cabecera({ datos }: { datos: Datos }) {
+  const feriados = new Map(datos.feriados.map((f) => [f.fecha, f.nombre]));
+  const dias = diasDe(datos.desde);
+  // Meses: tramos consecutivos con el mismo mes
+  const meses: { clave: string; mes: number; n: number; inicio: boolean }[] = [];
+  dias.forEach((f, i) => {
+    const clave = f.slice(0, 7);
+    const ult = meses[meses.length - 1];
+    if (ult && ult.clave === clave) ult.n++;
+    else meses.push({ clave, mes: Number(f.slice(5, 7)) - 1, n: 1, inicio: i > 0 });
+  });
+  return (
+    <div>
+      <div className="grid" style={{ gridTemplateColumns: `repeat(${DIAS_VENTANA}, minmax(0, 1fr))` }}>
+        {meses.map((m) => (
+          <div
+            key={m.clave}
+            className={cx("truncate px-2 pt-1.5 text-[11px] font-bold uppercase tracking-wide text-tinta-2", m.inicio && "border-l border-linea")}
+            style={{ gridColumn: `span ${m.n}` }}
+          >
+            {MESES[m.mes]}
+          </div>
+        ))}
+      </div>
+      <div className="grid" style={{ gridTemplateColumns: `repeat(${DIAS_VENTANA}, minmax(0, 1fr))` }}>
+        {dias.map((f) => {
+          const nombre = feriados.get(f);
+          const finde = diaSemana(f) === 0 || diaSemana(f) === 6;
+          return (
+            <div
+              key={f}
+              title={nombre ? `Feriado: ${nombre}` : undefined}
+              className={cx(
+                "flex flex-col py-1.5 text-center text-[11px] leading-tight",
+                f === datos.hoy ? "font-bold text-indigo-tinta" : nombre ? "font-semibold text-[#8a4b00]" : finde ? "font-medium text-[#6b6e86]" : "font-semibold text-tinta-2",
+              )}
+            >
+              <span>{INICIALES[diaSemana(f)]}</span>
+              <span>{Number(f.slice(8))}</span>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+/** Barra del objetivo recortada a la ventana; sin barra si queda fuera. */
+function Barra({ o, datos }: { o: Objetivo; datos: Datos }) {
+  if (o.fecha_termino < datos.desde || o.fecha_inicio > datos.hasta)
+    return <p className="px-3 py-2 text-xs text-tinta-2">Fuera de estas fechas</p>;
+  const dias = diasDe(datos.desde);
+  const ini = o.fecha_inicio < datos.desde ? 0 : dias.indexOf(o.fecha_inicio);
+  const fin = o.fecha_termino > datos.hasta ? DIAS_VENTANA - 1 : dias.indexOf(o.fecha_termino);
+  const recIzq = o.fecha_inicio < datos.desde;
+  const recDer = o.fecha_termino > datos.hasta;
+  return (
+    <div
+      role="img"
+      aria-label={`${o.nombre}: ${rango(o)}`}
+      className={cx("h-[18px] bg-indigo", recIzq ? "rounded-l-none" : "rounded-l-md", recDer ? "rounded-r-none" : "rounded-r-md")}
+      style={{ marginLeft: `${ini * ANCHO_DIA}%`, width: `${(fin - ini + 1) * ANCHO_DIA}%` }}
+    />
   );
 }
 

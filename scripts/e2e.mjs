@@ -710,7 +710,7 @@ async function main() {
     assert.ok(Array.isArray(l.feriados));
     const lv = (await admin.pedir(q("/api/admin/objetivos", A) + "&desde=2026-11-23")).datos;
     assert.deepEqual([lv.desde, lv.hasta, lv.feriados.map((f) => f.fecha)], ["2026-11-23", "2026-12-20", ["2026-12-08"]]);
-    assert.deepEqual((await admin.pedir(q("/api/admin/objetivos", A) + "&desde=2026-01-01")).datos.objetivos, []); // ventana lejana: sin objetivos ni subtareas pendientes
+    assert.deepEqual((await admin.pedir(q("/api/admin/objetivos", A) + "&desde=2026-01-05")).datos.objetivos, []); // ventana lejana: sin objetivos ni subtareas pendientes
     assert.deepEqual(l.objetivos.map((o) => [o.nombre, o.fecha_inicio, o.fecha_termino, o.personas, o.subtareas.length]), [["Piloto Gantt", "2026-11-23", "2026-12-04", [anaId], 0]]);
     assert.ok(eqA.every((p) => ["cielo", "mango", "rosa", "menta", "violeta", "lima"].includes(p.color)));
     assert.deepEqual((await lista(D)).datos.objetivos, []); // aislado por empresa
