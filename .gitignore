@@ -10,3 +10,6 @@ data/
 next-env.d.ts
 *.tsbuildinfo
 data-anterior-*/
+# Playwright MCP session files (snapshots, console logs) written by the agents
+.playwright-mcp/
+.playwright-cli/
