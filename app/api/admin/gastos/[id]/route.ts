@@ -13,9 +13,13 @@ export const PATCH = manejar<Ctx>(async (req, { params }) => {
   const { id } = await params;
   const v = await leerJson(req, esquemaValidacionGasto);
   if (!db.prepare("SELECT 1 FROM gastos WHERE id = ?").get(id)) throw new HttpError(404, "Compra no encontrada");
+  const rechaza = v.estado === "rechazado" ? 1 : 0;
   const pendiente = v.estado === "pendiente";
   db.prepare(
-    `UPDATE gastos SET estado = ?, observacion = ?, validado_por = ?, validado_por_nombre = ?, validado_en = ?
+    `UPDATE gastos SET estado = ?, observacion = ?, validado_por = ?, validado_por_nombre = ?, validado_en = ?,
+            rechazo_motivo = CASE WHEN ? THEN ? ELSE rechazo_motivo END,
+            rechazo_por_nombre = CASE WHEN ? THEN ? ELSE rechazo_por_nombre END,
+            rechazo_en = CASE WHEN ? THEN ? ELSE rechazo_en END
       WHERE id = ?`,
   ).run(
     v.estado,
@@ -23,6 +27,9 @@ export const PATCH = manejar<Ctx>(async (req, { params }) => {
     pendiente ? null : u.id,
     pendiente ? null : u.nombre,
     pendiente ? null : ahoraIso(),
+    rechaza, v.observacion || null,
+    rechaza, u.nombre,
+    rechaza, ahoraIso(),
     id,
   );
   return NextResponse.json({ ok: true });
