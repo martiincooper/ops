@@ -21,7 +21,7 @@ export default function Compras({ empresa, alcance }: { empresa: string; alcance
     conEmpresa("/api/admin/gastos", empresa, { alcance, estado, ...(pago === "todos" ? {} : { pago }) }),
   );
   const { ocupado, aviso, setAviso, ejecutar } = useAccion();
-  // Proyectos activos (para registrar o editar costos desde aquí)
+  // Proyectos activos (para agregar o editar compras desde aquí, con el mismo formulario del equipo)
   const { datos: datosProyectos } = useDatos<{ proyectos: (ProyectoActivo & { estado: string })[] }>(conEmpresa("/api/admin/proyectos", empresa));
   const activos = (datosProyectos?.proyectos ?? [])
     .filter((p) => ["concepto", "prototipado", "pruebas"].includes(p.estado))
@@ -85,20 +85,21 @@ export default function Compras({ empresa, alcance }: { empresa: string; alcance
         </span>
         {formulario !== "nuevo" && (
           <button type="button" onClick={() => setFormulario("nuevo")} disabled={activos.length === 0} className="boton shrink-0 whitespace-nowrap">
-            <Plus size={16} /> Registrar costo
+            <Plus size={16} /> Agregar compra
           </button>
         )}
       </div>
       {formulario === "nuevo" && (
         <div className="mb-4 max-w-xl">
           <FormGasto
-            titulo="Registrar costo de proyecto (queda aprobado)"
+            titulo="Agregar compra (queda aprobada)"
             proyectos={activos}
             url={conEmpresa("/api/admin/gastos", empresa)}
             onCancelar={() => setFormulario(null)}
             onGuardado={async () => {
               setFormulario(null);
-              setAviso({ tipo: "ok", texto: "Costo registrado y aprobado." });
+              setAviso({ tipo: "ok", texto: "Compra agregada y aprobada." });
+              setEstado("todos"); // queda aprobada: no aparece en «Por validar»
               await recargar();
             }}
           />
