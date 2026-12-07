@@ -688,6 +688,44 @@ async function main() {
     assert.deepEqual(await hitosDe(D, pEt), []);
     assert.equal((await hitosDe(A, pA)).length, 1);
   });
+  await prueba("objetivos con fechas y personas: el admin crea, edita y borra en cada empresa; reglas; otros roles 403; aislados por empresa", async () => {
+    const lista = (emp) => admin.pedir(q("/api/admin/objetivos", emp));
+    const post = (cl, emp, json) => cl.pedir(q("/api/admin/objetivos", emp), { metodo: "POST", json });
+    const put = (cl, emp, id, json) => cl.pedir(q(`/api/admin/objetivos/${id}`, emp), { metodo: "PUT", json });
+    const eqA = (await lista(A)).datos.equipo;
+    const anaId = eqA.find((p) => p.nombre.startsWith("Ana"))?.id ?? eqA[0].id;
+    const base = { nombre: "  Piloto Gantt ", fecha_inicio: "2026-11-23", fecha_termino: "2026-12-04", personas: [anaId] };
+    assert.equal((await post(ggA.cliente, A, base)).status, 403);
+    assert.equal((await post(ana.cliente, A, base)).status, 403);
+    assert.equal((await ggA.cliente.pedir(q("/api/admin/objetivos", A))).status, 403);
+    assert.equal((await ana.cliente.pedir(q("/api/admin/objetivos", A))).status, 403);
+    assert.equal((await post(admin, A, { ...base, nombre: " " })).status, 400);
+    assert.equal((await post(admin, A, { ...base, fecha_termino: "2026-11-01" })).status, 400);
+    assert.equal((await post(admin, A, { ...base, personas: ["no-existe"] })).status, 400);
+    const rA = await post(admin, A, base);
+    assert.equal(rA.status, 201, JSON.stringify(rA.datos));
+    const l = (await lista(A)).datos;
+    assert.equal(l.hoy, hoy);
+    assert.deepEqual(l.objetivos.map((o) => [o.nombre, o.fecha_inicio, o.fecha_termino, o.personas, o.subtareas.length]), [["Piloto Gantt", "2026-11-23", "2026-12-04", [anaId], 0]]);
+    assert.ok(eqA.every((p) => ["cielo", "mango", "rosa", "menta", "violeta", "lima"].includes(p.color)));
+    assert.deepEqual((await lista(D)).datos.objetivos, []); // aislado por empresa
+    const rD = await post(admin, D, { ...base, nombre: "Piloto D", personas: [] });
+    assert.equal(rD.status, 201);
+    assert.deepEqual((await lista(A)).datos.objetivos.map((o) => o.nombre), ["Piloto Gantt"]);
+    assert.equal((await put(ggA.cliente, A, rA.datos.id, base)).status, 403);
+    assert.equal((await put(admin, A, "no-existe", base)).status, 404);
+    assert.equal((await put(admin, D, rA.datos.id, base)).status, 404); // de otra empresa
+    assert.equal((await put(admin, A, rA.datos.id, { ...base, nombre: "Editado", personas: [] })).status, 200);
+    const e = (await lista(A)).datos.objetivos[0];
+    assert.deepEqual([e.nombre, e.personas], ["Editado", []]);
+    const del = (cl, emp, id) => cl.pedir(q(`/api/admin/objetivos/${id}`, emp), { metodo: "DELETE" });
+    assert.equal((await del(ggA.cliente, A, rA.datos.id)).status, 403);
+    assert.equal((await del(admin, D, rA.datos.id)).status, 404);
+    assert.equal((await del(admin, A, rA.datos.id)).status, 200);
+    assert.equal((await del(admin, A, rA.datos.id)).status, 404);
+    assert.deepEqual((await lista(A)).datos.objetivos, []);
+    assert.equal((await del(admin, D, rD.datos.id)).status, 200);
+  });
   await prueba("gerencia ve los hitos de su empresa en /api/exec, en orden cronológico y sin los de la otra", async () => {
     const post = (emp, id, json) => admin.pedir(q(`/api/admin/proyectos/${id}/hitos`, emp), { metodo: "POST", json });
     assert.equal((await post(A, pA, { titulo: "Hito A tardío", fecha: hoy, etapa: "concepto" })).status, 201);

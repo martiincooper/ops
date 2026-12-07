@@ -578,4 +578,70 @@ export const MIGRACIONES_EMPRESA: string[] = [
   `
   ALTER TABLE gasto_proyectos ADD COLUMN parte_compra REAL CHECK (parte_compra IS NULL OR parte_compra >= 0);
   `,
+
+  // v13 — objetivos con fechas y personas (carta Gantt): un objetivo tiene fechas de inicio y término y las personas
+  //       a las que afecta (objetivo_personas, con su fase: plan → curso → cerrado); cada persona tiene sus subtareas
+  //       dentro del objetivo. Todo se borra en cascada con el objetivo o la persona. Se crean las tres tablas de una
+  //       vez para que los siguientes tickets no necesiten otra migración. Agrega además los feriados de Chile 2027.
+  `
+  CREATE TABLE objetivos (
+    id TEXT PRIMARY KEY,
+    nombre TEXT NOT NULL,
+    fecha_inicio TEXT NOT NULL,
+    fecha_termino TEXT NOT NULL,
+    creado_por TEXT NOT NULL,
+    creado_por_nombre TEXT NOT NULL,
+    creado_en TEXT NOT NULL DEFAULT ${ISO_AHORA},
+    editado_en TEXT,
+    CHECK (fecha_termino >= fecha_inicio)
+  );
+  CREATE TABLE objetivo_personas (
+    objetivo_id TEXT NOT NULL REFERENCES objetivos(id) ON DELETE CASCADE,
+    usuario_id TEXT NOT NULL REFERENCES usuarios(id) ON DELETE CASCADE,
+    fase TEXT NOT NULL DEFAULT 'plan' CHECK (fase IN ('plan', 'curso', 'cerrado')),
+    comenzado_en TEXT,
+    cerrado_en TEXT,
+    PRIMARY KEY (objetivo_id, usuario_id)
+  );
+  CREATE TABLE subtareas (
+    id TEXT PRIMARY KEY,
+    objetivo_id TEXT NOT NULL,
+    usuario_id TEXT NOT NULL,
+    nombre TEXT NOT NULL,
+    fecha_inicio TEXT NOT NULL,
+    fecha_termino TEXT NOT NULL,
+    hecha_en TEXT,
+    hecha_por_nombre TEXT,
+    bloqueo TEXT,
+    bloqueo_en TEXT,
+    nota TEXT,
+    nota_por_nombre TEXT,
+    nota_en TEXT,
+    creado_por_nombre TEXT NOT NULL,
+    de_jefatura INTEGER NOT NULL DEFAULT 0,
+    creado_en TEXT NOT NULL DEFAULT ${ISO_AHORA},
+    CHECK (fecha_termino >= fecha_inicio),
+    FOREIGN KEY (objetivo_id, usuario_id) REFERENCES objetivo_personas(objetivo_id, usuario_id) ON DELETE CASCADE
+  );
+  CREATE INDEX idx_subtareas ON subtareas (objetivo_id, usuario_id, fecha_inicio);
+
+  INSERT OR IGNORE INTO feriados (fecha, nombre) VALUES
+    ('2027-01-01', 'Año Nuevo'),
+    ('2027-03-26', 'Viernes Santo'),
+    ('2027-03-27', 'Sábado Santo'),
+    ('2027-05-01', 'Día Nacional del Trabajo'),
+    ('2027-05-21', 'Día de las Glorias Navales'),
+    ('2027-06-21', 'Día Nacional de los Pueblos Indígenas'),
+    ('2027-06-28', 'San Pedro y San Pablo'),
+    ('2027-07-16', 'Día de la Virgen del Carmen'),
+    ('2027-08-15', 'Asunción de la Virgen'),
+    ('2027-09-17', 'Feriado adicional de Fiestas Patrias'),
+    ('2027-09-18', 'Independencia Nacional'),
+    ('2027-09-19', 'Día de las Glorias del Ejército'),
+    ('2027-10-11', 'Encuentro de Dos Mundos'),
+    ('2027-10-31', 'Día de las Iglesias Evangélicas y Protestantes'),
+    ('2027-11-01', 'Día de Todos los Santos'),
+    ('2027-12-08', 'Inmaculada Concepción'),
+    ('2027-12-25', 'Navidad');
+  `,
 ];

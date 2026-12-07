@@ -263,3 +263,11 @@ export const esquemaHito = z.object({
   fecha,
   etapa: z.enum(["concepto", "prototipado", "pruebas"]),
 });
+
+/** Objetivo de la carta Gantt: nombre, fechas y personas a las que afecta. Las reglas de negocio las valida lib/gantt. */
+export const esquemaObjetivoGantt = z.object({
+  nombre: z.string(),
+  fecha_inicio: z.string(),
+  fecha_termino: z.string(),
+  personas: z.array(z.string().min(1)).max(100),
+});
