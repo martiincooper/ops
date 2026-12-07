@@ -1,13 +1,13 @@
 "use client";
 
 import { Check, ChevronLeft, ChevronRight, LoaderCircle, MessageSquare, Plus, Target, Trash2, X } from "lucide-react";
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Dialogo from "@/components/Dialogo";
 import Toast, { type AvisoToast } from "@/components/Toast";
 import { ErrorApi, api, cuerpoRestaurarSubtarea, cx } from "@/lib/cliente";
 import type { ColorPersona, SubtareaBorrada } from "@/lib/gantt";
 import { diaSemana, fechaLocal, fechaNegocio, sumarDias } from "@/lib/tiempo";
-import { Cargando, Vacio, conEmpresa, useDatos, type Alcance } from "./comun";
+import { AccionVacio, Cargando, Vacio, conEmpresa, escribirUrl, useDatos, type Alcance } from "./comun";
 
 type Color = ColorPersona;
 
@@ -119,16 +119,35 @@ function Punto({ color }: { color: Color }) {
   return <span aria-hidden="true" className={cx("inline-block h-2.5 w-2.5 shrink-0 rounded-full", PUNTO[color])} />;
 }
 
-export default function Standup({ empresa, alcance }: { empresa: string; alcance: Alcance }) {
-  // undefined = ventana por defecto del servidor
-  const [desde, setDesde] = useState<string | undefined>(undefined);
-  const base = conEmpresa("/api/admin/objetivos", empresa, { alcance });
+export default function Standup({
+  empresa,
+  alcance,
+  inicial,
+  onAlcance,
+}: {
+  empresa: string;
+  alcance: Alcance;
+  /** Ventana y persona que traía la URL. */
+  inicial: { desde?: string; persona?: string };
+  onAlcance: (a: Alcance) => void;
+}) {
+  // undefined = ventana por defecto del servidor. Ventana y persona viven también en la URL (`desde`, `persona`).
+  const [desde, setDesdeEstado] = useState<string | undefined>(inicial.desde);
+  const setDesde = (d: string | undefined) => {
+    setDesdeEstado(d);
+    escribirUrl({ desde: d });
+  };
+  const [filtro, setFiltroEstado] = useState<string | null>(inicial.persona ?? null);
+  const setFiltro = (id: string | null) => {
+    setFiltroEstado(id);
+    escribirUrl({ persona: id });
+  };
+  const base = conEmpresa("/api/admin/objetivos", empresa, { alcance, ...(filtro ? { persona: filtro } : {}) });
   const { datos, error, cargando, recargar } = useDatos<Datos>(desde ? `${base}${base.includes("?") ? "&" : "?"}desde=${desde}` : base);
   // undefined = cerrado, null = nuevo, Objetivo = edición
   const [editando, setEditando] = useState<Objetivo | null | undefined>(undefined);
   const [agregando, setAgregando] = useState<Objetivo | undefined>(undefined);
   const [abierta, setAbierta] = useState<string | null>(null);
-  const [filtro, setFiltro] = useState<string | null>(null);
   const [toast, setToast] = useState<AvisoToast | null>(null);
   const cerrarToast = useCallback(() => setToast(null), []);
   // Eliminar una subtarea cuesta poco de deshacer: aviso de 5 s con «Deshacer», que la vuelve a crear igual.
@@ -154,6 +173,10 @@ export default function Standup({ empresa, alcance }: { empresa: string; alcance
   const objetivos = (datos?.objetivos ?? [])
     .filter((o) => !persona || o.personas.includes(persona) || o.subtareas.some((x) => x.usuario_id === persona))
     .map((o) => (persona ? { ...o, subtareas: o.subtareas.filter((x) => x.usuario_id === persona) } : o));
+  // Una persona que ya no está en el alcance equivale a «Todos»: se limpia también de la URL
+  useEffect(() => {
+    if (datos && filtro && !datos.equipo.some((p) => p.id === filtro)) escribirUrl({ persona: null });
+  }, [datos, filtro]);
   const sinSupervisados = alcance === "mios" && !!datos && datos.equipo.length === 0;
 
   return (
@@ -194,11 +217,26 @@ export default function Standup({ empresa, alcance }: { empresa: string; alcance
       <Cargando cargando={cargando && !datos} error={error} />
 
       {sinSupervisados ? (
-        <Vacio>No supervisas a nadie en esta empresa. Cambia a «Todo el equipo».</Vacio>
+        <Vacio>
+          No supervisas a nadie en esta empresa.
+          <AccionVacio onClick={() => onAlcance("todos")}>Ver todo el equipo</AccionVacio>
+        </Vacio>
       ) : (
         datos && (
           <div className="tarjeta p-0">
             <Filtro equipo={datos.equipo} objetivos={datos.objetivos.length} elegida={persona} onElegir={setFiltro} />
+            {objetivos.length === 0 && (
+              <div className="px-6 py-10 text-center text-sm text-tinta-3">
+                {persona ? (
+                  <>
+                    {porId.get(persona)!.nombre} no tiene objetivos en estas fechas.
+                    <AccionVacio onClick={() => setFiltro(null)}>Quitar filtro</AccionVacio>
+                  </>
+                ) : (
+                  "Aún no hay objetivos en estas fechas. Crea el primero."
+                )}
+              </div>
+            )}
             <div className="overflow-x-auto">
             <div className="min-w-[1040px]">
               <div className="flex border-b border-linea">
@@ -207,7 +245,6 @@ export default function Standup({ empresa, alcance }: { empresa: string; alcance
                   <Cabecera datos={datos} />
                 </Pista>
               </div>
-              {objetivos.length === 0 && <p className="px-6 py-10 text-center text-sm text-tinta-3">Aún no hay objetivos en estas fechas. Crea el primero.</p>}
               <ul className="divide-y divide-linea">
                 {objetivos.map((o) => {
                   // Las entregadas se quedan en la carta, marcadas (casilla con ✓, barra sólida, nombre tachado)

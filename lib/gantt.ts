@@ -668,8 +668,9 @@ export interface KpisGantt {
  * Carta con su capa de standup. `ids` = personas del alcance (null: todo el equipo activo).
  * Con alcance acotado solo quedan esas personas, sus subtareas y los objetivos donde participa alguna.
  * El color es la posición en todo el equipo activo; contadores y KPIs no se limitan a la ventana.
+ * `persona` (filtro de la vista): los KPIs cuentan solo a esa persona; si no está en el alcance se ignora. El equipo y los objetivos no cambian.
  */
-export function cartaStandup(db: DB, hoy: string, v: { desde: string; hasta: string }, ids: Set<string> | null) {
+export function cartaStandup(db: DB, hoy: string, v: { desde: string; hasta: string }, ids: Set<string> | null, persona: string | null = null) {
   // Las asignaciones que heredó un administrador (cuenta eliminada) también son personas de la carta, tras el equipo.
   const heredadas = db
     .prepare(
@@ -708,12 +709,18 @@ export function cartaStandup(db: DB, hoy: string, v: { desde: string; hasta: str
       };
     });
 
-  const tarde = subs.filter((s) => !s.hecha && s.fecha_termino < hoy);
+  const foco = persona && equipo.some((p) => p.id === persona) ? persona : null;
+  const subsK = foco ? subs.filter((s) => s.usuario_id === foco) : subs;
+  const equipoK = foco ? equipo.filter((p) => p.id === foco) : equipo;
+  const objetivosK = foco
+    ? todos.filter((o) => o.personas.includes(foco) || o.subtareas.some((s) => s.usuario_id === foco)).map((o) => ({ ...o, subtareas: o.subtareas.filter((s) => s.usuario_id === foco) }))
+    : todos;
+  const tarde = subsK.filter((s) => !s.hecha && s.fecha_termino < hoy);
   const unicos = (xs: string[]) => [...new Set(xs)];
   const personasTarde = unicos(tarde.map((s) => nombres.get(s.usuario_id) ?? "").filter(Boolean));
-  const bloqueados = equipo.filter((p) => p.bloqueo).map((p) => p.nombre);
-  const objAtrasados = todos.filter((o) => objetivoAtrasado(o.fecha_termino, hoy, o.subtareas)).map((o) => o.nombre);
-  const ausentes = equipo.filter((p) => p.ausente);
+  const bloqueados = equipoK.filter((p) => p.bloqueo).map((p) => p.nombre);
+  const objAtrasados = objetivosK.filter((o) => objetivoAtrasado(o.fecha_termino, hoy, o.subtareas)).map((o) => o.nombre);
+  const ausentes = equipoK.filter((p) => p.ausente);
   const kpis: KpisGantt = {
     ausentes: { cantidad: ausentes.length, detalle: ausentes.map((p) => ({ nombre: p.nombre, motivo: p.ausente!.motivo })) },
     subtareas_atrasadas: { cantidad: tarde.length, nombres: personasTarde },

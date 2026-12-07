@@ -26,7 +26,8 @@ import Compras from "./Compras";
 import Equipo from "./Equipo";
 import Proyectos from "./Proyectos";
 import Standup from "./Standup";
-import type { Alcance, EmpresaPublica, Yo } from "./comun";
+import { leerFiltros, type FiltrosAdmin } from "@/lib/urlAdmin";
+import { escribirUrl, type Alcance, type EmpresaPublica, type Yo } from "./comun";
 
 export type Vista = "standup" | "compras" | "equipo" | "proyectos" | "admins" | "chat" | "propuestos";
 
@@ -44,12 +45,22 @@ const itemLateral = "flex w-24 flex-col items-center gap-1 rounded-2xl py-2.5 te
 
 const CLAVES = VISTAS.map((v) => v.clave);
 
-function urlDe(empresa: string, vista: Vista, alcance: Alcance) {
+const SIN_FILTROS: FiltrosAdmin = leerFiltros({ get: () => null });
+
+/** URL de una sección, con los filtros que ella usa y que no están en su valor por defecto. */
+function urlDe(empresa: string, vista: Vista, alcance: Alcance, f: FiltrosAdmin = SIN_FILTROS) {
   const v = VISTAS.find((x) => x.clave === vista);
   const q = new URLSearchParams();
   if (!v?.global) q.set("empresa", empresa);
   q.set("vista", vista);
   if (v?.conAlcance) q.set("alcance", alcance);
+  if (vista === "standup") {
+    if (f.desde) q.set("desde", f.desde);
+    if (f.persona) q.set("persona", f.persona);
+  } else if (vista === "compras") {
+    if (f.estado !== "pendiente") q.set("estado", f.estado);
+    if (f.pago !== "todos") q.set("pago", f.pago);
+  } else if (vista === "propuestos" && f.modulo) q.set("modulo", f.modulo);
   return `/admin?${q.toString()}`;
 }
 
@@ -125,10 +136,12 @@ export default function AdminPanel({
 }: {
   yo: Yo;
   empresas: EmpresaPublica[];
-  inicial: { empresa: string; vista: Vista; alcance: Alcance };
+  inicial: { empresa: string; vista: Vista; alcance: Alcance; filtros: FiltrosAdmin };
   hoy: string;
 }) {
-  const [{ empresa, vista, alcance }, setNav] = useState(inicial);
+  // `filtros` es lo que la URL traía al entrar o al volver atrás; Standup y Compras la escriben después ellos mismos.
+  // `rev` cambia al volver atrás: rehace esas vistas con los filtros de la entrada del historial.
+  const [{ empresa, vista, alcance, filtros, rev }, setNav] = useState({ ...inicial, rev: 0 });
   const emp = empresas.find((e) => e.clave === empresa) ?? empresas[0];
   const actual = VISTAS.find((v) => v.clave === vista) ?? VISTAS[0];
 
@@ -154,11 +167,14 @@ export default function AdminPanel({
   const navegar = useCallback((cambio: Partial<{ empresa: string; vista: Vista; alcance: Alcance }>) => {
     setNav((n) => {
       const sig = { ...n, ...cambio };
-      const nueva = urlDe(sig.empresa, sig.vista, sig.alcance);
       const cambiaSeccion = sig.vista !== n.vista || (sig.empresa !== n.empresa && !VISTAS.find((v) => v.clave === sig.vista)?.global);
-      if (nueva !== window.location.pathname + window.location.search) {
-        if (cambiaSeccion) window.history.pushState(null, "", nueva);
-        else window.history.replaceState(null, "", nueva);
+      // Cambiar de sección o de empresa parte sin filtros; cambiar el alcance conserva los de la URL
+      if (cambiaSeccion) {
+        sig.filtros = SIN_FILTROS;
+        const nueva = urlDe(sig.empresa, sig.vista, sig.alcance);
+        if (nueva !== window.location.pathname + window.location.search) window.history.pushState(null, "", nueva);
+      } else {
+        escribirUrl({ empresa: sig.empresa, alcance: sig.alcance });
       }
       return sig;
     });
@@ -166,12 +182,28 @@ export default function AdminPanel({
   const setVista = (v: Vista) => navegar({ vista: v });
   const setEmpresa = (e: string) => navegar({ empresa: e });
   const setAlcance = (a: Alcance) => navegar({ alcance: a });
+  // El detalle de un módulo propuesto tiene su URL (`modulo`): abrirlo suma una entrada, para que «Atrás» vuelva a la lista.
+  // Cerrarlo desde su botón retrocede si la entrada la sumamos nosotros; si la URL vino directa, reemplaza.
+  const abrirModulo = useCallback((clave: string | null) => {
+    if (clave) {
+      escribirUrl({ modulo: clave }, "push");
+      window.history.replaceState({ modulo: true }, "");
+      setNav((n) => ({ ...n, filtros: { ...n.filtros, modulo: clave } }));
+    } else if ((window.history.state as { modulo?: boolean } | null)?.modulo) {
+      window.history.back();
+    } else {
+      escribirUrl({ modulo: null });
+      setNav((n) => ({ ...n, filtros: { ...n.filtros, modulo: undefined } }));
+    }
+  }, []);
 
   useEffect(() => {
-    window.history.replaceState(null, "", urlDe(inicial.empresa, inicial.vista, inicial.alcance));
+    window.history.replaceState(window.history.state, "", urlDe(inicial.empresa, inicial.vista, inicial.alcance, inicial.filtros));
     const alVolver = () => {
       const q = new URLSearchParams(window.location.search);
       setNav((n) => ({
+        filtros: leerFiltros(q),
+        rev: n.rev + 1,
         vista: CLAVES.includes(q.get("vista") as Vista) ? (q.get("vista") as Vista) : "standup",
         empresa: empresas.some((e) => e.clave === q.get("empresa")) ? (q.get("empresa") as string) : n.empresa,
         alcance: q.get("alcance") === "todos" ? "todos" : q.get("alcance") === "mios" ? "mios" : n.alcance,
@@ -317,13 +349,13 @@ export default function AdminPanel({
             )}
           </div>
 
-          {vista === "standup" && <Standup key={empresa} empresa={empresa} alcance={alcance} />}
-          {vista === "compras" && <Compras key={empresa} empresa={empresa} alcance={alcance} />}
+          {vista === "standup" && <Standup key={`${empresa}-${rev}`} empresa={empresa} alcance={alcance} inicial={filtros} onAlcance={setAlcance} />}
+          {vista === "compras" && <Compras key={`${empresa}-${rev}`} empresa={empresa} alcance={alcance} inicial={filtros} onAlcance={setAlcance} />}
           {vista === "equipo" && <Equipo key={empresa} empresa={emp} yo={yo} />}
           {vista === "proyectos" && <Proyectos key={empresa} empresa={emp} hoy={hoy} />}
           {vista === "admins" && <Administradores yo={yo} />}
           {vista === "chat" && actual.clave === "chat" && <ChatGerencia />}
-          {vista === "propuestos" && <ModulosPropuestos irASalas={() => navegar({ vista: "chat" })} />}
+          {vista === "propuestos" && <ModulosPropuestos irASalas={() => navegar({ vista: "chat" })} clave={filtros.modulo ?? null} onAbrir={abrirModulo} />}
         </main>
       </div>
     </div>

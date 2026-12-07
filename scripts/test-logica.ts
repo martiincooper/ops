@@ -73,6 +73,7 @@ import { escalaCosto, rellenoCosto, TOPE_ESCALA_PCT } from "../lib/escala-costo"
 import { comprasPorPago, equipoActivo, gastosEmpresa, metricasExec } from "../lib/tableros";
 import { hashPin, motivoPinDebil, verificarPin } from "../lib/pin";
 import { METAS_DEFECTO, esquemaMetas, guardarMetas, leerMetas } from "../lib/metas";
+import { conParametros, leerFiltros } from "../lib/urlAdmin";
 import { avisoDiaNoHabil, fechaCortaAnio, fechaLocal, horaLocal, rangoCorto, sumarDias, fechaHoraSantiago, fechaSantiago, fechaNegocio } from "../lib/tiempo";
 
 // Salas de prueba: las pruebas de salas usan varias, todas con repositorio verificado (las crea `dbControl`)
@@ -257,7 +258,37 @@ async function main() {
     assert.deepEqual(m.kpis.subtareas_atrasadas, { cantidad: 0, nombres: [] });
     assert.deepEqual(m.kpis.objetivos_atrasados, { cantidad: 1, nombres: ["Viejo"] });
     assert.deepEqual(cartaStandup(g, "2026-12-07", v, new Set()).objetivos, []);
+    // filtro por persona: los KPIs cuentan solo a esa persona; el equipo no cambia
+    const fu1 = cartaStandup(g, "2026-12-07", v, null, "u1");
+    assert.equal(fu1.equipo.length, t.equipo.length);
+    assert.deepEqual(fu1.kpis.ausentes, { cantidad: 0, detalle: [] });
+    assert.deepEqual(fu1.kpis.subtareas_atrasadas, { cantidad: 1, nombres: ["Ana"] });
+    assert.deepEqual(fu1.kpis.con_bloqueo, { cantidad: 0, nombres: [] });
+    const fu2 = cartaStandup(g, "2026-12-07", v, null, "u2");
+    assert.deepEqual(fu2.kpis.ausentes, { cantidad: 1, detalle: [{ nombre: "Beto", motivo: "Vacaciones" }] });
+    assert.deepEqual(fu2.kpis.subtareas_atrasadas, { cantidad: 0, nombres: [] });
+    assert.deepEqual(fu2.kpis.con_bloqueo, { cantidad: 1, nombres: ["Beto"] });
+    assert.deepEqual(cartaStandup(g, "2026-12-07", v, null, "desconocido").kpis, t.kpis); // inválida: se ignora
+    assert.deepEqual(cartaStandup(g, "2026-12-07", v, new Set(["u2"]), "u1").kpis, m.kpis); // fuera del alcance: se ignora
     assert.ok(vacio);
+  });
+  await prueba("filtros del admin en la URL: valores válidos se conservan, inválidos caen al defecto", () => {
+    const f = (s: string) => leerFiltros(new URLSearchParams(s));
+    assert.deepEqual(f(""), { desde: undefined, persona: undefined, estado: "pendiente", pago: "todos", modulo: undefined });
+    assert.deepEqual(f("desde=2026-12-14&persona=u1&estado=todos&pago=comprada&modulo=inventario"), {
+      desde: "2026-12-14",
+      persona: "u1",
+      estado: "todos",
+      pago: "comprada",
+      modulo: "inventario",
+    });
+    assert.equal(f("desde=2026-12-15").desde, undefined); // no es lunes
+    assert.equal(f("desde=basura").desde, undefined);
+    assert.equal(f("persona=%3Cx%3E").persona, undefined);
+    assert.equal(f("estado=otro").estado, "pendiente");
+    assert.equal(f("pago=otro").pago, "todos");
+    assert.equal(f("modulo=a/b").modulo, undefined);
+    assert.equal(conParametros("empresa=a&vista=standup&desde=2026-12-14", { desde: null, persona: "u1" }), "empresa=a&vista=standup&persona=u1");
   });
   await prueba("migración v13: tablas, feriados 2027 y borrado en cascada", () => {
     const g = dbNueva();

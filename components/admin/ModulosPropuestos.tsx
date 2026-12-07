@@ -1,7 +1,7 @@
 "use client";
 
 import { Archive, ArrowLeft, Download, ExternalLink, FileArchive, FileText, Lightbulb, MessageSquareOff, Pencil, RefreshCw, Rocket } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { ResumenPropuesto } from "@/lib/chat/propuestos";
 import type { Modulo } from "@/lib/chat/modulos";
 import type { EstadoDocs } from "@/lib/chat/docs";
@@ -392,10 +392,24 @@ function DetallePropuesto({ clave, volver, irASalas }: { clave: string; volver: 
 }
 
 /** «Módulos propuestos»: lo que gerencia quiere construir, con sus especificaciones, documentos vivos y fotos. */
-export default function ModulosPropuestos({ irASalas }: { irASalas: () => void }) {
+export default function ModulosPropuestos({
+  irASalas,
+  clave,
+  onAbrir,
+}: {
+  irASalas: () => void;
+  /** Módulo abierto en su detalle (`modulo` en la URL); null = la lista. */
+  clave: string | null;
+  onAbrir: (clave: string | null) => void;
+}) {
   const { datos, error, cargando } = useDatos<{ propuestos: ResumenPropuesto[] }>("/api/admin/chat/propuestos");
-  const [clave, setClave] = useState<string | null>(null);
-  if (clave) return <DetallePropuesto key={clave} clave={clave} volver={() => setClave(null)} irASalas={irASalas} />;
+  // Una clave de la URL que ya no existe vuelve a la lista, sin error
+  const existe = !!clave && (!datos || datos.propuestos.some((p) => p.clave === clave));
+  useEffect(() => {
+    if (clave && !existe) onAbrir(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [clave, existe]);
+  if (clave && existe && datos) return <DetallePropuesto key={clave} clave={clave} volver={() => onAbrir(null)} irASalas={irASalas} />;
   if (!datos) return <Cargando cargando={cargando} error={error} />;
   if (datos.propuestos.length === 0)
     return (
@@ -416,7 +430,7 @@ export default function ModulosPropuestos({ irASalas }: { irASalas: () => void }
           <p className="text-xs text-tinta-3">
             {p.creado_por ?? "Administrador"} · {p.guardadas} guardada{p.guardadas === 1 ? "" : "s"} · actividad {fechaHora(p.ultima_actividad)}
           </p>
-          <button type="button" onClick={() => setClave(p.clave)} className="boton-suave mt-auto self-start" aria-label={`Abrir ${p.nombre}`}>
+          <button type="button" onClick={() => onAbrir(p.clave)} className="boton-suave mt-auto self-start" aria-label={`Abrir ${p.nombre}`}>
             Ver detalle
           </button>
         </li>
