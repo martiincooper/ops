@@ -13,8 +13,8 @@ import { FOTO_MAX_BYTES } from "../lib/chat/adjuntos";
 import { ErrorGasto, crearGasto, editarGasto, eliminarGasto, necesitaTipoCambio, recalcularReparto } from "../lib/gastos";
 import { borrarTarea, crearTarea, marcarTarea, tareasAbiertas } from "../lib/tareas";
 import { AVISO_PROYECTOS_POR_ETAPA, type EstadoProyecto, leerEtapas, registrarCambioEtapa } from "../lib/etapas";
-import { ErrorGantt, anteriorPendiente, cerrarObjetivo, comenzarObjetivo, marcarSubtarea, borrarObjetivo, cambiarObjetivo as cambiarObjetivoGantt, borrarSubtarea, cambiarSubtarea, colorDeUsuario, crearSubtarea, objetivosDePersona, validarSubtarea, colorDePersona, crearObjetivo, diasHabilesEntre, feriadosEntre, leerObjetivos, ventana } from "../lib/gantt";
 import { borradorCompleto, mesesDelRango, tocarDia } from "../lib/calendario";
+import { ErrorGantt, anteriorPendiente, cerrarObjetivo, comenzarObjetivo, marcarSubtarea, borrarSubtareaAdmin, cambiarSubtareaAdmin, crearSubtareaAdmin, borrarObjetivo, cambiarObjetivo as cambiarObjetivoGantt, borrarSubtarea, cambiarSubtarea, colorDeUsuario, crearSubtarea, objetivosDePersona, validarSubtarea, colorDePersona, crearObjetivo, diasHabilesEntre, feriadosEntre, leerObjetivos, ventana } from "../lib/gantt";
 import { errorDeHito, leerHitos } from "../lib/hitos";
 import { esquemaHito } from "../lib/esquemas";
 import { MIGRACIONES_CONTROL, MIGRACIONES_EMPRESA } from "../lib/migraciones";
@@ -315,6 +315,52 @@ async function main() {
     assert.equal(cod(() => borrarSubtarea(g, a, "u1")), 409);
     // anterior cerrado → null
     assert.equal(anteriorPendiente(g, "u1", o2), null);
+  });
+
+  await prueba("subtareas del admin: reglas, de_jefatura, tick por fase, reapertura de cerrado, nota y atraso en días hábiles", () => {
+    const g = dbNueva();
+    db2(g);
+    const adm = { id: "a1", nombre: "Adm" };
+    const id = crearObjetivo(g, { nombre: "Piloto", fecha_inicio: "2026-11-23", fecha_termino: "2026-12-20", personas: ["u1"] }, adm);
+    const cod = (f: () => void) => { try { f(); } catch (e) { return e instanceof ErrorGantt ? e.status : -1; } return 0; };
+    const ok = { nombre: " Cablear ", fecha_inicio: "2026-11-30", fecha_termino: "2026-12-04" };
+    assert.equal(cod(() => crearSubtareaAdmin(g, id, "u1", { ...ok, nombre: " " }, adm)), 400);
+    assert.equal(cod(() => crearSubtareaAdmin(g, id, "u1", { ...ok, fecha_inicio: "" }, adm)), 400);
+    assert.equal(cod(() => crearSubtareaAdmin(g, id, "u1", { ...ok, fecha_termino: "" }, adm)), 400);
+    assert.equal(cod(() => crearSubtareaAdmin(g, id, "u1", { ...ok, fecha_termino: "2026-12-21" }, adm)), 400);
+    assert.equal(cod(() => crearSubtareaAdmin(g, id, "u1", { ...ok, fecha_inicio: "2026-11-22" }, adm)), 400);
+    assert.equal(cod(() => crearSubtareaAdmin(g, id, "u2", ok, adm)), 400); // no está en el objetivo
+    assert.equal(cod(() => crearSubtareaAdmin(g, "nada", "u1", ok, adm)), 404);
+    const s1 = crearSubtareaAdmin(g, id, "u1", ok, adm);
+    const s2 = crearSubtareaAdmin(g, id, "u1", { ...ok, nombre: "Solapada", fecha_inicio: "2026-12-02", fecha_termino: "2026-12-06" }, adm); // fin de semana y solape: válido
+    const fila = g.prepare("SELECT nombre, de_jefatura, creado_por_nombre FROM subtareas WHERE id = ?").get(s1);
+    assert.deepEqual(fila, { nombre: "Cablear", de_jefatura: 1, creado_por_nombre: "Adm" });
+    // atraso: vencía viernes 04, hoy lunes 07 → 1 día hábil
+    const sub = leerObjetivos(g, "2026-12-07")[0].subtareas;
+    assert.deepEqual(sub.map((x) => [x.nombre, x.atraso_dias, x.fase, x.de_jefatura]), [["Cablear", 1, "plan", true], ["Solapada", 1, "plan", true]]);
+    // tick: rechazado en plan, ok en curso y limpia el bloqueo
+    assert.equal(cod(() => cambiarSubtareaAdmin(g, s1, { hecha: true }, adm, "2026-12-07T10:00:00.000Z")), 409);
+    g.prepare("UPDATE objetivo_personas SET fase = 'curso'").run();
+    g.prepare("UPDATE subtareas SET bloqueo = 'Falta cable', bloqueo_en = 'x' WHERE id = ?").run(s1);
+    cambiarSubtareaAdmin(g, s1, { hecha: true }, adm, "2026-12-07T10:00:00.000Z");
+    assert.deepEqual(g.prepare("SELECT hecha_en, hecha_por_nombre, bloqueo FROM subtareas WHERE id = ?").get(s1), { hecha_en: "2026-12-07T10:00:00.000Z", hecha_por_nombre: "Adm", bloqueo: null });
+    assert.equal(leerObjetivos(g, "2026-12-07")[0].subtareas[0].atraso_dias, 0);
+    // cerrado: agregar o desmarcar reabre a curso
+    g.prepare("UPDATE objetivo_personas SET fase = 'cerrado', cerrado_en = '2026-12-07T12:00:00.000Z'").run();
+    cambiarSubtareaAdmin(g, s1, { hecha: false }, adm, "x");
+    assert.deepEqual(g.prepare("SELECT fase, cerrado_en FROM objetivo_personas").get(), { fase: "curso", cerrado_en: null });
+    g.prepare("UPDATE objetivo_personas SET fase = 'cerrado', cerrado_en = '2026-12-07T12:00:00.000Z'").run();
+    crearSubtareaAdmin(g, id, "u1", ok, adm);
+    assert.equal((g.prepare("SELECT fase FROM objetivo_personas").get() as { fase: string }).fase, "curso");
+    // nota
+    assert.equal(cod(() => cambiarSubtareaAdmin(g, s2, { nota: "x".repeat(501) }, adm, "x")), 400);
+    cambiarSubtareaAdmin(g, s2, { nota: "  Ojo con el plazo " }, adm, "2026-12-07T11:00:00.000Z");
+    assert.deepEqual(g.prepare("SELECT nota, nota_por_nombre, nota_en FROM subtareas WHERE id = ?").get(s2), { nota: "Ojo con el plazo", nota_por_nombre: "Adm", nota_en: "2026-12-07T11:00:00.000Z" });
+    cambiarSubtareaAdmin(g, s2, { nota: "  " }, adm, "x");
+    assert.deepEqual(g.prepare("SELECT nota, nota_por_nombre, nota_en FROM subtareas WHERE id = ?").get(s2), { nota: null, nota_por_nombre: null, nota_en: null });
+    assert.equal(cod(() => cambiarSubtareaAdmin(g, "nada", { hecha: true }, adm, "x")), 404);
+    borrarSubtareaAdmin(g, s2);
+    assert.equal(cod(() => borrarSubtareaAdmin(g, s2)), 404);
   });
 
   console.log("Say-Do por objetivos (sin horario)");

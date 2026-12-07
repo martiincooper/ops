@@ -76,15 +76,6 @@ export interface Objetivo {
   subtareas: SubtareaAdmin[];
 }
 
-export interface SubtareaAdmin {
-  id: string;
-  usuario_id: string;
-  nombre: string;
-  fecha_inicio: string;
-  fecha_termino: string;
-  hecha: boolean;
-}
-
 function validar(db: DB, e: EntradaObjetivo): { nombre: string; personas: string[] } {
   const nombre = e.nombre.trim();
   if (!nombre) throw new ErrorGantt(400, "El nombre es obligatorio");
@@ -164,15 +155,6 @@ export function leerObjetivos(db: DB, hoy: string, v?: { desde: string; hasta: s
     if (l) l.push(p.usuario_id);
     else personas.set(p.objetivo_id, [p.usuario_id]);
   }
-  const subs = new Map<string, SubtareaAdmin[]>();
-  for (const { hecha_en, objetivo_id, ...r } of db
-    .prepare("SELECT id, objetivo_id, usuario_id, nombre, fecha_inicio, fecha_termino, hecha_en FROM subtareas ORDER BY fecha_inicio, fecha_termino, creado_en, id")
-    .all() as (Omit<SubtareaAdmin, "hecha"> & { objetivo_id: string; hecha_en: string | null })[]) {
-    const l = subs.get(objetivo_id);
-    const fila = { ...r, hecha: hecha_en !== null };
-    if (l) l.push(fila);
-    else subs.set(objetivo_id, [fila]);
-  }
   const conPendientes = new Set(
     (db.prepare("SELECT DISTINCT objetivo_id FROM subtareas WHERE hecha_en IS NULL").all() as { objetivo_id: string }[]).map((r) => r.objetivo_id),
   );
@@ -180,12 +162,56 @@ export function leerObjetivos(db: DB, hoy: string, v?: { desde: string; hasta: s
   const feriados = new Set(
     atrasados.length ? feriadosEntre(db, atrasados.reduce((m, o) => (o.fecha_termino < m ? o.fecha_termino : m), hoy), hoy).map((f) => f.fecha) : [],
   );
+  const subs = leerSubtareasAdmin(db, hoy);
   return filas.map((o) => ({
     ...o,
     personas: personas.get(o.id) ?? [],
     atraso_dias: o.fecha_termino < hoy && conPendientes.has(o.id) ? diasHabilesEntre(o.fecha_termino, hoy, feriados) : 0,
     subtareas: subs.get(o.id) ?? [],
   }));
+}
+
+export interface SubtareaAdmin {
+  id: string;
+  usuario_id: string;
+  nombre: string;
+  fecha_inicio: string;
+  fecha_termino: string;
+  hecha: boolean;
+  hecha_en: string | null;
+  atraso_dias: number;
+  bloqueo: string | null;
+  nota: string | null;
+  de_jefatura: boolean;
+  fase: "plan" | "curso" | "cerrado";
+}
+
+/** Subtareas de todos los objetivos, por objetivo y ordenadas por inicio. Atraso: sin hacer y término pasado, en días hábiles. */
+function leerSubtareasAdmin(db: DB, hoy: string): Map<string, SubtareaAdmin[]> {
+  const filas = db
+    .prepare(
+      `SELECT s.id, s.objetivo_id, s.usuario_id, s.nombre, s.fecha_inicio, s.fecha_termino, s.hecha_en, s.bloqueo, s.nota, s.de_jefatura, op.fase
+       FROM subtareas s JOIN objetivo_personas op ON op.objetivo_id = s.objetivo_id AND op.usuario_id = s.usuario_id
+       ORDER BY s.fecha_inicio, s.fecha_termino, s.creado_en, s.id`,
+    )
+    .all() as (Omit<SubtareaAdmin, "hecha" | "atraso_dias" | "de_jefatura"> & { objetivo_id: string; de_jefatura: number })[];
+  const tarde = filas.filter((s) => s.hecha_en === null && s.fecha_termino < hoy);
+  const feriados = new Set(
+    tarde.length ? feriadosEntre(db, tarde.reduce((m, s) => (s.fecha_termino < m ? s.fecha_termino : m), hoy), hoy).map((f) => f.fecha) : [],
+  );
+  const por = new Map<string, SubtareaAdmin[]>();
+  for (const { objetivo_id, de_jefatura, ...s } of filas) {
+    const fila: SubtareaAdmin = {
+      ...s,
+      hecha: s.hecha_en !== null,
+      atraso_dias: s.hecha_en === null && s.fecha_termino < hoy ? diasHabilesEntre(s.fecha_termino, hoy, feriados) : 0,
+      de_jefatura: de_jefatura === 1,
+    };
+    const l = por.get(objetivo_id);
+    if (l) l.push(fila);
+    else por.set(objetivo_id, [fila]);
+  }
+  return por;
 }
 
 // ───────────────────────────── Subtareas de la persona ─────────────────────────────
@@ -204,7 +230,7 @@ export function validarSubtarea(e: EntradaSubtarea, objetivo: { fecha_inicio: st
   if (!esFechaValida(e.fecha_inicio) || !esFechaValida(e.fecha_termino)) throw new ErrorGantt(400, "Fecha inválida");
   if (e.fecha_termino < e.fecha_inicio) throw new ErrorGantt(400, "El término no puede ser anterior al inicio");
   if (e.fecha_inicio < objetivo.fecha_inicio || e.fecha_termino > objetivo.fecha_termino)
-    throw new ErrorGantt(400, "Las fechas deben estar dentro del objetivo");
+    throw new ErrorGantt(400, "Las fechas deben quedar dentro del objetivo");
   return nombre;
 }
 
@@ -369,4 +395,78 @@ export function cargaMisObjetivos(db: DB, usuarioId: string) {
       )
     : [];
   return { hoy: hoyLocal(), color: colorDeUsuario(db, usuarioId), feriados, objetivos };
+}
+
+// ───────────────────────────── Subtareas desde el admin ─────────────────────────────
+
+/** Agrega una subtarea para una persona del objetivo. Si su fase estaba cerrada, vuelve a `curso`. */
+export function crearSubtareaAdmin(
+  db: DB,
+  objetivoId: string,
+  usuarioId: string,
+  e: EntradaSubtarea,
+  admin: { nombre: string },
+): string {
+  const o = db.prepare("SELECT fecha_inicio, fecha_termino FROM objetivos WHERE id = ?").get(objetivoId) as
+    | { fecha_inicio: string; fecha_termino: string }
+    | undefined;
+  if (!o) throw new ErrorGantt(404, "Objetivo no encontrado");
+  const nombre = validarSubtarea(e, o);
+  const op = db.prepare("SELECT fase FROM objetivo_personas WHERE objetivo_id = ? AND usuario_id = ?").get(objetivoId, usuarioId) as
+    | { fase: string }
+    | undefined;
+  if (!op) throw new ErrorGantt(400, "La persona no participa en este objetivo");
+  const id = randomUUID();
+  db.transaction(() => {
+    db.prepare(
+      "INSERT INTO subtareas (id, objetivo_id, usuario_id, nombre, fecha_inicio, fecha_termino, creado_por_nombre, de_jefatura) VALUES (?, ?, ?, ?, ?, ?, ?, 1)",
+    ).run(id, objetivoId, usuarioId, nombre, e.fecha_inicio, e.fecha_termino, admin.nombre);
+    reabrirSiCerrado(db, objetivoId, usuarioId);
+  })();
+  return id;
+}
+
+function reabrirSiCerrado(db: DB, objetivoId: string, usuarioId: string): void {
+  db.prepare("UPDATE objetivo_personas SET fase = 'curso', cerrado_en = NULL WHERE objetivo_id = ? AND usuario_id = ? AND fase = 'cerrado'").run(
+    objetivoId,
+    usuarioId,
+  );
+}
+
+export interface CambioSubtareaAdmin {
+  hecha?: boolean;
+  nota?: string | null;
+}
+
+/** Marca o desmarca la subtarea y guarda o quita su nota (una por subtarea). */
+export function cambiarSubtareaAdmin(db: DB, id: string, c: CambioSubtareaAdmin, admin: { nombre: string }, ahora: string): void {
+  const s = db
+    .prepare(
+      `SELECT s.objetivo_id, s.usuario_id, op.fase FROM subtareas s
+       JOIN objetivo_personas op ON op.objetivo_id = s.objetivo_id AND op.usuario_id = s.usuario_id WHERE s.id = ?`,
+    )
+    .get(id) as { objetivo_id: string; usuario_id: string; fase: string } | undefined;
+  if (!s) throw new ErrorGantt(404, "Subtarea no encontrada");
+  let nota: string | null | undefined;
+  if (c.nota !== undefined) {
+    nota = c.nota === null ? null : c.nota.trim() || null;
+    if (nota !== null && nota.length > 500) throw new ErrorGantt(400, "La nota admite hasta 500 caracteres");
+  }
+  if (c.hecha === true && s.fase === "plan") throw new ErrorGantt(409, "Aún no comienza este objetivo");
+  db.transaction(() => {
+    if (c.hecha === true) {
+      db.prepare(
+        "UPDATE subtareas SET hecha_en = COALESCE(hecha_en, ?), hecha_por_nombre = CASE WHEN hecha_en IS NULL THEN ? ELSE hecha_por_nombre END, bloqueo = NULL, bloqueo_en = NULL WHERE id = ?",
+      ).run(ahora, admin.nombre, id);
+    } else if (c.hecha === false) {
+      db.prepare("UPDATE subtareas SET hecha_en = NULL, hecha_por_nombre = NULL WHERE id = ?").run(id);
+      reabrirSiCerrado(db, s.objetivo_id, s.usuario_id);
+    }
+    if (nota === null) db.prepare("UPDATE subtareas SET nota = NULL, nota_por_nombre = NULL, nota_en = NULL WHERE id = ?").run(id);
+    else if (nota !== undefined) db.prepare("UPDATE subtareas SET nota = ?, nota_por_nombre = ?, nota_en = ? WHERE id = ?").run(nota, admin.nombre, ahora, id);
+  })();
+}
+
+export function borrarSubtareaAdmin(db: DB, id: string): void {
+  if (!db.prepare("DELETE FROM subtareas WHERE id = ?").run(id).changes) throw new ErrorGantt(404, "Subtarea no encontrada");
 }

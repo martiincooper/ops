@@ -1,9 +1,9 @@
 "use client";
 
-import { ChevronLeft, ChevronRight, LoaderCircle, Plus, Target, Trash2, X } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight, LoaderCircle, MessageSquare, Plus, Target, Trash2, X } from "lucide-react";
 import { useState } from "react";
 import { ErrorApi, api, cx } from "@/lib/cliente";
-import { diaSemana, sumarDias } from "@/lib/tiempo";
+import { diaSemana, fechaLocal, sumarDias } from "@/lib/tiempo";
 import { Cargando, Vacio, conEmpresa, useDatos, type Alcance } from "./comun";
 
 type Color = "cielo" | "mango" | "rosa" | "menta" | "violeta" | "lima";
@@ -21,7 +21,22 @@ interface Objetivo {
   fecha_termino: string;
   personas: string[];
   atraso_dias: number;
-  subtareas: unknown[];
+  subtareas: Subtarea[];
+}
+
+interface Subtarea {
+  id: string;
+  usuario_id: string;
+  nombre: string;
+  fecha_inicio: string;
+  fecha_termino: string;
+  hecha: boolean;
+  hecha_en: string | null;
+  atraso_dias: number;
+  bloqueo: string | null;
+  nota: string | null;
+  de_jefatura: boolean;
+  fase: "plan" | "curso" | "cerrado";
 }
 
 interface Datos {
@@ -43,6 +58,23 @@ const PUNTO: Record<Color, string> = {
   lima: "bg-persona-lima",
 };
 
+const BARRA_FUERTE: Record<Color, string> = {
+  cielo: "bg-persona-cielo",
+  mango: "bg-persona-mango",
+  rosa: "bg-persona-rosa",
+  menta: "bg-persona-menta",
+  violeta: "bg-persona-violeta",
+  lima: "bg-persona-lima",
+};
+const BARRA_PLAN: Record<Color, string> = {
+  cielo: "border-persona-cielo bg-persona-cielo-fondo",
+  mango: "border-persona-mango bg-persona-mango-fondo",
+  rosa: "border-persona-rosa bg-persona-rosa-fondo",
+  menta: "border-persona-menta bg-persona-menta-fondo",
+  violeta: "border-persona-violeta bg-persona-violeta-fondo",
+  lima: "border-persona-lima bg-persona-lima-fondo",
+};
+
 const MESES = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
 const corta = (f: string) => {
   const [, m, d] = f.split("-").map(Number);
@@ -61,6 +93,9 @@ export default function StandupGantt({ empresa }: { empresa: string; alcance: Al
   const { datos, error, cargando, recargar } = useDatos<Datos>(desde ? `${base}${base.includes("?") ? "&" : "?"}desde=${desde}` : base);
   // undefined = cerrado, null = nuevo, Objetivo = edición
   const [editando, setEditando] = useState<Objetivo | null | undefined>(undefined);
+  const [agregando, setAgregando] = useState<Objetivo | undefined>(undefined);
+  const [verEntregadas, setVerEntregadas] = useState(false);
+  const [abierta, setAbierta] = useState<string | null>(null);
 
   const porId = new Map((datos?.equipo ?? []).map((p) => [p.id, p]));
 
@@ -83,13 +118,19 @@ export default function StandupGantt({ empresa }: { empresa: string; alcance: Al
             </p>
           </>
         )}
-        <button type="button" onClick={() => setEditando(null)} className="boton-primario !w-auto !py-3 ml-auto min-h-11">
+        <button type="button" onClick={() => setVerEntregadas((v) => !v)} className="boton-suave ml-auto min-h-11">
+          {verEntregadas ? "Ocultar entregadas" : `Ver entregadas (${datos?.objetivos.reduce((n, o) => n + o.subtareas.filter((x) => x.hecha).length, 0) ?? 0})`}
+        </button>
+        <button type="button" onClick={() => setEditando(null)} className="boton-primario !w-auto !py-3 min-h-11">
           <Plus size={18} /> Nuevo objetivo
         </button>
       </div>
 
       <ul className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-tinta-2" aria-label="Leyenda">
         <li className="flex items-center gap-1.5"><span aria-hidden="true" className="h-3 w-5 rounded-md bg-indigo" />Objetivo</li>
+        <li className="flex items-center gap-1.5"><span aria-hidden="true" className="h-3 w-5 rounded-full border-2 border-persona-cielo bg-persona-cielo-fondo" />Planificada</li>
+        <li className="flex items-center gap-1.5"><span aria-hidden="true" className="h-3 w-5 rounded-full bg-persona-cielo" />Entregada</li>
+        <li className="flex items-center gap-1.5"><span aria-hidden="true" className="h-3 w-5 rounded-full bg-atraso" />Días de atraso</li>
         <li className="flex items-center gap-1.5"><span aria-hidden="true" className="h-3 w-5 rounded-sm border border-linea bg-[#f0eef9]" />Fin de semana</li>
         <li className="flex items-center gap-1.5"><span aria-hidden="true" className="h-3 w-5 rounded-sm border border-linea bg-[#ffe9c2]" />Feriado</li>
       </ul>
@@ -109,37 +150,78 @@ export default function StandupGantt({ empresa }: { empresa: string; alcance: Al
                 </Pista>
               </div>
               <ul className="divide-y divide-linea">
-                {datos.objetivos.map((o) => (
-                  <li key={o.id} className="flex items-stretch bg-suave/60">
-                    <div className="w-[380px] shrink-0 px-4 py-3">
-                      <p className="text-[15px] font-semibold text-tinta">{o.nombre}</p>
-                      <p className="mt-0.5 text-xs text-tinta-2">
-                        {rango(o)} · <Estado o={o} />
-                      </p>
-                      <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1">
-                        {o.personas.map((id) => {
-                          const p = porId.get(id);
-                          return p ? (
-                            <span key={id} className="flex items-center gap-1.5 text-xs font-semibold text-tinta">
-                              <Punto color={p.color} />
-                              {p.nombre}
-                            </span>
-                          ) : null;
-                        })}
-                        <button type="button" onClick={() => setEditando(o)} className="boton-suave min-h-11 !px-3 !py-1 text-xs">
-                          Editar
-                        </button>
+                {datos.objetivos.map((o) => {
+                  const visibles = o.subtareas.filter((x) => verEntregadas || !x.hecha);
+                  return (
+                    <li key={o.id} className="bg-suave/60">
+                      <div className="flex items-stretch">
+                        <div className="w-[380px] shrink-0 px-4 py-3">
+                          <p className="text-[15px] font-semibold text-tinta">{o.nombre}</p>
+                          <p className="mt-0.5 text-xs text-tinta-2">
+                            {rango(o)} · <Estado o={o} />
+                          </p>
+                          <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1">
+                            {o.personas.map((id) => {
+                              const p = porId.get(id);
+                              return p ? (
+                                <span key={id} className="flex items-center gap-1.5 text-xs font-semibold text-tinta">
+                                  <Punto color={p.color} />
+                                  {p.nombre}
+                                </span>
+                              ) : null;
+                            })}
+                            <button type="button" onClick={() => setEditando(o)} className="boton-suave min-h-11 !px-3 !py-1 text-xs">
+                              Editar
+                            </button>
+                            <button type="button" onClick={() => setAgregando(o)} className="boton-suave min-h-11 !px-3 !py-1 text-xs">
+                              + Subtarea
+                            </button>
+                          </div>
+                        </div>
+                        <Pista datos={datos} centrada>
+                          <Barra o={o} datos={datos} />
+                        </Pista>
                       </div>
-                    </div>
-                    <Pista datos={datos} centrada>
-                      <Barra o={o} datos={datos} />
-                    </Pista>
-                  </li>
-                ))}
+                      {visibles.length === 0 ? (
+                        <p className="bg-superficie px-4 py-3 text-xs text-tinta-2">
+                          {o.subtareas.length === 0 ? "Aún sin subtareas." : "Nada pendiente. Las entregadas están ocultas."}
+                        </p>
+                      ) : (
+                        <ul className="divide-y divide-linea bg-superficie">
+                          {visibles.map((x) => (
+                            <FilaSubtarea
+                              key={x.id}
+                              x={x}
+                              persona={porId.get(x.usuario_id)}
+                              datos={datos}
+                              empresa={empresa}
+                              abierta={abierta === x.id}
+                              onAbrir={() => setAbierta(abierta === x.id ? null : x.id)}
+                              onCambio={recargar}
+                            />
+                          ))}
+                        </ul>
+                      )}
+                    </li>
+                  );
+                })}
               </ul>
             </div>
           </div>
         ))}
+
+      {datos && agregando && (
+        <DialogoSubtarea
+          empresa={empresa}
+          objetivo={agregando}
+          equipo={datos.equipo}
+          onCerrar={() => setAgregando(undefined)}
+          onGuardado={() => {
+            setAgregando(undefined);
+            recargar();
+          }}
+        />
+      )}
 
       {datos && editando !== undefined && (
         <DialogoObjetivo
@@ -264,6 +346,317 @@ function Barra({ o, datos }: { o: Objetivo; datos: Datos }) {
       className={cx("h-[18px] bg-indigo", recIzq ? "rounded-l-none" : "rounded-l-md", recDer ? "rounded-r-none" : "rounded-r-md")}
       style={{ marginLeft: `${ini * ANCHO_DIA}%`, width: `${(fin - ini + 1) * ANCHO_DIA}%` }}
     />
+  );
+}
+
+const plural = (n: number, a: string, b: string) => `${n} ${n === 1 ? a : b}`;
+
+/** Línea de detalle de una subtarea según su estado. */
+function detalle(x: Subtarea, hoy: string): { texto: string; tarde: boolean } {
+  if (x.hecha && x.hecha_en) return { texto: `Entregada ${corta(fechaLocal(x.hecha_en))}`, tarde: false };
+  if (x.atraso_dias > 0)
+    return { texto: `Atrasada ${plural(x.atraso_dias, "día hábil", "días hábiles")}, vencía ${corta(x.fecha_termino)}`, tarde: true };
+  if (x.fecha_termino < hoy) return { texto: `Venció ${corta(x.fecha_termino)}`, tarde: true };
+  if (x.fecha_termino === hoy) return { texto: "Vence hoy", tarde: false };
+  if (x.fecha_termino === sumarDias(hoy, 1)) return { texto: `Vence mañana, ${corta(x.fecha_termino)}`, tarde: false };
+  return { texto: `${corta(x.fecha_inicio)} al ${corta(x.fecha_termino)}`, tarde: false };
+}
+
+/** Barra de la subtarea (sólida si está hecha, suave con borde si es plan) y, si está atrasada, tramo coral hasta hoy. Recortada a la ventana. */
+function BarraSubtarea({ x, color, datos }: { x: Subtarea; color: Color; datos: Datos }) {
+  const dias = diasDe(datos.desde);
+  const idx = (f: string) => (f < datos.desde ? 0 : f > datos.hasta ? DIAS_VENTANA - 1 : dias.indexOf(f));
+  const visible = (a: string, b: string) => b >= datos.desde && a <= datos.hasta;
+  const retraso = !x.hecha && x.fecha_termino < datos.hoy;
+  const ini = idx(x.fecha_inicio);
+  const fin = idx(x.fecha_termino);
+  const iniAtraso = idx(sumarDias(x.fecha_termino, 1));
+  const finAtraso = idx(datos.hoy);
+  const propia = visible(x.fecha_inicio, x.fecha_termino);
+  const tramo = retraso && visible(sumarDias(x.fecha_termino, 1), datos.hoy);
+  if (!propia && !tramo) return null;
+  return (
+    <>
+      {propia && (
+        <div
+          role="img"
+          aria-label={`${x.nombre}: ${corta(x.fecha_inicio)} al ${corta(x.fecha_termino)}`}
+          className={cx("absolute top-1/2 h-3.5 -translate-y-1/2", x.hecha ? BARRA_FUERTE[color] : cx("box-border border-2", BARRA_PLAN[color]), retraso ? "rounded-l-full" : "rounded-full")}
+          style={{ left: `${ini * ANCHO_DIA}%`, width: `${(fin - ini + 1) * ANCHO_DIA}%` }}
+        />
+      )}
+      {tramo && (
+        <div
+          role="img"
+          aria-label={`Atraso hasta hoy: ${plural(x.atraso_dias, "día hábil", "días hábiles")}`}
+          className="absolute top-1/2 h-3.5 -translate-y-1/2 rounded-r-full bg-atraso"
+          style={{ left: `${iniAtraso * ANCHO_DIA}%`, width: `${(finAtraso - iniAtraso + 1) * ANCHO_DIA}%` }}
+        />
+      )}
+    </>
+  );
+}
+
+function FilaSubtarea({
+  x,
+  persona,
+  datos,
+  empresa,
+  abierta,
+  onAbrir,
+  onCambio,
+}: {
+  x: Subtarea;
+  persona: Persona | undefined;
+  datos: Datos;
+  empresa: string;
+  abierta: boolean;
+  onAbrir: () => void;
+  onCambio: () => void;
+}) {
+  const [nota, setNota] = useState(x.nota ?? "");
+  const [ocupado, setOcupado] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const color = persona?.color ?? "cielo";
+  const d = detalle(x, datos.hoy);
+  const enPlan = x.fase === "plan";
+
+  async function llamar(fn: () => Promise<unknown>, alTerminar?: () => void) {
+    setOcupado(true);
+    setError(null);
+    try {
+      await fn();
+      alTerminar?.();
+      onCambio();
+    } catch (e) {
+      setError((e as ErrorApi).message);
+    } finally {
+      setOcupado(false);
+    }
+  }
+  const url = conEmpresa(`/api/admin/subtareas/${x.id}`, empresa);
+  const patch = (json: object, alTerminar?: () => void) => llamar(() => api(url, { method: "PATCH", json }), alTerminar);
+
+  return (
+    <li>
+      <div className="flex items-stretch">
+        <div className="flex w-[380px] shrink-0 items-center gap-2 py-1 pl-4 pr-2">
+          <button
+            type="button"
+            role="checkbox"
+            aria-checked={x.hecha}
+            aria-label={x.hecha ? `Desmarcar «${x.nombre}»` : `Marcar «${x.nombre}» como entregada`}
+            title={enPlan && !x.hecha ? "Aún no comienza este objetivo" : undefined}
+            disabled={ocupado || (enPlan && !x.hecha)}
+            onClick={() => patch({ hecha: !x.hecha })}
+            className={cx(
+              "flex h-11 w-11 shrink-0 items-center justify-center rounded-full disabled:opacity-50",
+            )}
+          >
+            <span
+              className={cx(
+                "flex h-6 w-6 items-center justify-center rounded-full border-2",
+                x.hecha ? "border-tinta bg-tinta text-white" : "border-tinta-3 bg-superficie",
+              )}
+            >
+              {x.hecha && <Check size={14} strokeWidth={3} />}
+            </span>
+          </button>
+          <button
+            type="button"
+            onClick={onAbrir}
+            aria-expanded={abierta}
+            className="flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-xl text-left"
+          >
+            <span className="min-w-0 flex-1">
+              <span className="flex items-center gap-1.5 text-sm text-tinta">
+                {persona && <Punto color={persona.color} />}
+                <span className="shrink-0 text-xs font-semibold">{persona?.nombre.split(" ")[0]}</span>
+                <span className={cx("truncate font-medium", x.hecha && "text-tinta-2 line-through")}>{x.nombre}</span>
+              </span>
+              <span className={cx("block text-xs", d.tarde ? "font-semibold text-error-tinta" : "text-tinta-2")}>{d.texto}</span>
+              {x.bloqueo && !x.hecha && <span className="block text-xs text-error-tinta">Bloqueo: {x.bloqueo}</span>}
+            </span>
+            {x.nota && (
+              <span className="flex shrink-0 items-center gap-1 text-xs font-semibold text-indigo-tinta">
+                <MessageSquare size={14} aria-hidden="true" />
+                Nota
+              </span>
+            )}
+          </button>
+        </div>
+        <Pista datos={datos} centrada>
+          <div className="relative h-11">
+            <BarraSubtarea x={x} color={color} datos={datos} />
+          </div>
+        </Pista>
+      </div>
+      {abierta && (
+        <form
+          className="space-y-2 border-t border-linea bg-suave/60 px-4 py-3"
+          onSubmit={(e) => {
+            e.preventDefault();
+            patch({ nota: nota.trim() || null });
+          }}
+        >
+          <label htmlFor={`nota-${x.id}`} className="block text-sm font-semibold text-tinta">
+            Nota para {persona?.nombre.split(" ")[0] ?? "la persona"}
+          </label>
+          <p className="text-xs text-tinta-2">
+            Una sola nota por subtarea. {persona?.nombre.split(" ")[0] ?? "La persona"} la ve en su subtarea; no puede responder.
+          </p>
+          <input id={`nota-${x.id}`} className="campo" maxLength={500} value={nota} onChange={(e) => setNota(e.target.value)} />
+          {error && (
+            <p role="alert" className="rounded-2xl bg-error-fondo px-4 py-2 text-sm text-error-tinta">
+              {error}
+            </p>
+          )}
+          <div className="flex flex-wrap items-center gap-2">
+            <button type="submit" disabled={ocupado} className="boton-primario !w-auto min-h-11 !py-2">
+              Guardar nota
+            </button>
+            {x.nota && (
+              <button type="button" disabled={ocupado} onClick={() => patch({ nota: null }, () => setNota(""))} className="boton-suave min-h-11">
+                Quitar nota
+              </button>
+            )}
+            <button
+              type="button"
+              disabled={ocupado}
+              onClick={() => llamar(() => api(url, { method: "DELETE" }))}
+              className="inline-flex min-h-11 items-center gap-1.5 rounded-full px-3 text-sm font-semibold text-error-tinta"
+            >
+              <Trash2 size={16} /> Eliminar subtarea
+            </button>
+          </div>
+        </form>
+      )}
+      {!abierta && error && (
+        <p role="alert" className="bg-error-fondo px-4 py-2 text-sm text-error-tinta">
+          {error}
+        </p>
+      )}
+    </li>
+  );
+}
+
+function DialogoSubtarea({
+  empresa,
+  objetivo,
+  equipo,
+  onCerrar,
+  onGuardado,
+}: {
+  empresa: string;
+  objetivo: Objetivo;
+  equipo: Persona[];
+  onCerrar: () => void;
+  onGuardado: () => void;
+}) {
+  const [nombre, setNombre] = useState("");
+  const [persona, setPersona] = useState("");
+  const [inicio, setInicio] = useState("");
+  const [termino, setTermino] = useState("");
+  const [ocupado, setOcupado] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const gente = equipo.filter((p) => objetivo.personas.includes(p.id));
+  const completo = nombre.trim() !== "" && persona !== "" && inicio !== "" && termino !== "";
+
+  async function agregar() {
+    setOcupado(true);
+    setError(null);
+    try {
+      await api(conEmpresa(`/api/admin/objetivos/${objetivo.id}/subtareas`, empresa), {
+        method: "POST",
+        json: { nombre, usuario_id: persona, fecha_inicio: inicio, fecha_termino: termino },
+      });
+      onGuardado();
+    } catch (e) {
+      setError((e as ErrorApi).message);
+      setOcupado(false);
+    }
+  }
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-end justify-center bg-tinta/30 backdrop-blur-sm sm:items-center sm:p-4"
+      onClick={onCerrar}
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="titulo-subtarea"
+    >
+      <form
+        onClick={(e) => e.stopPropagation()}
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (completo) agregar();
+        }}
+        className="max-h-[92dvh] w-full max-w-lg animate-subir space-y-4 overflow-y-auto rounded-t-[2rem] bg-superficie p-6 shadow-tarjeta sm:rounded-[2rem]"
+      >
+        <div className="flex items-center gap-3">
+          <div className="flex-1">
+            <h3 id="titulo-subtarea" className="text-lg font-semibold text-tinta">Agregar subtarea</h3>
+            <p className="text-sm text-tinta-2">{objetivo.nombre}</p>
+          </div>
+          <button type="button" onClick={onCerrar} aria-label="Cerrar" className="boton-icono h-11 w-11">
+            <X size={18} />
+          </button>
+        </div>
+        <div>
+          <label htmlFor="sub-nombre" className="etiqueta">Nombre</label>
+          <input id="sub-nombre" className="campo" maxLength={120} placeholder="Qué hay que hacer" value={nombre} onChange={(e) => setNombre(e.target.value)} autoFocus />
+        </div>
+        <fieldset>
+          <legend className="etiqueta">Para quién</legend>
+          {gente.length === 0 ? (
+            <p className="text-sm text-tinta-2">Este objetivo no tiene personas. Agrégalas con «Editar».</p>
+          ) : (
+            <div className="flex flex-wrap gap-2">
+              {gente.map((p) => (
+                <button
+                  key={p.id}
+                  type="button"
+                  aria-pressed={persona === p.id}
+                  onClick={() => setPersona(p.id)}
+                  className={cx(
+                    "flex min-h-11 items-center gap-2 rounded-full border-2 px-4 text-sm font-semibold text-tinta",
+                    persona === p.id ? "border-indigo bg-indigo-suave" : "border-linea bg-superficie",
+                  )}
+                >
+                  <Punto color={p.color} />
+                  {p.nombre}
+                </button>
+              ))}
+            </div>
+          )}
+        </fieldset>
+        <div className="grid grid-cols-2 gap-3">
+          <div>
+            <label htmlFor="sub-inicio" className="etiqueta">Inicio</label>
+            <input id="sub-inicio" type="date" className="campo" value={inicio} min={objetivo.fecha_inicio} max={objetivo.fecha_termino} onChange={(e) => setInicio(e.target.value)} />
+          </div>
+          <div>
+            <label htmlFor="sub-termino" className="etiqueta">Término</label>
+            <input id="sub-termino" type="date" className="campo" value={termino} min={objetivo.fecha_inicio} max={objetivo.fecha_termino} onChange={(e) => setTermino(e.target.value)} />
+          </div>
+        </div>
+        <p className="text-xs text-tinta-2">Solo se aceptan fechas dentro del objetivo: {rango(objetivo)}.</p>
+        {error && (
+          <p role="alert" className="rounded-2xl bg-error-fondo px-4 py-2.5 text-sm text-error-tinta">
+            {error}
+          </p>
+        )}
+        <div className="flex flex-wrap items-center gap-2">
+          <button type="submit" disabled={!completo || ocupado} className="boton-primario !w-auto min-h-11 !py-3">
+            {ocupado && <LoaderCircle size={18} className="animate-spin" />}
+            Agregar
+          </button>
+          <button type="button" onClick={onCerrar} disabled={ocupado} className="boton-suave min-h-11">
+            Cancelar
+          </button>
+        </div>
+      </form>
+    </div>
   );
 }
 
