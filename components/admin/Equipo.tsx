@@ -1,8 +1,9 @@
 "use client";
 
 import { Ban, Check, LoaderCircle, Lock, Pencil, RotateCcw, Trash2, UserPlus } from "lucide-react";
-import { Fragment, useState } from "react";
+import { Fragment, useRef, useState } from "react";
 import { Avatar } from "@/components/ui";
+import { ConfirmarEnLinea } from "@/components/ConfirmarEnLinea";
 import { api, cx } from "@/lib/cliente";
 import { Aviso, AvisoFila, Cargando, conEmpresa, fechaHora, useAccion, useDatos, type EmpresaPublica, type Yo } from "./comun";
 
@@ -156,8 +157,10 @@ export default function Equipo({ empresa, yo }: { empresa: EmpresaPublica; yo: Y
   const { datos, error, cargando, recargar } = useDatos<{ usuarios: Cuenta[] }>(conEmpresa("/api/admin/usuarios", empresa.clave));
   const { datos: dAdmins } = useDatos<{ admins: AdminLista[] }>("/api/admin/administradores");
   const admins = dAdmins?.admins ?? [];
-  const { ocupado, aviso, limpiarAviso, ejecutar, toast, cerrarToast } = useAccion({ filasEnToast: true });
+  const { ocupado, aviso, limpiarAviso, setAviso, ejecutar, toast, cerrarToast } = useAccion({ filasEnToast: true });
   const [confirmar, setConfirmar] = useState<string | null>(null);
+  const [pendiente, setPendiente] = useState<{ id: string; tipo: "rol" | "desactivar"; rol?: Cuenta["rol"] } | null>(null);
+  const disparador = useRef<HTMLElement | null>(null);
   const [editando, setEditando] = useState<{ id: string; sup: string[] } | null>(null);
 
   const [email, setEmail] = useState("");
@@ -180,6 +183,10 @@ export default function Equipo({ empresa, yo }: { empresa: EmpresaPublica; yo: Y
       <form
         onSubmit={(e) => {
           e.preventDefault();
+          if (rol === "team" && sup.length === 0) {
+            setAviso({ tipo: "error", texto: "Elige al menos un supervisor" });
+            return;
+          }
           ejecutar("nuevo", async () => {
             await api(conEmpresa("/api/admin/usuarios", empresa.clave), {
               method: "POST",
@@ -189,6 +196,7 @@ export default function Equipo({ empresa, yo }: { empresa: EmpresaPublica; yo: Y
             const e2 = email.trim().toLowerCase();
             setEmail("");
             setNombre("");
+            setSup([yo.id]);
             return `${e2} agregado a ${empresa.nombre}. Ingresa con el código inicial y deberá cambiarlo; pídele que entre hoy.`;
           });
         }}
@@ -262,9 +270,12 @@ export default function Equipo({ empresa, yo }: { empresa: EmpresaPublica; yo: Y
                         aria-label={`Rol de ${u.nombre}`}
                         value={u.rol}
                         disabled={!u.activo || ocupado !== null}
-                        onChange={(e) => patch(u, { rol: e.target.value }, `Rol de ${u.email} actualizado. Sus sesiones abiertas se cerraron.`)}
-                        className="rounded-full border-0 bg-suave px-3 py-1.5 text-tinta"
-                        style={{ fontSize: 12 }}
+                        onChange={(e) => {
+                          limpiarAviso();
+                          disparador.current = e.target;
+                          setPendiente({ id: u.id, tipo: "rol", rol: e.target.value as Cuenta["rol"] });
+                        }}
+                        className="min-h-11 rounded-full border-0 bg-suave px-3 py-1.5 text-base text-tinta sm:text-sm"
                       >
                         {Object.entries(ROLES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
                       </select>
@@ -337,8 +348,12 @@ export default function Equipo({ empresa, yo }: { empresa: EmpresaPublica; yo: Y
                               type="button"
                               title="Sin acceso, conserva todo; se puede reactivar"
                               disabled={ocupado !== null}
-                              onClick={() => patch(u, { activo: false }, `${u.email} desactivada: ya no puede ingresar. Sus registros se conservan.`)}
-                              className="boton-texto px-2.5 py-1 text-xs"
+                              onClick={(e) => {
+                                limpiarAviso();
+                                disparador.current = e.currentTarget;
+                                setPendiente({ id: u.id, tipo: "desactivar" });
+                              }}
+                              className="boton-texto min-h-11 px-2.5 py-1 text-xs"
                             >
                               <Ban size={13} /> Desactivar
                             </button>
@@ -368,6 +383,37 @@ export default function Equipo({ empresa, yo }: { empresa: EmpresaPublica; yo: Y
                       </div>
                     </td>
                   </tr>
+                  {pendiente?.id === u.id && (
+                    <tr>
+                      <td colSpan={6}>
+                        <ConfirmarEnLinea
+                          etiqueta={pendiente.tipo === "rol" ? `Cambiar a ${ROLES[pendiente.rol!]}` : "Desactivar"}
+                          ocupado={ocupado === u.id}
+                          disparador={disparador}
+                          onCancelar={() => setPendiente(null)}
+                          onConfirmar={async () => {
+                            const p = pendiente;
+                            const ok =
+                              p.tipo === "rol"
+                                ? await patch(u, { rol: p.rol }, `Rol de ${u.email} actualizado. Sus sesiones abiertas se cerraron.`)
+                                : await patch(u, { activo: false }, `${u.email} desactivada: ya no puede ingresar. Sus registros se conservan.`);
+                            if (ok) setPendiente(null);
+                          }}
+                        >
+                          {pendiente.tipo === "rol" ? (
+                            <p>
+                              <b className="font-semibold">Pasar a {u.nombre} a {ROLES[pendiente.rol!]}.</b> Cerrará sus sesiones y quitará sus supervisores
+                              {pendiente.rol === "team" ? "; tú pasarás a supervisarla." : "."}
+                            </p>
+                          ) : (
+                            <p>
+                              <b className="font-semibold">Desactivar a {u.nombre}.</b> Perderá el acceso; al reactivarla tendrá que usar el código inicial.
+                            </p>
+                          )}
+                        </ConfirmarEnLinea>
+                      </td>
+                    </tr>
+                  )}
                   {confirmar === u.id && (
                     <tr>
                       <td colSpan={6}>

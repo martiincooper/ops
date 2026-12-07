@@ -234,6 +234,21 @@ async function main() {
     assert.equal(r.status, 400);
   });
 
+  await prueba("supervisión: crear sin supervisores da 400; Equipo → Gerencia → Equipo deja al admin como supervisor", async () => {
+    let r = await admin.pedir(q("/api/admin/usuarios", A), { metodo: "POST", json: { email: "sin-sup@aether-tech.dev", nombre: "Sin Sup", rol: "team", supervisores: [] } });
+    assert.equal(r.status, 400);
+    assert.match(JSON.stringify(r.datos), /al menos un supervisor/);
+    r = await admin.pedir(q("/api/admin/usuarios", A), { metodo: "POST", json: { email: "ciclo@aether-tech.dev", nombre: "Ciclo Rol", rol: "team", supervisores: [adminId] } });
+    assert.equal(r.status, 201);
+    const id = r.datos.id;
+    const sups = async () => (await admin.pedir(q("/api/admin/usuarios", A))).datos.usuarios.find((x) => x.id === id).supervisores.map((s) => s.id);
+    for (const rol of ["executive", "team"]) {
+      assert.equal((await admin.pedir(q(`/api/admin/usuarios/${id}`, A), { metodo: "PATCH", json: { rol } })).status, 200);
+    }
+    assert.deepEqual(await sups(), [adminId]);
+    assert.equal((await admin.pedir(q(`/api/admin/usuarios/${id}`, A), { metodo: "DELETE" })).status, 200);
+  });
+
   console.log("Días no disponibles y disponibilidad");
   await prueba("día futuro no disponible: duplicado → 409", async () => {
     let f = sumar(hoy, 1);

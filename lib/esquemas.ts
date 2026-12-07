@@ -124,13 +124,14 @@ export const esquemaGastoCambio = z.preprocess(
 
 const emailNormalizado = z.string().trim().toLowerCase().pipe(z.email("Escribe un email válido"));
 const listaIds = z.array(z.string().min(1)).max(20, "Puedes elegir hasta 20 administradores");
+const supervisoresEquipo = listaIds.min(1, "Elige al menos un supervisor");
 
 /** Cuenta de una empresa: equipo o gerencia. Los supervisores (administradores) aplican al equipo. */
 export const esquemaUsuarioNuevo = z.object({
   email: emailNormalizado,
   nombre: texto(80),
   rol: z.enum(["team", "executive"]),
-  supervisores: listaIds.optional(),
+  supervisores: supervisoresEquipo.optional(),
 });
 
 export const esquemaUsuarioCambio = z.object({
@@ -138,7 +139,7 @@ export const esquemaUsuarioCambio = z.object({
   rol: z.enum(["team", "executive"]).optional(),
   activo: z.boolean().optional(),
   resetear_pin: z.literal(true).optional(),
-  supervisores: listaIds.optional(),
+  supervisores: supervisoresEquipo.optional(),
 });
 
 /** Administrador (jefatura intermedia): email de cualquier dominio, ve todas las empresas. */
