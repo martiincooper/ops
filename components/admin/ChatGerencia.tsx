@@ -177,7 +177,7 @@ export default function ChatGerencia() {
         <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
           {datos.salas.map((s) => {
             return (
-              <li key={s.clave} className="tarjeta flex flex-col gap-2 p-4">
+              <li key={s.clave} className="tarjeta flex min-w-0 flex-col gap-2 p-4">
                 <div className="flex items-center gap-3">
                   <IconoModulo clave={s.clave} color={s.color} tamano={18} />
                   <div className="min-w-0 flex-1">

@@ -75,6 +75,9 @@ export async function guardarSala(
   const previo = clave ? moduloPorClave(db, clave) : undefined;
   if (clave && !previo) throw new ErrorModulo(404, "Sala no encontrada");
   if (previo && repo !== undefined && repo !== previo.repo) exigirSinConversacion(db, previo.clave);
+  if (repo && db.prepare("SELECT 1 FROM chat_modulos WHERE repo = ? COLLATE NOCASE AND clave <> ?").get(repo, clave ?? "")) {
+    throw new ErrorModulo(409, MSG_REPO_EN_USO);
+  }
   const sala = clave ? editarModulo(db, clave, datos) : crearModulo(db, datos);
   if (repo === undefined) {
     if (!sala.repo) return { sala };

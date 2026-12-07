@@ -1301,6 +1301,19 @@ async function main() {
     assert.deepEqual(panel.config.token, { ok: true, login: "datasheq-creator" }); // salud del token de GitHub en el panel
     assert.equal(panel.salas.find((x) => x.clave === "c-controla").disponible, false);
   });
+  await prueba("rooms (#109): un repositorio es de una sola sala, sin importar mayúsculas, al crear y al editar (409)", async () => {
+    const editar = (sala, repo) => gAdmin.pedir(`/api/admin/chat/salas/${sala}`, { metodo: "PATCH", json: { repo } });
+    for (const repo of ["prueba/c-legal", "PRUEBA/C-Legal", "https://github.com/Prueba/c-legal.git"]) {
+      const r = await editar("c-lidera", repo);
+      assert.equal(r.status, 409, JSON.stringify(r.datos));
+      assert.match(JSON.stringify(r.datos), /Ese repositorio ya es el de otra sala/);
+    }
+    const nueva = await gAdmin.pedir("/api/admin/chat/salas", { metodo: "POST", json: { nombre: "Sala repetida 109", repo: "Prueba/C-LEGAL" } });
+    assert.equal(nueva.status, 409, JSON.stringify(nueva.datos));
+    assert.ok(!(await gAdmin.pedir("/api/admin/chat")).datos.salas.some((x) => x.clave === "sala-repetida-109")); // no se creó
+    assert.equal((await editar("c-legal", "prueba/c-legal")).status, 200); // guardar la propia sala sigue valiendo
+    assert.equal((await editar("c-lidera", "prueba/c-lidera")).status, 200);
+  });
   await prueba("sala vacía: sin historial; el primer mensaje abre la solicitud GER-0001 y otra persona la ve con autor y hora", async () => {
     const vacia = await gGerente.pedir("/api/chat/salas/c-legal");
     assert.equal(vacia.status, 200, JSON.stringify(vacia.datos));
