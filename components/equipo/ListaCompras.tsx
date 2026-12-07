@@ -1,7 +1,8 @@
 "use client";
 
 import { LoaderCircle, Pencil, Receipt, Repeat, Trash2 } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
+import { ConfirmarEnLinea } from "@/components/ConfirmarEnLinea";
 import FormGasto, { NOMBRE_TIPO_COSTO } from "@/components/FormGasto";
 import { ESTADO_PAGO, SelectPago } from "@/components/EstadoPago";
 import NotaDolares from "@/components/NotaDolares";
@@ -48,6 +49,7 @@ export default function ListaCompras({
   const [ocupado, setOcupado] = useState<string | null>(null);
   const [error, setError] = useState<{ id: string; texto: string } | null>(null);
   const [confirmar, setConfirmar] = useState<string | null>(null);
+  const botonBorrar = useRef<HTMLButtonElement>(null);
 
   const cambiarPago = (g: GastoResumen, estado_pago: EstadoPago) => enviar(g, "PATCH", { estado_pago });
 
@@ -85,7 +87,7 @@ export default function ListaCompras({
             />
           </li>
         ) : (
-          <li key={g.id} className="flex items-start gap-3 rounded-2xl bg-suave p-3">
+          <li key={g.id} className="flex flex-wrap items-start gap-3 rounded-2xl bg-suave p-3">
             <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-superficie text-marca">
               <Receipt size={18} />
             </span>
@@ -128,38 +130,43 @@ export default function ListaCompras({
               {g.envio_clp > 0 && <span className="whitespace-nowrap text-xs tabular-nums text-tinta-3">incl. envío {clp(g.envio_clp)}</span>}
               {g.impuesto_clp > 0 && <span className="whitespace-nowrap text-xs tabular-nums text-tinta-3">incl. impuesto {clp(g.impuesto_clp)}</span>}
               <Insignia tono={ESTADO[g.estado]}>{g.estado}</Insignia>
-              <div className="mt-0.5 flex items-center gap-0.5">
-                {!g.propia ? null : confirmar === g.id ? (
+              <div className="mt-0.5 flex items-center gap-2">
+                {g.propia && (
                   <button
+                    ref={confirmar === g.id ? botonBorrar : undefined}
                     type="button"
                     disabled={ocupado !== null}
-                    onClick={() => enviar(g, "DELETE")}
-                    title="Borra la compra. No se puede deshacer."
-                    className="rounded-full bg-error px-2.5 py-1 text-xs font-semibold text-white disabled:opacity-50"
-                  >
-                    ¿Eliminar?
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    disabled={ocupado !== null}
-                    onClick={() => setConfirmar(g.id)}
+                    onClick={() => setConfirmar((c) => (c === g.id ? null : g.id))}
                     aria-label={`Eliminar compra: ${g.item}`}
-                    className="rounded-full p-1.5 text-tinta-3 hover:bg-error-fondo hover:text-error-tinta disabled:opacity-50"
+                    aria-expanded={confirmar === g.id}
+                    className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-full text-tinta-3 hover:bg-error-fondo hover:text-error-tinta disabled:opacity-50"
                   >
-                    <Trash2 size={13} />
+                    <Trash2 size={16} />
                   </button>
                 )}
                 <button
                   type="button"
                   onClick={() => setEditando(g.id)}
                   aria-label={`Editar compra: ${g.item}`}
-                  className="inline-flex items-center gap-1 rounded-full px-2 py-1 text-xs font-semibold text-marca-tinta hover:bg-superficie"
+                  className="inline-flex min-h-11 items-center gap-1 rounded-full px-3 text-xs font-semibold text-marca-tinta hover:bg-superficie"
                 >
                   <Pencil size={12} /> Editar
                 </button>
               </div>
             </div>
+            {confirmar === g.id && (
+              <div className="w-full">
+                <ConfirmarEnLinea
+                  etiqueta="Eliminar"
+                  ocupado={ocupado === g.id}
+                  disparador={botonBorrar}
+                  onConfirmar={() => enviar(g, "DELETE")}
+                  onCancelar={() => setConfirmar(null)}
+                >
+                  <p className="m-0">¿Eliminar «{g.item}»? No se puede deshacer.</p>
+                </ConfirmarEnLinea>
+              </div>
+            )}
           </li>
         ),
       )}
