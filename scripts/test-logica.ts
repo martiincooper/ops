@@ -13,7 +13,7 @@ import { FOTO_MAX_BYTES } from "../lib/chat/adjuntos";
 import { ErrorGasto, crearGasto, editarGasto, eliminarGasto, necesitaTipoCambio, recalcularReparto } from "../lib/gastos";
 import { borrarTarea, crearTarea, marcarTarea, tareasAbiertas } from "../lib/tareas";
 import { AVISO_PROYECTOS_POR_ETAPA, type EstadoProyecto, leerEtapas, registrarCambioEtapa } from "../lib/etapas";
-import { ErrorGantt, borrarObjetivo, cambiarObjetivo as cambiarObjetivoGantt, borrarSubtarea, cambiarSubtarea, colorDeUsuario, crearSubtarea, objetivosDePersona, validarSubtarea, colorDePersona, crearObjetivo, diasHabilesEntre, feriadosEntre, leerObjetivos } from "../lib/gantt";
+import { ErrorGantt, borrarObjetivo, cambiarObjetivo as cambiarObjetivoGantt, borrarSubtarea, cambiarSubtarea, colorDeUsuario, crearSubtarea, objetivosDePersona, validarSubtarea, colorDePersona, crearObjetivo, diasHabilesEntre, feriadosEntre, leerObjetivos, ventana } from "../lib/gantt";
 import { errorDeHito, leerHitos } from "../lib/hitos";
 import { esquemaHito } from "../lib/esquemas";
 import { MIGRACIONES_CONTROL, MIGRACIONES_EMPRESA } from "../lib/migraciones";
@@ -131,6 +131,30 @@ async function main() {
   await prueba("sumarDias cruza meses", () => assert.equal(sumarDias("2026-10-01", -1), "2026-09-30"));
 
   console.log("Carta Gantt: objetivos, personas y días hábiles");
+  await prueba("ventana: lunes dos semanas antes, acepta lunes, cae al defecto si no es lunes o es inválido", () => {
+    assert.deepEqual(ventana("2026-12-07"), { desde: "2026-11-23", hasta: "2026-12-20" });
+    assert.equal(ventana("2026-12-13").desde, "2026-11-23"); // domingo, misma semana
+    assert.deepEqual(ventana("2026-12-07", "2026-11-09"), { desde: "2026-11-09", hasta: "2026-12-06" });
+    assert.equal(ventana("2026-12-07", "2026-11-10").desde, "2026-11-23");
+    assert.equal(ventana("2026-12-07", "basura").desde, "2026-11-23");
+    assert.equal(ventana("2026-12-07", "").desde, "2026-11-23");
+  });
+  await prueba("objetivos en ventana: solapados, más los de fuera con subtareas sin hacer; feriados de la ventana", () => {
+    const g = dbNueva();
+    db2(g);
+    const b = { personas: ["u1"] };
+    const dentro = crearObjetivo(g, { ...b, nombre: "Dentro", fecha_inicio: "2026-11-20", fecha_termino: "2026-11-23" }, { id: "a1", nombre: "Adm" });
+    crearObjetivo(g, { ...b, nombre: "Fuera", fecha_inicio: "2026-10-01", fecha_termino: "2026-10-10" }, { id: "a1", nombre: "Adm" });
+    const pend = crearObjetivo(g, { ...b, nombre: "Pendiente", fecha_inicio: "2026-10-01", fecha_termino: "2026-10-10" }, { id: "a1", nombre: "Adm" });
+    const hecho = crearObjetivo(g, { ...b, nombre: "Hecho", fecha_inicio: "2026-10-01", fecha_termino: "2026-10-10" }, { id: "a1", nombre: "Adm" });
+    g.prepare("INSERT INTO subtareas (id, objetivo_id, usuario_id, nombre, fecha_inicio, fecha_termino, creado_por_nombre) VALUES ('p1', ?, 'u1', 'x', '2026-10-02', '2026-10-03', 'Adm')").run(pend);
+    g.prepare("INSERT INTO subtareas (id, objetivo_id, usuario_id, nombre, fecha_inicio, fecha_termino, hecha_en, creado_por_nombre) VALUES ('h1', ?, 'u1', 'x', '2026-10-02', '2026-10-03', '2026-10-03T10:00:00', 'Adm')").run(hecho);
+    const v = ventana("2026-12-07");
+    assert.deepEqual(leerObjetivos(g, "2026-12-07", v).map((o) => o.nombre), ["Pendiente", "Dentro"]);
+    assert.equal(leerObjetivos(g, "2026-12-07").length, 4);
+    assert.ok(dentro);
+    assert.deepEqual(feriadosEntre(g, v.desde, v.hasta).map((f) => f.fecha), ["2026-12-08"]);
+  });
   await prueba("migración v13: tablas, feriados 2027 y borrado en cascada", () => {
     const g = dbNueva();
     assert.equal(feriadosEntre(g, "2027-01-01", "2027-12-31").length, 17);

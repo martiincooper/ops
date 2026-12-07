@@ -3,7 +3,7 @@
 import { randomUUID } from "node:crypto";
 import type Database from "better-sqlite3";
 import { equipoActivo } from "./tableros";
-import { esFechaValida, esFinDeSemana, sumarDias } from "./tiempo";
+import { diaSemana, esFechaValida, esFinDeSemana, sumarDias } from "./tiempo";
 
 type DB = Database.Database;
 
@@ -34,6 +34,18 @@ export function diasHabilesEntre(desde: string, hasta: string, feriados: Set<str
   let n = 0;
   for (let f = sumarDias(desde, 1); f <= hasta; f = sumarDias(f, 1)) if (esHabil(f, feriados)) n++;
   return n;
+}
+
+// ───────────────────────────── Ventana de 28 días ─────────────────────────────
+
+/** Ventana de 4 semanas (lunes a domingo). Por defecto: el lunes de dos semanas antes de la semana de `hoy`. */
+export function ventana(hoy: string, desde?: string | null): { desde: string; hasta: string } {
+  let d = desde;
+  if (!d || !esFechaValida(d) || diaSemana(d) !== 1) {
+    const lunes = sumarDias(hoy, -((diaSemana(hoy) + 6) % 7));
+    d = sumarDias(lunes, -14);
+  }
+  return { desde: d, hasta: sumarDias(d, 27) };
 }
 
 // ───────────────────────────── Colores ─────────────────────────────
@@ -123,10 +135,16 @@ export function borrarObjetivo(db: DB, id: string): void {
 }
 
 /** Objetivos con sus personas (ids), por fecha de inicio. Atrasado: término pasado y alguna subtarea sin hacer. */
-export function leerObjetivos(db: DB, hoy: string): Objetivo[] {
+export function leerObjetivos(db: DB, hoy: string, v?: { desde: string; hasta: string }): Objetivo[] {
+  // Con ventana: los que la tocan, más los que tienen alguna subtarea sin hacer (el trabajo atrasado no desaparece).
   const filas = db
-    .prepare("SELECT id, nombre, fecha_inicio, fecha_termino FROM objetivos ORDER BY fecha_inicio, fecha_termino, creado_en, id")
-    .all() as Omit<Objetivo, "personas" | "atraso_dias" | "subtareas">[];
+    .prepare(
+      `SELECT id, nombre, fecha_inicio, fecha_termino FROM objetivos
+       WHERE @desde IS NULL OR (fecha_inicio <= @hasta AND fecha_termino >= @desde)
+          OR EXISTS (SELECT 1 FROM subtareas s WHERE s.objetivo_id = objetivos.id AND s.hecha_en IS NULL)
+       ORDER BY fecha_inicio, fecha_termino, creado_en, id`,
+    )
+    .all({ desde: v?.desde ?? null, hasta: v?.hasta ?? null }) as Omit<Objetivo, "personas" | "atraso_dias" | "subtareas">[];
   const personas = new Map<string, string[]>();
   for (const p of db
     .prepare(
