@@ -2,6 +2,7 @@
 
 import { LoaderCircle } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
+import Toast, { type AvisoToast } from "@/components/Toast";
 import { ErrorApi, api, cx } from "@/lib/cliente";
 
 export interface EmpresaPublica {
@@ -77,25 +78,35 @@ export function Vacio({ children }: { children: React.ReactNode }) {
   return <p className="tarjeta px-6 py-10 text-center text-sm text-tinta-3">{children}</p>;
 }
 
-/** Ejecuta una acción con estado ocupado + aviso. */
-export function useAccion() {
+/**
+ * Ejecuta una acción con estado ocupado + aviso (banner). Con `filasEnToast`, el formulario de alta («nuevo») informa en un banner junto al
+ * formulario; toda otra acción (de fila) informa en el toast fijo, visible a cualquier scroll.
+ */
+export function useAccion({ filasEnToast = false }: { filasEnToast?: boolean } = {}) {
   const [ocupado, setOcupado] = useState<string | null>(null);
   const [aviso, setAviso] = useState<AvisoTipo>(null);
+  const [toast, setToast] = useState<AvisoToast | null>(null);
+  const cerrarToast = useCallback(() => setToast(null), []);
+  const limpiarAviso = useCallback(() => setAviso(null), []);
   const ejecutar = useCallback(async (clave: string, fn: () => Promise<string | void>) => {
+    const enFormulario = !filasEnToast || clave === "nuevo";
     setOcupado(clave);
     setAviso(null);
+    setToast(null);
     try {
       const t = await fn();
-      if (t) setAviso({ tipo: "ok", texto: t });
+      if (t) (enFormulario ? setAviso({ tipo: "ok", texto: t }) : setToast({ texto: t }));
       return true;
     } catch (e) {
-      setAviso({ tipo: "error", texto: (e as ErrorApi).message });
+      const texto = (e as ErrorApi).message;
+      if (enFormulario) setAviso({ tipo: "error", texto });
+      else setToast({ texto, tono: "error" });
       return false;
     } finally {
       setOcupado(null);
     }
   }, []);
-  return { ocupado, aviso, setAviso, ejecutar };
+  return { ocupado, aviso, setAviso, limpiarAviso, ejecutar, toast, cerrarToast };
 }
 
 const fmtFechaHora = new Intl.DateTimeFormat("es-CL", {
@@ -113,4 +124,9 @@ const MESES = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "o
 export function diaCorto(f: string) {
   const [y, m, d] = f.split("-").map(Number);
   return { dia: DIAS[new Date(Date.UTC(y, m - 1, d, 12)).getUTCDay()], num: d, mes: MESES[m - 1] };
+}
+
+/** Toast fijo de las acciones de fila de un panel; se alimenta de `useAccion`. */
+export function AvisoFila({ toast, onCerrar }: { toast: AvisoToast | null; onCerrar: () => void }) {
+  return <Toast aviso={toast} onCerrar={onCerrar} />;
 }
