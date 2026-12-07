@@ -5,6 +5,7 @@ import {
   ChevronRight,
   FolderKanban,
   KeyRound,
+  LogOut,
   MessagesSquare,
   Lightbulb,
   Receipt,
@@ -13,11 +14,11 @@ import {
   Users,
 } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import BotonSalir from "@/components/BotonSalir";
 import Marca from "@/components/Marca";
 import { Avatar } from "@/components/ui";
-import { cx } from "@/lib/cliente";
+import { api, cx } from "@/lib/cliente";
 import Administradores from "./Administradores";
 import ChatGerencia from "./ChatGerencia";
 import ModulosPropuestos from "./ModulosPropuestos";
@@ -39,6 +40,70 @@ const VISTAS: { clave: Vista; titulo: string; corto: string; icono: typeof Users
   { clave: "propuestos", titulo: "Módulos propuestos", corto: "Propuestos", icono: Lightbulb },
 ];
 
+function MenuUsuario({ nombre }: { nombre: string }) {
+  const [abierto, setAbierto] = useState(false);
+  const raiz = useRef<HTMLDivElement>(null);
+  const disparador = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (!abierto) return;
+    raiz.current?.querySelector<HTMLElement>("[role=menuitem]")?.focus();
+    const alPulsar = (e: MouseEvent) => {
+      if (!raiz.current?.contains(e.target as Node)) setAbierto(false);
+    };
+    document.addEventListener("mousedown", alPulsar);
+    return () => document.removeEventListener("mousedown", alPulsar);
+  }, [abierto]);
+
+  function teclas(e: React.KeyboardEvent) {
+    if (e.key === "Escape") {
+      e.stopPropagation();
+      setAbierto(false);
+      disparador.current?.focus();
+    } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      const items = Array.from(raiz.current?.querySelectorAll<HTMLElement>("[role=menuitem]") ?? []);
+      const i = items.indexOf(document.activeElement as HTMLElement);
+      items[(i + (e.key === "ArrowDown" ? 1 : -1) + items.length) % items.length]?.focus();
+    }
+  }
+
+  const item = "flex min-h-11 w-full items-center gap-2 rounded-xl px-3 text-left text-sm font-semibold text-tinta hover:bg-suave";
+  return (
+    <div ref={raiz} className="relative hidden sm:block" onKeyDown={teclas}>
+      <button
+        ref={disparador}
+        type="button"
+        aria-haspopup="menu"
+        aria-expanded={abierto}
+        onClick={() => setAbierto((a) => !a)}
+        className="flex min-h-11 items-center gap-2 rounded-full bg-superficie py-1 pl-1 pr-4 shadow-tarjeta"
+      >
+        <Avatar nombre={nombre} tamano={34} />
+        <span className="text-sm font-semibold text-tinta">{nombre}</span>
+      </button>
+      {abierto && (
+        <div role="menu" aria-label="Cuenta" className="absolute right-0 top-full z-50 mt-2 w-48 rounded-2xl bg-superficie p-1.5 shadow-tarjeta ring-1 ring-linea/70">
+          <Link href="/cambiar-pin" role="menuitem" className={item}>
+            <KeyRound size={16} /> Mi código
+          </Link>
+          <button
+            type="button"
+            role="menuitem"
+            className={item}
+            onClick={async () => {
+              await api("/api/auth/logout", { method: "POST" }).catch(() => {});
+              window.location.href = "/login";
+            }}
+          >
+            <LogOut size={16} /> Cerrar sesión
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export default function AdminPanel({
   yo,
   empresas,
@@ -56,6 +121,23 @@ export default function AdminPanel({
   const emp = empresas.find((e) => e.clave === empresa) ?? empresas[0];
   const actual = VISTAS.find((v) => v.clave === vista) ?? VISTAS[0];
 
+  // Pestañas móviles: la activa siempre visible y un degradado en los bordes con pestañas ocultas
+  const tira = useRef<HTMLElement>(null);
+  const [bordes, setBordes] = useState({ izq: false, der: false });
+  const medir = useCallback(() => {
+    const t = tira.current;
+    if (!t) return;
+    setBordes({ izq: t.scrollLeft > 4, der: t.scrollLeft + t.clientWidth < t.scrollWidth - 4 });
+  }, []);
+  useEffect(() => {
+    tira.current?.querySelector("[aria-current=page]")?.scrollIntoView({ inline: "nearest", block: "nearest" });
+    medir();
+  }, [vista, medir]);
+  useEffect(() => {
+    window.addEventListener("resize", medir);
+    return () => window.removeEventListener("resize", medir);
+  }, [medir]);
+
   // Mantiene la selección en la URL (recargar o compartir el enlace conserva empresa, pestaña y alcance)
   useEffect(() => {
     const q = new URLSearchParams({ empresa, vista, alcance });
@@ -65,7 +147,7 @@ export default function AdminPanel({
   return (
     <div className="min-h-dvh">
       {/* Barra lateral (escritorio) */}
-      <aside className="fixed inset-y-0 left-0 z-40 hidden w-24 flex-col items-center gap-1 bg-superficie py-5 shadow-tarjeta lg:flex">
+      <aside className="fixed inset-y-0 left-0 z-40 hidden w-24 flex-col overflow-y-auto items-center gap-1 bg-superficie py-5 shadow-tarjeta lg:flex">
         <Marca conTexto={false} className="mb-6" />
         <nav aria-label="Secciones" className="flex flex-col items-center gap-1">
           {VISTAS.map((v) => (
@@ -96,7 +178,7 @@ export default function AdminPanel({
       </aside>
 
       <div className="lg:pl-24">
-        <header className="sticky top-0 z-30 border-b border-linea/70 bg-fondo/85 backdrop-blur">
+        <header className="contents lg:block lg:sticky lg:top-0 lg:z-30 lg:border-b lg:border-linea/70 lg:bg-fondo/85 lg:backdrop-blur">
           <div className="flex flex-wrap items-center gap-3 px-4 py-3 lg:px-8">
             <div className="lg:hidden">
               <Marca conTexto={false} />
@@ -107,14 +189,14 @@ export default function AdminPanel({
               <span className="font-semibold text-tinta">{actual.titulo}</span>
             </p>
 
-            <div role="tablist" aria-label="Empresa" className="segmentos order-last flex w-full bg-superficie shadow-tarjeta sm:order-none sm:inline-flex sm:w-auto">
+            <div role="tablist" aria-label="Empresa" className="segmentos inline-flex bg-superficie text-xs shadow-tarjeta sm:text-sm">
               {empresas.map((e) => (
                 <button
                   key={e.clave}
                   role="tab"
                   aria-selected={e.clave === empresa}
                   onClick={() => setEmpresa(e.clave)}
-                  className={cx("segmento flex-1 sm:flex-none", e.clave === empresa && "bg-marca text-white shadow-sm hover:text-white")}
+                  className={cx("segmento", e.clave === empresa && "bg-marca text-white shadow-sm hover:text-white")}
                 >
                   {e.nombre}
                 </button>
@@ -131,30 +213,31 @@ export default function AdminPanel({
                 </Link>
                 <BotonSalir conTexto={false} className="bg-superficie" />
               </div>
-              <span className="hidden items-center gap-2 rounded-full bg-superficie py-1 pl-1 pr-4 shadow-tarjeta sm:flex">
-                <Avatar nombre={yo.nombre} tamano={34} />
-                <span className="text-sm font-semibold text-tinta">{yo.nombre}</span>
-              </span>
+              <MenuUsuario nombre={yo.nombre} />
             </div>
           </div>
 
           {/* Secciones (móvil y tablet) */}
-          <nav aria-label="Secciones" className="flex gap-1 overflow-x-auto px-4 pb-3 lg:hidden">
-            {VISTAS.map((v) => (
-              <button
-                key={v.clave}
-                type="button"
-                onClick={() => setVista(v.clave)}
-                aria-current={vista === v.clave ? "page" : undefined}
-                className={cx(
-                  "flex shrink-0 items-center gap-1.5 rounded-full px-3.5 py-2 text-sm font-semibold",
-                  vista === v.clave ? "bg-marca text-white" : "bg-superficie text-tinta-2",
-                )}
-              >
-                <v.icono size={16} /> {v.titulo}
-              </button>
-            ))}
-          </nav>
+          <div className="sticky top-0 z-30 border-b border-linea/70 bg-fondo/95 backdrop-blur lg:static lg:border-0 lg:bg-transparent lg:backdrop-blur-none">
+            <nav ref={tira} onScroll={medir} aria-label="Secciones" className="flex gap-1 overflow-x-auto px-4 py-2 lg:pb-3 lg:pt-0">
+              {VISTAS.map((v) => (
+                <button
+                  key={v.clave}
+                  type="button"
+                  onClick={() => setVista(v.clave)}
+                  aria-current={vista === v.clave ? "page" : undefined}
+                  className={cx(
+                    "flex min-h-11 shrink-0 items-center gap-1.5 rounded-full px-3.5 py-2 text-sm font-semibold",
+                    vista === v.clave ? "bg-marca text-white" : "bg-superficie text-tinta-2",
+                  )}
+                >
+                  <v.icono size={16} /> {v.titulo}
+                </button>
+              ))}
+            </nav>
+            {bordes.izq && <span aria-hidden className="pointer-events-none absolute inset-y-0 left-0 w-8 bg-gradient-to-r from-fondo to-transparent lg:hidden" />}
+            {bordes.der && <span aria-hidden className="pointer-events-none absolute inset-y-0 right-0 w-8 bg-gradient-to-l from-fondo to-transparent lg:hidden" />}
+          </div>
         </header>
 
         <main className="mx-auto max-w-[1400px] px-4 py-6 lg:px-8">
