@@ -208,6 +208,7 @@ export default function SalaChat({ modulo, nombre, email, esAdmin }: { modulo: M
     if ((!t && !fotos.length) || enviando) return;
     setEnviando(true);
     setError(null);
+    setAviso(null);
     const enviadas = fotos;
     try {
       const form = new FormData();
