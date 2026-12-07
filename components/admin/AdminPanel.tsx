@@ -30,15 +30,28 @@ import type { Alcance, EmpresaPublica, Yo } from "./comun";
 
 export type Vista = "standup" | "compras" | "equipo" | "proyectos" | "admins" | "chat" | "propuestos";
 
-const VISTAS: { clave: Vista; titulo: string; corto: string; icono: typeof Users; conAlcance?: boolean }[] = [
-  { clave: "standup", titulo: "Standup", corto: "Standup", icono: ChartGantt, conAlcance: true },
-  { clave: "compras", titulo: "Compras", corto: "Compras", icono: Receipt, conAlcance: true },
-  { clave: "equipo", titulo: "Equipo", corto: "Equipo", icono: Users },
-  { clave: "proyectos", titulo: "Proyectos", corto: "Proyectos", icono: FolderKanban },
-  { clave: "admins", titulo: "Administradores", corto: "Admins", icono: ShieldCheck },
-  { clave: "chat", titulo: "Portal gerencial", corto: "Chatbot", icono: MessagesSquare },
-  { clave: "propuestos", titulo: "Módulos propuestos", corto: "Propuestos", icono: Lightbulb },
+const VISTAS: { clave: Vista; titulo: string; icono: typeof Users; conAlcance?: boolean; global?: boolean }[] = [
+  { clave: "standup", titulo: "Standup", icono: ChartGantt, conAlcance: true },
+  { clave: "compras", titulo: "Compras", icono: Receipt, conAlcance: true },
+  { clave: "equipo", titulo: "Equipo", icono: Users },
+  { clave: "proyectos", titulo: "Proyectos", icono: FolderKanban },
+  { clave: "admins", titulo: "Administradores", icono: ShieldCheck, global: true },
+  { clave: "chat", titulo: "Portal gerencial", icono: MessagesSquare, global: true },
+  { clave: "propuestos", titulo: "Módulos propuestos", icono: Lightbulb, global: true },
 ];
+
+const itemLateral = "flex w-24 flex-col items-center gap-1 rounded-2xl py-2.5 text-[11px] font-semibold transition";
+
+const CLAVES = VISTAS.map((v) => v.clave);
+
+function urlDe(empresa: string, vista: Vista, alcance: Alcance) {
+  const v = VISTAS.find((x) => x.clave === vista);
+  const q = new URLSearchParams();
+  if (!v?.global) q.set("empresa", empresa);
+  q.set("vista", vista);
+  if (v?.conAlcance) q.set("alcance", alcance);
+  return `/admin?${q.toString()}`;
+}
 
 function MenuUsuario({ nombre }: { nombre: string }) {
   const [abierto, setAbierto] = useState(false);
@@ -115,9 +128,7 @@ export default function AdminPanel({
   inicial: { empresa: string; vista: Vista; alcance: Alcance };
   hoy: string;
 }) {
-  const [empresa, setEmpresa] = useState(inicial.empresa);
-  const [vista, setVista] = useState<Vista>(inicial.vista);
-  const [alcance, setAlcance] = useState<Alcance>(inicial.alcance);
+  const [{ empresa, vista, alcance }, setNav] = useState(inicial);
   const emp = empresas.find((e) => e.clave === empresa) ?? empresas[0];
   const actual = VISTAS.find((v) => v.clave === vista) ?? VISTAS[0];
 
@@ -138,46 +149,85 @@ export default function AdminPanel({
     return () => window.removeEventListener("resize", medir);
   }, [medir]);
 
-  // Mantiene la selección en la URL (recargar o compartir el enlace conserva empresa, pestaña y alcance)
+  // La URL guarda la selección (recargar o compartir conserva empresa, sección y alcance).
+  // Sección y empresa son entradas del historial; el alcance reemplaza la entrada actual.
+  const navegar = useCallback((cambio: Partial<{ empresa: string; vista: Vista; alcance: Alcance }>) => {
+    setNav((n) => {
+      const sig = { ...n, ...cambio };
+      const nueva = urlDe(sig.empresa, sig.vista, sig.alcance);
+      const cambiaSeccion = sig.vista !== n.vista || (sig.empresa !== n.empresa && !VISTAS.find((v) => v.clave === sig.vista)?.global);
+      if (nueva !== window.location.pathname + window.location.search) {
+        if (cambiaSeccion) window.history.pushState(null, "", nueva);
+        else window.history.replaceState(null, "", nueva);
+      }
+      return sig;
+    });
+  }, []);
+  const setVista = (v: Vista) => navegar({ vista: v });
+  const setEmpresa = (e: string) => navegar({ empresa: e });
+  const setAlcance = (a: Alcance) => navegar({ alcance: a });
+
   useEffect(() => {
-    const q = new URLSearchParams({ empresa, vista, alcance });
-    window.history.replaceState(null, "", `/admin?${q.toString()}`);
-  }, [empresa, vista, alcance]);
+    window.history.replaceState(null, "", urlDe(inicial.empresa, inicial.vista, inicial.alcance));
+    const alVolver = () => {
+      const q = new URLSearchParams(window.location.search);
+      setNav((n) => ({
+        vista: CLAVES.includes(q.get("vista") as Vista) ? (q.get("vista") as Vista) : "standup",
+        empresa: empresas.some((e) => e.clave === q.get("empresa")) ? (q.get("empresa") as string) : n.empresa,
+        alcance: q.get("alcance") === "todos" ? "todos" : q.get("alcance") === "mios" ? "mios" : n.alcance,
+      }));
+    };
+    window.addEventListener("popstate", alVolver);
+    return () => window.removeEventListener("popstate", alVolver);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    document.title = actual.global ? `${actual.titulo} · Aether Ops` : `${actual.titulo} · ${emp.nombre} · Aether Ops`;
+  }, [actual, emp.nombre]);
 
   return (
     <div className="min-h-dvh">
       {/* Barra lateral (escritorio) */}
-      <aside className="fixed inset-y-0 left-0 z-40 hidden w-24 flex-col overflow-y-auto items-center gap-1 bg-superficie py-5 shadow-tarjeta lg:flex">
+      <aside className="fixed inset-y-0 left-0 z-40 hidden w-28 flex-col overflow-y-auto items-center gap-1 bg-superficie py-5 shadow-tarjeta lg:flex">
         <Marca conTexto={false} className="mb-6" />
         <nav aria-label="Secciones" className="flex flex-col items-center gap-1">
           {VISTAS.map((v) => (
             <button
               key={v.clave}
               type="button"
-              onClick={() => setVista(v.clave)}
+              onClick={() => navegar({ vista: v.clave })}
               aria-current={vista === v.clave ? "page" : undefined}
-              title={v.titulo}
               className={cx(
-                "flex w-20 flex-col items-center gap-1 rounded-2xl py-2.5 text-[11px] font-semibold transition",
+                "flex w-24 flex-col items-center gap-1 rounded-2xl py-2.5 text-[11px] font-semibold transition",
                 vista === v.clave ? "bg-marca-suave text-marca-tinta" : "text-tinta-3 hover:bg-suave hover:text-tinta",
               )}
             >
-              <v.icono size={20} /> {v.corto}
+              <v.icono size={20} aria-hidden /> <span className="text-center leading-tight">{v.titulo}</span>
             </button>
           ))}
         </nav>
-        <div className="mt-auto flex flex-col items-center gap-2">
-          <Link href={`/exec?empresa=${empresa}`} title="Vista gerencia" aria-label="Vista gerencia" className="boton-icono">
-            <TrendingUp size={18} />
+        <div className="mt-auto flex flex-col items-center gap-1">
+          <Link href={`/exec?empresa=${empresa}`} className={cx(itemLateral, "text-tinta-3 hover:bg-suave hover:text-tinta")}>
+            <TrendingUp size={20} aria-hidden /> <span className="text-center leading-tight">Vista gerencia</span>
           </Link>
-          <Link href="/cambiar-pin" title="Mi código" aria-label="Mi código" className="boton-icono">
-            <KeyRound size={18} />
+          <Link href="/cambiar-pin" className={cx(itemLateral, "text-tinta-3 hover:bg-suave hover:text-tinta")}>
+            <KeyRound size={20} aria-hidden /> <span className="text-center leading-tight">Mi código</span>
           </Link>
-          <BotonSalir conTexto={false} />
+          <button
+            type="button"
+            onClick={async () => {
+              await api("/api/auth/logout", { method: "POST" }).catch(() => {});
+              window.location.href = "/login";
+            }}
+            className={cx(itemLateral, "text-tinta-3 hover:bg-suave hover:text-tinta")}
+          >
+            <LogOut size={20} aria-hidden /> <span className="text-center leading-tight">Cerrar sesión</span>
+          </button>
         </div>
       </aside>
 
-      <div className="lg:pl-24">
+      <div className="lg:pl-28">
         <header className="contents lg:block lg:sticky lg:top-0 lg:z-30 lg:border-b lg:border-linea/70 lg:bg-fondo/85 lg:backdrop-blur">
           <div className="flex flex-wrap items-center gap-3 px-4 py-3 lg:px-8">
             <div className="lg:hidden">
@@ -189,6 +239,7 @@ export default function AdminPanel({
               <span className="font-semibold text-tinta">{actual.titulo}</span>
             </p>
 
+            {!actual.global && (
             <div role="tablist" aria-label="Empresa" className="segmentos inline-flex bg-superficie text-xs shadow-tarjeta sm:text-sm">
               {empresas.map((e) => (
                 <button
@@ -202,6 +253,7 @@ export default function AdminPanel({
                 </button>
               ))}
             </div>
+            )}
 
             <div className="ml-auto flex items-center gap-2">
               <div className="flex items-center gap-2 lg:hidden">
@@ -224,7 +276,7 @@ export default function AdminPanel({
                 <button
                   key={v.clave}
                   type="button"
-                  onClick={() => setVista(v.clave)}
+                  onClick={() => navegar({ vista: v.clave })}
                   aria-current={vista === v.clave ? "page" : undefined}
                   className={cx(
                     "flex min-h-11 shrink-0 items-center gap-1.5 rounded-full px-3.5 py-2 text-sm font-semibold",
@@ -271,7 +323,7 @@ export default function AdminPanel({
           {vista === "proyectos" && <Proyectos key={empresa} empresa={emp} hoy={hoy} />}
           {vista === "admins" && <Administradores yo={yo} />}
           {vista === "chat" && actual.clave === "chat" && <ChatGerencia />}
-          {vista === "propuestos" && <ModulosPropuestos irASalas={() => setVista("chat")} />}
+          {vista === "propuestos" && <ModulosPropuestos irASalas={() => navegar({ vista: "chat" })} />}
         </main>
       </div>
     </div>

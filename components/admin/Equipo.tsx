@@ -2,6 +2,7 @@
 
 import { Ban, Check, LoaderCircle, Lock, Pencil, RotateCcw, Trash2, UserPlus } from "lucide-react";
 import { Fragment, useRef, useState } from "react";
+import { useBorrador } from "./borrador";
 import { Avatar } from "@/components/ui";
 import { ConfirmarEnLinea } from "@/components/ConfirmarEnLinea";
 import { api, cx } from "@/lib/cliente";
@@ -164,10 +165,10 @@ export default function Equipo({ empresa, yo }: { empresa: EmpresaPublica; yo: Y
   const disparador = useRef<HTMLElement | null>(null);
   const [editando, setEditando] = useState<{ id: string; sup: string[] } | null>(null);
 
-  const [email, setEmail] = useState("");
-  const [nombre, setNombre] = useState("");
-  const [rol, setRol] = useState<Cuenta["rol"]>("team");
-  const [sup, setSup] = useState<string[]>([yo.id]);
+  const [email, setEmail] = useBorrador(`equipo:${empresa.clave}:email`, "");
+  const [nombre, setNombre] = useBorrador(`equipo:${empresa.clave}:nombre`, "");
+  const [rol, setRol] = useBorrador<Cuenta["rol"]>(`equipo:${empresa.clave}:rol`, "team");
+  const [sup, setSup] = useBorrador<string[]>(`equipo:${empresa.clave}:sup`, [yo.id]);
 
   const usuarios = datos?.usuarios ?? [];
   const url = (id: string) => conEmpresa(`/api/admin/usuarios/${id}`, empresa.clave);
