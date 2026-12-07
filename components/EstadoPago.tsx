@@ -6,7 +6,7 @@ import { cx } from "@/lib/cliente";
 
 export const ESTADO_PAGO: Record<EstadoPago, { nombre: string; corto: string; ayuda: string; clase: string; Icono: typeof Send }> = {
   por_enviar: {
-    nombre: "Por enviar a pago",
+    nombre: "Por enviar",
     corto: "Por enviar",
     ayuda: "Se enviará a procesar el pago más adelante",
     clase: "bg-pastel-lila text-pastel-lila-tinta",
@@ -61,7 +61,7 @@ export function SelectPago({
         disabled={disabled}
         onChange={(e) => onCambio(e.target.value as EstadoPago)}
         title={ESTADO_PAGO[valor].ayuda}
-        className={cx("cursor-pointer rounded-full border-0 py-1 pl-2.5 pr-7 text-base font-semibold sm:text-xs disabled:opacity-50", ESTADO_PAGO[valor].clase)}
+        className={cx("min-h-11 cursor-pointer rounded-full border-0 py-1 pl-2.5 pr-7 text-base font-semibold sm:min-h-0 sm:text-xs disabled:opacity-50", ESTADO_PAGO[valor].clase)}
       >
         {ESTADOS_PAGO.map((e) => (
           <option key={e} value={e}>{ESTADO_PAGO[e].nombre}</option>

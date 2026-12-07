@@ -40,8 +40,8 @@ export default function HistorialCompras({ proyectos, alcance = "mias" }: { proy
 
   return (
     <div>
-      <div className="-mx-1 mb-3 overflow-x-auto px-1">
-        <div className="segmentos" role="group" aria-label="Filtrar por estado de pago">
+      <div className="mb-3">
+        <div className="segmentos flex flex-wrap rounded-2xl" role="group" aria-label="Filtrar por estado de pago">
           {(["todos", ...ESTADOS_PAGO] as const).map((e) => {
             const Icono = e === "todos" ? null : ESTADO_PAGO[e].Icono;
             return (
@@ -50,10 +50,10 @@ export default function HistorialCompras({ proyectos, alcance = "mias" }: { proy
                 type="button"
                 aria-pressed={pago === e}
                 onClick={() => setPago(e)}
-                className={cx("segmento whitespace-nowrap", pago === e && "segmento-activo bg-superficie text-marca-tinta shadow-sm")}
+                className={cx("segmento min-h-11 sm:min-h-0", pago === e && "segmento-activo bg-superficie text-marca-tinta shadow-sm")}
               >
                 {Icono && <Icono size={13} aria-hidden className="mr-1 inline" />}
-                {e === "todos" ? "Cualquier pago" : ESTADO_PAGO[e].corto}
+                {e === "todos" ? "Todas" : ESTADO_PAGO[e].corto}
               </button>
             );
           })}

@@ -1200,6 +1200,17 @@ async function main() {
     g = r.datos.gastos.find((x) => x.id === id);
     assert.deepEqual([g.monto_clp, g.impuesto_clp, g.estado, g.editado_por_nombre], [30500, 7500, "pendiente", "Fer Soto"]);
     assert.equal(await sen(), antes + 30500);
+    // Solo el estado de pago de su propia compra: no cambia «Editada por» (otra persona de datos sí lo puso antes)
+    const ownP = await fer.cliente.pedir("/api/gastos", { metodo: "POST", json: { proyecto_ids: [pA], item: "Cable", monto_clp: 5000, tipo_costo: "unico" } });
+    const idP = ownP.datos.id;
+    r = await fer.cliente.pedir(`/api/gastos/${idP}`, { metodo: "PATCH", json: { estado_pago: "esperando_pago" } });
+    assert.equal(r.status, 200, JSON.stringify(r.datos));
+    g = r.datos.gastos.find((x) => x.id === idP);
+    assert.deepEqual([g.estado_pago, g.editado_por_nombre, g.editado_en], ["esperando_pago", null, null]);
+    r = await ana.cliente.pedir(`/api/gastos/${idP}`, { metodo: "PATCH", json: { item: "Cable USB" } });
+    assert.equal(r.status, 200, JSON.stringify(r.datos));
+    g = (await fer.cliente.pedir("/api/gastos")).datos.gastos.find((x) => x.id === idP);
+    assert.deepEqual([g.item, g.editado_por_nombre], ["Cable USB", "Ana Rojas"]);
     // Inexistente, gerencia y validaciones
     assert.equal((await ana.cliente.pedir("/api/gastos/no-existe", { metodo: "PATCH", json: { item: "x" } })).status, 404);
     assert.equal((await ggA.cliente.pedir(`/api/gastos/${id}`, { metodo: "PATCH", json: { item: "x" } })).status, 403);
