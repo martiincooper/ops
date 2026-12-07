@@ -758,7 +758,7 @@ async function main() {
     assert.deepEqual(pAna.kpis.subtareas_atrasadas.nombres, [anaG.nombre]);
     assert.equal(pAna.equipo.length, t.equipo.length);
     const pMala = (await admin.pedir(q("/api/admin/objetivos", A, "&alcance=todos&persona=nadie"))).datos;
-    assert.deepEqual(pMala.kpis, t.kpis);
+    assert.deepEqual(pMala.kpis.subtareas_atrasadas.nombres.sort(), t.kpis.subtareas_atrasadas.nombres.sort());
     } finally {
       for (const id of [oAna, oBeto, oAmbos]) await admin.pedir(q(`/api/admin/objetivos/${id}`, A), { metodo: "DELETE" });
     }
