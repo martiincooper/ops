@@ -1,0 +1,17 @@
+- generic [ref=e1]:
+  - main [ref=e2]:
+    - generic [ref=e3]:
+      - generic [ref=e10]:
+        - generic [ref=e11]: Aether Ops
+        - generic [ref=e12]: Operaciones
+      - generic [ref=e14]:
+        - generic [ref=e15]:
+          - heading "Ingresar" [level=1] [ref=e16]
+          - paragraph [ref=e17]: Con tu email de trabajo y tu código de 6 dígitos.
+        - generic [ref=e18]:
+          - generic [ref=e19]: Email de trabajo
+          - textbox "Email de trabajo" [active] [ref=e20]:
+            - /placeholder: nombre@empresa.cl
+        - button "Continuar" [ref=e21]
+        - paragraph [ref=e22]: ¿Primer ingreso? Usa el código inicial que te entregó tu jefatura; se te pedirá cambiarlo.
+  - alert [ref=e23]

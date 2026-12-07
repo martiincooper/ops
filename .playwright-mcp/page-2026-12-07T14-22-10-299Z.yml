@@ -1,0 +1,43 @@
+- generic [active] [ref=f6e1]:
+  - generic [ref=f6e3]:
+    - banner [ref=f6e4]:
+      - generic [ref=f6e5]:
+        - tablist "Empresa" [ref=f6e12]:
+          - tab "Aether Tech" [selected] [ref=f6e13]
+          - tab "Datasheq" [ref=f6e14]
+        - generic [ref=f6e16]:
+          - link "Vista gerencia" [ref=f6e17] [cursor=pointer]:
+            - /url: /exec?empresa=aether-tech
+          - link "Mi código" [ref=f6e21] [cursor=pointer]:
+            - /url: /cambiar-pin
+          - button "Cerrar sesión" [ref=f6e25]
+      - navigation "Secciones" [ref=f6e29]:
+        - button "Standup" [ref=f6e30]
+        - button "Compras" [ref=f6e33]
+        - button "Equipo" [ref=f6e37]
+        - button "Proyectos" [ref=f6e43]
+        - button "Administradores" [ref=f6e46]
+        - button "Portal gerencial" [ref=f6e50]
+        - button "Módulos propuestos" [ref=f6e54]
+    - main [ref=f6e57]:
+      - generic [ref=f6e58]:
+        - generic [ref=f6e59]:
+          - heading "Compras" [level=1] [ref=f6e60]
+          - paragraph [ref=f6e61]: Aether Tech · @aether-tech.dev
+        - tablist "Alcance" [ref=f6e62]:
+          - tab "Mis supervisados" [selected] [ref=f6e63]
+          - tab "Todo el equipo" [ref=f6e64]
+      - generic [ref=f6e65]:
+        - generic [ref=f6e66]:
+          - generic [ref=f6e67]:
+            - button "Por validar" [ref=f6e68]
+            - button "Todas" [ref=f6e69]
+          - group "Estado de pago" [ref=f6e70]:
+            - button "Todo pago" [pressed] [ref=f6e71]
+            - button "Por enviar" [ref=f6e72]
+            - button "Esperando pago" [ref=f6e76]
+            - button "Comprada" [ref=f6e80]
+          - generic [ref=f6e84]: 0 compra(s) · $0
+          - button "Agregar compra" [disabled] [ref=f6e85]
+        - paragraph [ref=f6e87]: Cargando…
+  - alert [ref=f6e90]

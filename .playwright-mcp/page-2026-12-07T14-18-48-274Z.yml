@@ -1,0 +1,18 @@
+- generic [active] [ref=f1e1]:
+  - generic [ref=f1e2]:
+    - banner [ref=f1e3]:
+      - generic [aria-hidden] [ref=f1e4]: AR
+      - generic [ref=f1e5]:
+        - paragraph [ref=f1e6]: Hola, Ana
+        - paragraph [ref=f1e7]: Aether Tech
+      - button "Días no disponibles" [ref=f1e8]
+      - link "Mi progreso" [ref=f1e13] [cursor=pointer]:
+        - /url: /mi-progreso
+    - region [ref=f1e16]:
+      - heading "Mis objetivos" [level=2] [ref=f1e17]
+      - paragraph [ref=f1e18]: Aún no tienes objetivos asignados.
+    - navigation "Secciones" [ref=f1e19]:
+      - generic [ref=f1e20]:
+        - button [ref=f1e21]
+        - button [ref=f1e26]
+  - alert [ref=f1e31]
