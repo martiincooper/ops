@@ -1,8 +1,9 @@
 import { NextResponse } from "next/server";
 import { contexto } from "@/lib/auth";
-import { esquemaSubtarea } from "@/lib/esquemas";
-import { ErrorGantt, borrarSubtarea, cambiarSubtarea } from "@/lib/gantt";
+import { esquemaMarcaSubtarea, esquemaSubtarea } from "@/lib/esquemas";
+import { ErrorGantt, borrarSubtarea, cambiarSubtarea, marcarSubtarea } from "@/lib/gantt";
 import { HttpError, leerJson, manejar } from "@/lib/http";
+import { ahoraIso } from "@/lib/tiempo";
 
 type Ctx = { params: Promise<{ id: string }> };
 
@@ -28,6 +29,18 @@ export const DELETE = manejar<Ctx>(async (req, { params }) => {
   const { id } = await params;
   try {
     borrarSubtarea(db, id, u.id);
+  } catch (e) {
+    traducir(e);
+  }
+  return NextResponse.json({ ok: true });
+});
+
+export const PATCH = manejar<Ctx>(async (req, { params }) => {
+  const { u, db } = await contexto(req, ["team"]);
+  const { id } = await params;
+  const { hecha } = await leerJson(req, esquemaMarcaSubtarea);
+  try {
+    marcarSubtarea(db, id, u, hecha, ahoraIso());
   } catch (e) {
     traducir(e);
   }

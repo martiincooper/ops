@@ -238,3 +238,18 @@
   .cd-solo { background: #ff5c9d; color: #fff; border-radius: 999px; box-shadow: none; }
   .cd-off { color: #c9c7dc; font-weight: 500; cursor: default; }
 }
+
+/* Confeti al cerrar un objetivo: solo CSS; cada pieza sale del centro con sus variables --dx, --dy y --r. */
+.fiesta { position: absolute; left: 50%; top: 55%; width: 0; height: 0; pointer-events: none; z-index: 2; }
+.confeti { position: absolute; left: -4px; top: -6px; width: 8px; height: 12px; border-radius: 2px; opacity: 0; animation: confeti 1.6s cubic-bezier(.12, .7, .25, 1) both; }
+@keyframes confeti {
+  0% { opacity: 1; transform: translate(0, 0) rotate(0deg) scale(.4); }
+  55% { opacity: 1; transform: translate(var(--dx), var(--dy)) rotate(var(--r)) scale(1); }
+  100% { opacity: 0; transform: translate(calc(var(--dx) * 1.15), calc(var(--dy) + 150px)) rotate(calc(var(--r) * 2)) scale(.9); }
+}
+@keyframes festejo { 0% { transform: scale(.9); } 50% { transform: scale(1.04); } 100% { transform: scale(1); } }
+.nota-festejo { animation: festejo .5s ease-out both; }
+@media (prefers-reduced-motion: reduce) {
+  .confeti { animation: none; opacity: 0; }
+  .nota-festejo { animation: none; }
+}

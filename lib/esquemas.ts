@@ -278,3 +278,6 @@ export const esquemaSubtarea = z.object({
   fecha_inicio: z.string(),
   fecha_termino: z.string(),
 });
+
+/** Marcar o desmarcar una subtarea como hecha. */
+export const esquemaMarcaSubtarea = z.object({ hecha: z.boolean() });

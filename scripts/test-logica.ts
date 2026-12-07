@@ -13,7 +13,7 @@ import { FOTO_MAX_BYTES } from "../lib/chat/adjuntos";
 import { ErrorGasto, crearGasto, editarGasto, eliminarGasto, necesitaTipoCambio, recalcularReparto } from "../lib/gastos";
 import { borrarTarea, crearTarea, marcarTarea, tareasAbiertas } from "../lib/tareas";
 import { AVISO_PROYECTOS_POR_ETAPA, type EstadoProyecto, leerEtapas, registrarCambioEtapa } from "../lib/etapas";
-import { ErrorGantt, borrarObjetivo, cambiarObjetivo as cambiarObjetivoGantt, borrarSubtarea, cambiarSubtarea, colorDeUsuario, crearSubtarea, objetivosDePersona, validarSubtarea, colorDePersona, crearObjetivo, diasHabilesEntre, feriadosEntre, leerObjetivos, ventana } from "../lib/gantt";
+import { ErrorGantt, anteriorPendiente, cerrarObjetivo, comenzarObjetivo, marcarSubtarea, borrarObjetivo, cambiarObjetivo as cambiarObjetivoGantt, borrarSubtarea, cambiarSubtarea, colorDeUsuario, crearSubtarea, objetivosDePersona, validarSubtarea, colorDePersona, crearObjetivo, diasHabilesEntre, feriadosEntre, leerObjetivos, ventana } from "../lib/gantt";
 import { borradorCompleto, mesesDelRango, tocarDia } from "../lib/calendario";
 import { errorDeHito, leerHitos } from "../lib/hitos";
 import { esquemaHito } from "../lib/esquemas";
@@ -255,6 +255,66 @@ async function main() {
     assert.equal(objetivosDePersona(g, "u1", "2026-12-08T13:00:00.000Z").length, 0); // más de 7 días: oculto
     assert.equal(objetivosDePersona(g, "u2", "2026-12-08T13:00:00.000Z").length, 1);
     assert.equal(cod(() => borrarSubtarea(g, "nada", "u2")), 404);
+  });
+
+  await prueba("comenzar, marcar y cerrar: reglas, 409 en plan y cerrado, anterior pendiente", () => {
+    const g = dbNueva();
+    db2(g);
+    const adm = { id: "a1", nombre: "Adm" };
+    const ana = { id: "u1", nombre: "Ana" };
+    const cod = (f: () => void) => { try { f(); } catch (e) { return e instanceof ErrorGantt ? e.status : -1; } return 0; };
+    const msg = (f: () => void) => { try { f(); } catch (e) { return e instanceof Error ? e.message : ""; } return ""; };
+    const t0 = "2026-12-07T12:00:00.000Z";
+    const o1 = crearObjetivo(g, { nombre: "Uno", fecha_inicio: "2026-12-01", fecha_termino: "2026-12-10", personas: ["u1"] }, adm);
+    const o2 = crearObjetivo(g, { nombre: "Dos", fecha_inicio: "2026-12-08", fecha_termino: "2026-12-20", personas: ["u1"] }, adm);
+    const s = (o: string, nombre: string, i = "2026-12-08", f = "2026-12-09") => crearSubtarea(g, o, ana, { nombre, fecha_inicio: i, fecha_termino: f });
+    // sin subtareas
+    assert.equal(msg(() => comenzarObjetivo(g, o1, "u1", "2026-12-07", t0)), "Agrega una subtarea para comenzar");
+    assert.equal(cod(() => cerrarObjetivo(g, o1, "u1", t0)), 409);
+    const a = s(o1, "A", "2026-12-02", "2026-12-03");
+    const b = s(o1, "B", "2026-12-02", "2026-12-03");
+    assert.equal(cod(() => comenzarObjetivo(g, o1, "u2", "2026-12-07", t0)), 404);
+    // ticking en plan
+    assert.equal(msg(() => marcarSubtarea(g, a, ana, true, t0)), "Aún no comienza este objetivo");
+    // antes de fecha_inicio
+    s(o2, "C");
+    assert.equal(cod(() => comenzarObjetivo(g, o2, "u1", "2026-12-07", t0)), 409);
+    assert.match(msg(() => comenzarObjetivo(g, o2, "u1", "2026-12-07", t0)), /^Podrás comenzar el /);
+    // anterior pendiente: Uno sin comenzar → todas
+    assert.deepEqual(anteriorPendiente(g, "u1", o2), { nombre: "Uno", faltan: 2 });
+    assert.equal(anteriorPendiente(g, "u1", o1), null);
+    assert.deepEqual(objetivosDePersona(g, "u1", t0).map((o) => o.anterior_pendiente), [null, { nombre: "Uno", faltan: 2 }]);
+    comenzarObjetivo(g, o1, "u1", "2026-12-07", t0);
+    assert.equal(cod(() => comenzarObjetivo(g, o1, "u1", "2026-12-07", t0)), 409);
+    // el plan sigue editable en curso
+    const c = s(o1, "C");
+    cambiarSubtarea(g, c, "u1", { nombre: "C2", fecha_inicio: "2026-12-08", fecha_termino: "2026-12-09" });
+    borrarSubtarea(g, c, "u1");
+    // marcar
+    g.prepare("UPDATE subtareas SET bloqueo = 'x', bloqueo_en = ? WHERE id = ?").run(t0, a);
+    marcarSubtarea(g, a, ana, true, t0);
+    let sa = objetivosDePersona(g, "u1", t0)[0].subtareas.find((x) => x.id === a)!;
+    assert.deepEqual([sa.hecha, sa.bloqueo], [true, null]);
+    assert.equal((g.prepare("SELECT hecha_por_nombre AS n FROM subtareas WHERE id = ?").get(a) as { n: string }).n, "Ana");
+    assert.deepEqual(anteriorPendiente(g, "u1", o2), { nombre: "Uno", faltan: 1 });
+    assert.equal(msg(() => cerrarObjetivo(g, o1, "u1", t0)), "Falta 1 subtarea para cerrar");
+    marcarSubtarea(g, a, ana, false, t0);
+    assert.equal(msg(() => cerrarObjetivo(g, o1, "u1", t0)), "Faltan 2 subtareas para cerrar");
+    marcarSubtarea(g, a, ana, true, t0);
+    marcarSubtarea(g, b, ana, true, t0);
+    assert.equal(objetivosDePersona(g, "u1", t0)[0].fase, "curso"); // marcar la última no cierra
+    cerrarObjetivo(g, o1, "u1", t0);
+    const cerrado = objetivosDePersona(g, "u1", t0)[0];
+    assert.deepEqual([cerrado.fase, cerrado.cerrado_en], ["cerrado", t0]);
+    // cerrado: todo escritura → 409
+    assert.equal(cod(() => marcarSubtarea(g, a, ana, false, t0)), 409);
+    assert.equal(msg(() => marcarSubtarea(g, a, ana, false, t0)), "Este objetivo ya está cerrado");
+    assert.equal(cod(() => cerrarObjetivo(g, o1, "u1", t0)), 409);
+    assert.equal(cod(() => comenzarObjetivo(g, o1, "u1", "2026-12-07", t0)), 409);
+    assert.equal(cod(() => crearSubtarea(g, o1, ana, { nombre: "x", fecha_inicio: "2026-12-02", fecha_termino: "2026-12-03" })), 409);
+    assert.equal(cod(() => borrarSubtarea(g, a, "u1")), 409);
+    // anterior cerrado → null
+    assert.equal(anteriorPendiente(g, "u1", o2), null);
   });
 
   console.log("Say-Do por objetivos (sin horario)");

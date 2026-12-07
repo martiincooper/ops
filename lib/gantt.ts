@@ -3,7 +3,7 @@
 import { randomUUID } from "node:crypto";
 import type Database from "better-sqlite3";
 import { equipoActivo } from "./tableros";
-import { diaSemana, esFechaValida, esFinDeSemana, sumarDias } from "./tiempo";
+import { ahoraIso, diaSemana, esFechaValida, esFinDeSemana, fechaCorta, hoyLocal, sumarDias } from "./tiempo";
 
 type DB = Database.Database;
 
@@ -73,7 +73,16 @@ export interface Objetivo {
   fecha_termino: string;
   personas: string[];
   atraso_dias: number;
-  subtareas: never[];
+  subtareas: SubtareaAdmin[];
+}
+
+export interface SubtareaAdmin {
+  id: string;
+  usuario_id: string;
+  nombre: string;
+  fecha_inicio: string;
+  fecha_termino: string;
+  hecha: boolean;
 }
 
 function validar(db: DB, e: EntradaObjetivo): { nombre: string; personas: string[] } {
@@ -155,6 +164,15 @@ export function leerObjetivos(db: DB, hoy: string, v?: { desde: string; hasta: s
     if (l) l.push(p.usuario_id);
     else personas.set(p.objetivo_id, [p.usuario_id]);
   }
+  const subs = new Map<string, SubtareaAdmin[]>();
+  for (const { hecha_en, objetivo_id, ...r } of db
+    .prepare("SELECT id, objetivo_id, usuario_id, nombre, fecha_inicio, fecha_termino, hecha_en FROM subtareas ORDER BY fecha_inicio, fecha_termino, creado_en, id")
+    .all() as (Omit<SubtareaAdmin, "hecha"> & { objetivo_id: string; hecha_en: string | null })[]) {
+    const l = subs.get(objetivo_id);
+    const fila = { ...r, hecha: hecha_en !== null };
+    if (l) l.push(fila);
+    else subs.set(objetivo_id, [fila]);
+  }
   const conPendientes = new Set(
     (db.prepare("SELECT DISTINCT objetivo_id FROM subtareas WHERE hecha_en IS NULL").all() as { objetivo_id: string }[]).map((r) => r.objetivo_id),
   );
@@ -166,7 +184,7 @@ export function leerObjetivos(db: DB, hoy: string, v?: { desde: string; hasta: s
     ...o,
     personas: personas.get(o.id) ?? [],
     atraso_dias: o.fecha_termino < hoy && conPendientes.has(o.id) ? diasHabilesEntre(o.fecha_termino, hoy, feriados) : 0,
-    subtareas: [],
+    subtareas: subs.get(o.id) ?? [],
   }));
 }
 
@@ -212,6 +230,8 @@ export interface ObjetivoPersona {
   comenzado_en: string | null;
   cerrado_en: string | null;
   subtareas: SubtareaPersona[];
+  /** El objetivo anterior de la persona que sigue sin cerrarse y con cuántas subtareas pendientes; null si no hay. */
+  anterior_pendiente: { nombre: string; faltan: number } | null;
 }
 
 /** Días que un objetivo cerrado sigue visible para la persona. */
@@ -227,7 +247,7 @@ export function objetivosDePersona(db: DB, usuarioId: string, ahora: string): Ob
        WHERE op.usuario_id = ? AND (op.fase <> 'cerrado' OR op.cerrado_en >= ?)
        ORDER BY o.fecha_inicio, o.fecha_termino, o.creado_en, o.id`,
     )
-    .all(usuarioId, limite) as Omit<ObjetivoPersona, "subtareas">[];
+    .all(usuarioId, limite) as Omit<ObjetivoPersona, "subtareas" | "anterior_pendiente">[];
   const subs = db
     .prepare(
       `SELECT id, objetivo_id, nombre, fecha_inicio, fecha_termino, hecha_en, bloqueo, nota, nota_por_nombre, de_jefatura, creado_por_nombre
@@ -241,7 +261,23 @@ export function objetivosDePersona(db: DB, usuarioId: string, ahora: string): Ob
     if (l) l.push(fila);
     else porObjetivo.set(objetivo_id, [fila]);
   }
-  return objetivos.map((o) => ({ ...o, subtareas: porObjetivo.get(o.id) ?? [] }));
+  return objetivos.map((o) => ({ ...o, subtareas: porObjetivo.get(o.id) ?? [], anterior_pendiente: anteriorPendiente(db, usuarioId, o.id) }));
+}
+
+/** Objetivo de la persona con la fecha de inicio anterior más cercana que tiene subtareas suyas y no está cerrado. */
+export function anteriorPendiente(db: DB, usuarioId: string, objetivoId: string): { nombre: string; faltan: number } | null {
+  const a = db
+    .prepare(
+      `SELECT o.nombre, op.fase,
+              (SELECT COUNT(*) FROM subtareas s WHERE s.objetivo_id = o.id AND s.usuario_id = op.usuario_id AND s.hecha_en IS NULL) AS faltan
+       FROM objetivo_personas op JOIN objetivos o ON o.id = op.objetivo_id
+       WHERE op.usuario_id = @u AND o.id <> @id
+         AND o.fecha_inicio < (SELECT fecha_inicio FROM objetivos WHERE id = @id)
+         AND EXISTS (SELECT 1 FROM subtareas s WHERE s.objetivo_id = o.id AND s.usuario_id = op.usuario_id)
+       ORDER BY o.fecha_inicio DESC, o.creado_en DESC, o.id DESC LIMIT 1`,
+    )
+    .get({ u: usuarioId, id: objetivoId }) as { nombre: string; fase: string; faltan: number } | undefined;
+  return a && a.fase !== "cerrado" ? { nombre: a.nombre, faltan: a.faltan } : null;
 }
 
 /** Color de la persona en la carta: su posición entre el equipo activo. */
@@ -286,4 +322,51 @@ export function cambiarSubtarea(db: DB, id: string, usuarioId: string, e: Entrad
 export function borrarSubtarea(db: DB, id: string, usuarioId: string): void {
   asignacion(db, subtareaPropia(db, id, usuarioId), usuarioId);
   db.prepare("DELETE FROM subtareas WHERE id = ?").run(id);
+}
+
+// ───────────────────────────── Comenzar, marcar y cerrar ─────────────────────────────
+
+/** Comenzar: plan → curso, desde la fecha de inicio y con al menos una subtarea propia. */
+export function comenzarObjetivo(db: DB, objetivoId: string, usuarioId: string, hoy: string, ahora: string): void {
+  const o = asignacion(db, objetivoId, usuarioId);
+  if (o.fase === "curso") throw new ErrorGantt(409, "Este objetivo ya comenzó");
+  if (hoy < o.fecha_inicio) throw new ErrorGantt(409, `Podrás comenzar el ${fechaCorta(o.fecha_inicio)}`);
+  const n = db.prepare("SELECT COUNT(*) AS n FROM subtareas WHERE objetivo_id = ? AND usuario_id = ?").get(objetivoId, usuarioId) as { n: number };
+  if (n.n === 0) throw new ErrorGantt(409, "Agrega una subtarea para comenzar");
+  db.prepare("UPDATE objetivo_personas SET fase = 'curso', comenzado_en = ? WHERE objetivo_id = ? AND usuario_id = ?").run(ahora, objetivoId, usuarioId);
+}
+
+/** Cerrar: curso → cerrado, solo con todas las subtareas propias hechas (y al menos una). */
+export function cerrarObjetivo(db: DB, objetivoId: string, usuarioId: string, ahora: string): void {
+  const o = asignacion(db, objetivoId, usuarioId);
+  if (o.fase === "plan") throw new ErrorGantt(409, "Aún no comienza este objetivo");
+  const c = db
+    .prepare("SELECT COUNT(*) AS total, COUNT(hecha_en) AS hechas FROM subtareas WHERE objetivo_id = ? AND usuario_id = ?")
+    .get(objetivoId, usuarioId) as { total: number; hechas: number };
+  if (c.total === 0) throw new ErrorGantt(409, "Agrega una subtarea para cerrar");
+  const faltan = c.total - c.hechas;
+  if (faltan > 0) throw new ErrorGantt(409, faltan === 1 ? "Falta 1 subtarea para cerrar" : `Faltan ${faltan} subtareas para cerrar`);
+  db.prepare("UPDATE objetivo_personas SET fase = 'cerrado', cerrado_en = ? WHERE objetivo_id = ? AND usuario_id = ?").run(ahora, objetivoId, usuarioId);
+}
+
+/** Marcar o desmarcar una subtarea propia: solo con el objetivo en curso. Marcarla quita el bloqueo. */
+export function marcarSubtarea(db: DB, id: string, usuario: { id: string; nombre: string }, hecha: boolean, ahora: string): void {
+  const o = asignacion(db, subtareaPropia(db, id, usuario.id), usuario.id);
+  if (o.fase === "plan") throw new ErrorGantt(409, "Aún no comienza este objetivo");
+  if (hecha)
+    db.prepare("UPDATE subtareas SET hecha_en = ?, hecha_por_nombre = ?, bloqueo = NULL, bloqueo_en = NULL WHERE id = ?").run(ahora, usuario.nombre, id);
+  else db.prepare("UPDATE subtareas SET hecha_en = NULL, hecha_por_nombre = NULL WHERE id = ?").run(id);
+}
+
+/** Carga de «Mis objetivos»: los objetivos de la persona, su color y los feriados del rango. */
+export function cargaMisObjetivos(db: DB, usuarioId: string) {
+  const objetivos = objetivosDePersona(db, usuarioId, ahoraIso());
+  const feriados = objetivos.length
+    ? feriadosEntre(
+        db,
+        objetivos.reduce((m, o) => (o.fecha_inicio < m ? o.fecha_inicio : m), objetivos[0].fecha_inicio),
+        objetivos.reduce((m, o) => (o.fecha_termino > m ? o.fecha_termino : m), objetivos[0].fecha_termino),
+      )
+    : [];
+  return { hoy: hoyLocal(), color: colorDeUsuario(db, usuarioId), feriados, objetivos };
 }
