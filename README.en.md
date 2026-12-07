@@ -12,7 +12,7 @@ Design decisions and spec review: [`docs/REVISION.md`](docs/REVISION.md).
 - The login email's domain picks the company and its database: `@aether-tech.dev` → Aether Tech,
   `@datasheq.com` → Datasheq (env `EMPRESAS`). Team and executive accounts only ever see their own company.
 - Admins (middle management) live in `control.db`, can have any email domain, and switch companies with a
-  selector in `/admin` (standup, 14-day capacity, purchase validation, team with supervisors, projects, admins)
+  selector in `/admin` (standup (Gantt chart), purchase validation, team with supervisors, projects, admins)
   and `/exec`. The first admin is `ADMIN_EMAIL`; admins add other admins.
 - Accounts can be deactivated (no access, data kept), reactivated, or deleted permanently. Deleting a team member
   with jornadas or purchases moves those records to an admin (default: their supervisor), shown as "heredada",

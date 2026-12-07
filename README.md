@@ -25,7 +25,7 @@ una con su propia base de datos. Pensado para un equipo que trabaja **por objeti
   los proyectos conservan su costo; sus días no disponibles se borran. Un administrador no puede desactivarse ni
   eliminarse a sí mismo y siempre queda al menos uno activo.
 - **Supervisión**: al crear a un integrante se elige qué administradores lo supervisan (por defecto, quien lo
-  crea). Puede ser compartida o exclusiva y se cambia en **Equipo**. Standup, disponibilidad y compras se filtran por
+  crea). Puede ser compartida o exclusiva y se cambia en **Equipo**. Standup (carta Gantt) y compras se filtran por
   «Mis supervisados» o «Todo el equipo».
 
 ## La jornada del integrante (sin horario)
@@ -51,9 +51,9 @@ el motivo de lo pendiente y el bloqueo (si el texto del bloqueo cambia, vuelve a
 - **Días no disponibles** (ícono de calendario en la cabecera): días completos en que la persona no trabajará,
   para que la jefatura planifique. No cuentan en el Say-Do. No se puede comenzar jornada un día marcado.
 
-**Qué ve la jefatura**: en el standup, la última jornada de cada persona (en curso o terminada, con sus
+**Qué ve la jefatura**: en el standup (carta Gantt con objetivos, subtareas e indicadores), la última jornada de cada persona (en curso o terminada, con sus
 objetivos y resultado), bloqueos y Say-Do, **sin horas de comienzo ni de término** y sin alertas por días sin
-jornada. «Disponibilidad 14 días» muestra quién marcó días como no disponibles.
+jornada.
 
 > Contexto: con boleta de honorarios, imponer horario, controlar asistencia o medir puntualidad son señales de
 > subordinación que pueden usarse para calificar la relación como laboral. Por eso la aplicación no exige
@@ -151,8 +151,7 @@ por validar de **todos** los proyectos, también entregados y en pausa.
   (dos cambios el mismo día se corrigen entre sí). El botón **Etapas** de cada proyecto permite corregir esas fechas,
   por ejemplo la fecha real de entrega de un proyecto antiguo; la primera fecha es el inicio del proyecto.
 - La única meta editable es la **tolerancia de costo** (`/exec`, solo administradores). Objetivos diarios y
-  bloqueos ya no están en la vista de gerencia: siguen en el standup de la jefatura. La planificación detallada de
-  hitos se gestiona en la carta Gantt.
+  bloqueos ya no están en la vista de gerencia: siguen en el standup de la jefatura (la carta Gantt).
 
 **Eliminar un proyecto** (`/admin` → **Proyectos**, papelera y confirmar) borra también los objetivos y
 compras registrados solo para él; los compartidos con otros proyectos solo lo pierden y el monto se reparte de
@@ -301,7 +300,7 @@ Capturas: [ingreso](docs/capturas/v09-21-portal-ingreso.png) ·
 | Objetivos (2 a 4 por día) y compras con uno o más proyectos | |
 | Días no disponibles (días completos) para la planificación | |
 | `/mi-progreso`: objetivos logrados en 14 días, historial, mis compras, cambio de código | |
-| `/admin`: standup (bloqueos → Say-Do < 70% → no disponibles), disponibilidad 14 días, validación de compras, equipo con supervisores, proyectos (crear, editar, eliminar), administradores | |
+| `/admin`: standup (carta Gantt: objetivos, subtareas, indicadores y filtro por persona), validación de compras, equipo con supervisores, proyectos (crear, editar, eliminar), administradores | |
 | `/exec`: costo vs estimación BOM, desglose de costos (total, único vs recurrente, recurrente por día/mes/año y por proyecto), tiempo de concepto a cliente, pipeline por etapa con aviso de carga, entregados con indicadores propios | |
 | Historial de etapas de cada proyecto (corregible en Proyectos → Etapas) y edición de los datos del proyecto | |
 | `/gerencia`: portal gerencial con asistente (un chat grupal compartido por sala administrada, con fotos; «Terminar» publica un Issue de especificación en GitHub; solo gerencia de Datasheq y administradores); panel en `/admin` | |
@@ -621,14 +620,14 @@ app/globals.css     sistema de diseño (colores, tarjetas, botones)
 app/                páginas (login, cambiar-pin, checkin, mi-progreso, admin, exec) y api/ (route handlers)
 components/         componentes cliente (PinPad, FormGasto, SelectorProyectos, ModalNoDisponible, Anillo, ui)
 components/equipo/  jornada del integrante (comenzar, terminar, tablero)
-components/admin/   tablero de jefatura (selector, standup, disponibilidad, compras, equipo, proyectos, administradores, portal gerencial)
+components/admin/   tablero de jefatura (selector, standup, compras, equipo, proyectos, administradores, portal gerencial)
 components/gerencia/ portal gerencial: salas, chat con el asistente, acceso denegado
 lib/chat/           portal gerencial: módulos, salas como chat grupal, envío a GitHub con reintentos
 lib/empresas.ts     empresas y dominios
 lib/db.ts           una conexión por base (control + una por empresa) + PRAGMA por conexión + migraciones
 lib/migraciones.ts  esquemas de control y de empresa (versionados con PRAGMA user_version)
 lib/metricas.ts     Say-Do e historial (por objetivos, sin horario)
-lib/tableros.ts     cálculos de standup, disponibilidad, compras e indicadores de gerencia
+lib/tableros.ts     cálculos de compras e indicadores de gerencia
 lib/metas.ts        tolerancia de costo de gerencia (por empresa)
 lib/etapas.ts       historial de etapas de cada proyecto y umbral del aviso del pipeline
 lib/objetivos.ts    objetivos de la jornada editable (agregar, editar, quitar, bloqueo)

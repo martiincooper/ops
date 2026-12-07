@@ -1,356 +1,935 @@
 "use client";
 
-import { AlertTriangle, CalendarOff, Check, ClipboardList, LifeBuoy, LoaderCircle, PlayCircle, Plus, Trash2, TrendingDown } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight, LoaderCircle, MessageSquare, Plus, Target, Trash2, X } from "lucide-react";
 import { useState } from "react";
-import SelectorProyectos from "@/components/SelectorProyectos";
-import { Avatar, Insignia, type Tono } from "@/components/ui";
-import type { ProyectoActivo } from "@/lib/dominio";
-import type { FilaStandup } from "@/lib/tableros";
-import { api, cx } from "@/lib/cliente";
-import { Aviso, Cargando, Vacio, conEmpresa, diaCorto, useAccion, useDatos, type Alcance } from "./comun";
+import { ErrorApi, api, cx } from "@/lib/cliente";
+import { diaSemana, fechaLocal, sumarDias } from "@/lib/tiempo";
+import { Cargando, Vacio, conEmpresa, useDatos, type Alcance } from "./comun";
 
-const TONO_PRIORIDAD: Record<number, Tono> = { 1: "error", 2: "alerta", 3: "indigo", 4: "neutro" };
+type Color = "cielo" | "mango" | "rosa" | "menta" | "violeta" | "lima";
 
-function UltimaJornada({ f, hoy }: { f: FilaStandup; hoy: string }) {
-  const u = f.ultima;
-  if (!u) return <span className="text-tinta-3">Aún sin jornadas</span>;
-  const d = diaCorto(u.fecha);
-  const cuando = u.fecha === hoy ? "hoy" : `${d.dia} ${d.num} ${d.mes}`;
-  if (u.estado === "en_curso") {
-    return (
-      <span className="font-medium text-indigo-tinta">
-        Jornada en curso ({cuando}) · {u.completadas}/{u.comprometidas} logrados
-      </span>
-    );
-  }
-  return (
-    <span className="font-medium text-tinta-2">
-      Última jornada {cuando} · {u.completadas}/{u.comprometidas} ({u.saydo ?? "—"}%)
-    </span>
-  );
+interface Persona {
+  id: string;
+  nombre: string;
+  color: Color;
+  ausente: { motivo: string | null } | null;
+  total: number;
+  entregadas: number;
+  atrasado: boolean;
+  bloqueo: boolean;
 }
 
-type Ejecutar = (clave: string, fn: () => Promise<string | void>) => Promise<boolean>;
+interface Kpis {
+  ausentes: { cantidad: number; detalle: { nombre: string; motivo: string | null }[] };
+  subtareas_atrasadas: { cantidad: number; nombres: string[] };
+  con_bloqueo: { cantidad: number; nombres: string[] };
+  objetivos_atrasados: { cantidad: number; nombres: string[] };
+}
 
-/**
- * Objetivo del día agregado por la jefatura. Si la persona no ha comenzado la jornada de hoy, se le comienza con
- * este objetivo.
- */
-function NuevoObjetivo({
-  f,
-  hoy,
-  empresa,
-  proyectos,
-  ocupado,
-  ejecutar,
-  onListo,
-}: {
-  f: FilaStandup;
+interface Objetivo {
+  id: string;
+  nombre: string;
+  fecha_inicio: string;
+  fecha_termino: string;
+  personas: string[];
+  atraso_dias: number;
+  subtareas: Subtarea[];
+}
+
+interface Subtarea {
+  id: string;
+  usuario_id: string;
+  nombre: string;
+  fecha_inicio: string;
+  fecha_termino: string;
+  hecha: boolean;
+  hecha_en: string | null;
+  atraso_dias: number;
+  bloqueo: string | null;
+  nota: string | null;
+  de_jefatura: boolean;
+  fase: "plan" | "curso" | "cerrado";
+}
+
+interface Datos {
   hoy: string;
-  empresa: string;
-  proyectos: ProyectoActivo[];
-  ocupado: string | null;
-  ejecutar: Ejecutar;
-  onListo: () => Promise<void>;
-}) {
-  const [abierto, setAbierto] = useState(false);
-  const [descripcion, setDescripcion] = useState("");
-  const [ids, setIds] = useState<string[]>(proyectos[0] ? [proyectos[0].id] : []);
-  const clave = `obj:${f.id}`;
-  if (!abierto) {
-    return (
-      <button type="button" onClick={() => setAbierto(true)} disabled={proyectos.length === 0} className="inline-flex items-center gap-1 rounded-full px-2 py-1 text-xs font-semibold text-indigo-tinta hover:bg-superficie disabled:opacity-50">
-        <Plus size={13} /> Agregar objetivo del día
-      </button>
-    );
-  }
-  const listo = descripcion.trim().length > 0 && ids.length > 0;
+  desde: string;
+  hasta: string;
+  feriados: { fecha: string; nombre: string }[];
+  equipo: Persona[];
+  objetivos: Objetivo[];
+  kpis: Kpis;
+}
+
+// Clases completas (Tailwind solo genera las que ve escritas)
+const PUNTO: Record<Color, string> = {
+  cielo: "bg-persona-cielo",
+  mango: "bg-persona-mango",
+  rosa: "bg-persona-rosa",
+  menta: "bg-persona-menta",
+  violeta: "bg-persona-violeta",
+  lima: "bg-persona-lima",
+};
+
+const BARRA_FUERTE: Record<Color, string> = {
+  cielo: "bg-persona-cielo",
+  mango: "bg-persona-mango",
+  rosa: "bg-persona-rosa",
+  menta: "bg-persona-menta",
+  violeta: "bg-persona-violeta",
+  lima: "bg-persona-lima",
+};
+const BARRA_PLAN: Record<Color, string> = {
+  cielo: "border-persona-cielo bg-persona-cielo-fondo",
+  mango: "border-persona-mango bg-persona-mango-fondo",
+  rosa: "border-persona-rosa bg-persona-rosa-fondo",
+  menta: "border-persona-menta bg-persona-menta-fondo",
+  violeta: "border-persona-violeta bg-persona-violeta-fondo",
+  lima: "border-persona-lima bg-persona-lima-fondo",
+};
+
+const MESES = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
+const corta = (f: string) => {
+  const [, m, d] = f.split("-").map(Number);
+  return `${d} ${MESES[m - 1]}`;
+};
+const rango = (o: { fecha_inicio: string; fecha_termino: string }) => `${corta(o.fecha_inicio)} – ${corta(o.fecha_termino)}`;
+
+function Punto({ color }: { color: Color }) {
+  return <span aria-hidden="true" className={cx("inline-block h-2.5 w-2.5 shrink-0 rounded-full", PUNTO[color])} />;
+}
+
+export default function Standup({ empresa, alcance }: { empresa: string; alcance: Alcance }) {
+  // undefined = ventana por defecto del servidor
+  const [desde, setDesde] = useState<string | undefined>(undefined);
+  const base = conEmpresa("/api/admin/objetivos", empresa, { alcance });
+  const { datos, error, cargando, recargar } = useDatos<Datos>(desde ? `${base}${base.includes("?") ? "&" : "?"}desde=${desde}` : base);
+  // undefined = cerrado, null = nuevo, Objetivo = edición
+  const [editando, setEditando] = useState<Objetivo | null | undefined>(undefined);
+  const [agregando, setAgregando] = useState<Objetivo | undefined>(undefined);
+  const [verEntregadas, setVerEntregadas] = useState(false);
+  const [abierta, setAbierta] = useState<string | null>(null);
+  const [filtro, setFiltro] = useState<string | null>(null);
+
+  const porId = new Map((datos?.equipo ?? []).map((p) => [p.id, p]));
+  // El filtro es del cliente: si la persona ya no está en el alcance, equivale a «Todos»
+  const persona = filtro && porId.has(filtro) ? filtro : null;
+  const objetivos = (datos?.objetivos ?? [])
+    .filter((o) => !persona || o.personas.includes(persona) || o.subtareas.some((x) => x.usuario_id === persona))
+    .map((o) => (persona ? { ...o, subtareas: o.subtareas.filter((x) => x.usuario_id === persona) } : o));
+  const sinSupervisados = alcance === "mios" && !!datos && datos.equipo.length === 0;
+
   return (
-    <form
-      className="mt-2 space-y-2 rounded-2xl bg-superficie p-3"
-      onSubmit={(e) => {
-        e.preventDefault();
-        if (!listo) return;
-        ejecutar(clave, async () => {
-          const r = await api<{ resultado: "agregado" | "jornada_creada" }>(conEmpresa(`/api/admin/standup/${f.id}/objetivos`, empresa), {
-            method: "POST",
-            json: { descripcion: descripcion.trim(), proyecto_ids: ids },
-          });
-          setDescripcion("");
-          setAbierto(false);
-          await onListo();
-          return r.resultado === "jornada_creada"
-            ? `Se comenzó la jornada de hoy de ${f.nombre} con ese objetivo.`
-            : `Objetivo agregado a la jornada de ${f.nombre}.`;
-        });
-      }}
-    >
-      <textarea
-        autoFocus
-        aria-label={`Nuevo objetivo para ${f.nombre}`}
-        rows={2}
-        maxLength={280}
-        value={descripcion}
-        onChange={(e) => setDescripcion(e.target.value)}
-        placeholder="Ej: Enviar el paquete a Valparaíso"
-        className="campo resize-none bg-suave text-sm"
-      />
-      <SelectorProyectos etiqueta={`Proyectos del objetivo de ${f.nombre}`} proyectos={proyectos} valor={ids} onCambio={setIds} />
-      {(!f.ultima || (f.ultima.fecha !== hoy && f.ultima.estado === "terminada")) && (
-        <p className="text-xs text-tinta-3">Aún no comienza la jornada de hoy: se le comenzará con este objetivo.</p>
-      )}
-      <div className="flex items-center gap-2">
-        <button type="submit" disabled={!listo || ocupado !== null} className="boton">
-          {ocupado === clave ? <LoaderCircle size={14} className="animate-spin" /> : <Check size={14} />} Agregar
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-center gap-2">
+        {datos && (
+          <>
+            <button type="button" onClick={() => setDesde(sumarDias(datos.desde, -14))} className="boton-suave min-h-11">
+              <ChevronLeft size={16} /> Anterior
+            </button>
+            <button type="button" onClick={() => setDesde(undefined)} className="boton-suave min-h-11">
+              Hoy
+            </button>
+            <button type="button" onClick={() => setDesde(sumarDias(datos.desde, 14))} className="boton-suave min-h-11">
+              Siguiente <ChevronRight size={16} />
+            </button>
+            <p className="text-sm font-semibold text-tinta" aria-live="polite">
+              {corta(datos.desde)} – {corta(datos.hasta)}
+            </p>
+          </>
+        )}
+        <button type="button" onClick={() => setVerEntregadas((v) => !v)} className="boton-suave ml-auto min-h-11">
+          {verEntregadas ? "Ocultar entregadas" : `Ver entregadas (${objetivos.reduce((n, o) => n + o.subtareas.filter((x) => x.hecha).length, 0)})`}
         </button>
-        <button type="button" onClick={() => setAbierto(false)} className="boton-texto">
-          Cancelar
+        <button type="button" onClick={() => setEditando(null)} className="boton-primario !w-auto !py-3 min-h-11">
+          <Plus size={18} /> Nuevo objetivo
         </button>
       </div>
-    </form>
+
+      {datos && !sinSupervisados && <Kpis k={datos.kpis} />}
+
+      <ul className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-tinta-2" aria-label="Leyenda">
+        <li className="flex items-center gap-1.5"><span aria-hidden="true" className="h-3 w-5 rounded-md bg-indigo" />Objetivo</li>
+        <li className="flex items-center gap-1.5"><span aria-hidden="true" className="h-3 w-5 rounded-full border-2 border-persona-cielo bg-persona-cielo-fondo" />Planificada</li>
+        <li className="flex items-center gap-1.5"><span aria-hidden="true" className="h-3 w-5 rounded-full bg-persona-cielo" />Entregada</li>
+        <li className="flex items-center gap-1.5"><span aria-hidden="true" className="h-3 w-5 rounded-full bg-atraso" />Días de atraso</li>
+        <li className="flex items-center gap-1.5"><span aria-hidden="true" className="h-3 w-5 rounded-sm border border-linea bg-[#f0eef9]" />Fin de semana</li>
+        <li className="flex items-center gap-1.5"><span aria-hidden="true" className="h-3 w-5 rounded-sm border border-linea bg-[#ffe9c2]" />Feriado</li>
+      </ul>
+
+      <Cargando cargando={cargando && !datos} error={error} />
+
+      {sinSupervisados ? (
+        <Vacio>No supervisas a nadie en esta empresa. Cambia a «Todo el equipo».</Vacio>
+      ) : (
+        datos && (
+          <div className="tarjeta overflow-x-auto p-0">
+            <Filtro equipo={datos.equipo} objetivos={datos.objetivos.length} elegida={persona} onElegir={setFiltro} />
+            <div className="min-w-[1040px]">
+              <div className="flex border-b border-linea">
+                <div className="w-[380px] shrink-0" />
+                <Pista datos={datos}>
+                  <Cabecera datos={datos} />
+                </Pista>
+              </div>
+              {objetivos.length === 0 && <p className="px-6 py-10 text-center text-sm text-tinta-3">Aún no hay objetivos en estas fechas. Crea el primero.</p>}
+              <ul className="divide-y divide-linea">
+                {objetivos.map((o) => {
+                  const visibles = o.subtareas.filter((x) => verEntregadas || !x.hecha);
+                  return (
+                    <li key={o.id} className="bg-suave/60">
+                      <div className="flex items-stretch">
+                        <div className="w-[380px] shrink-0 px-4 py-3">
+                          <p className="text-[15px] font-semibold text-tinta">{o.nombre}</p>
+                          <p className="mt-0.5 text-xs text-tinta-2">
+                            {rango(o)} · <Estado o={o} />
+                          </p>
+                          <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1">
+                            {o.personas.map((id) => {
+                              const p = porId.get(id);
+                              return p ? (
+                                <span key={id} className="flex items-center gap-1.5 text-xs font-semibold text-tinta">
+                                  <Punto color={p.color} />
+                                  {p.nombre}
+                                </span>
+                              ) : null;
+                            })}
+                            <button type="button" onClick={() => setEditando(o)} className="boton-suave min-h-11 !px-3 !py-1 text-xs">
+                              Editar
+                            </button>
+                            <button type="button" onClick={() => setAgregando(o)} className="boton-suave min-h-11 !px-3 !py-1 text-xs">
+                              + Subtarea
+                            </button>
+                          </div>
+                        </div>
+                        <Pista datos={datos} centrada>
+                          <Barra o={o} datos={datos} />
+                        </Pista>
+                      </div>
+                      {visibles.length === 0 ? (
+                        <p className="bg-superficie px-4 py-3 text-xs text-tinta-2">
+                          {o.subtareas.length === 0 ? "Aún sin subtareas." : "Nada pendiente. Las entregadas están ocultas."}
+                        </p>
+                      ) : (
+                        <ul className="divide-y divide-linea bg-superficie">
+                          {visibles.map((x) => (
+                            <FilaSubtarea
+                              key={x.id}
+                              x={x}
+                              persona={porId.get(x.usuario_id)}
+                              datos={datos}
+                              empresa={empresa}
+                              abierta={abierta === x.id}
+                              onAbrir={() => setAbierta(abierta === x.id ? null : x.id)}
+                              onCambio={recargar}
+                            />
+                          ))}
+                        </ul>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          </div>
+        )
+      )}
+
+      {datos && agregando && (
+        <DialogoSubtarea
+          empresa={empresa}
+          objetivo={agregando}
+          equipo={datos.equipo}
+          preseleccion={persona}
+          onCerrar={() => setAgregando(undefined)}
+          onGuardado={() => {
+            setAgregando(undefined);
+            recargar();
+          }}
+        />
+      )}
+
+      {datos && editando !== undefined && (
+        <DialogoObjetivo
+          empresa={empresa}
+          objetivo={editando}
+          equipo={datos.equipo}
+          hoy={datos.hoy}
+          onCerrar={() => setEditando(undefined)}
+          onGuardado={() => {
+            setEditando(undefined);
+            recargar();
+          }}
+        />
+      )}
+    </div>
   );
 }
 
-/** Tareas asignadas abiertas de la persona: no son objetivos del día; quedan hasta marcarlas hechas. */
-function TareasPersona({
-  f,
-  empresa,
-  ocupado,
-  ejecutar,
-  onListo,
-}: {
-  f: FilaStandup;
-  empresa: string;
-  ocupado: string | null;
-  ejecutar: Ejecutar;
-  onListo: () => Promise<void>;
-}) {
-  const [texto, setTexto] = useState("");
-  const clave = `tarea:${f.id}`;
+const TARJETA_KPI: { clave: keyof Kpis; nombre: string; clases: string }[] = [
+  { clave: "ausentes", nombre: "Ausentes hoy", clases: "bg-persona-cielo-fondo text-[#075985]" },
+  { clave: "subtareas_atrasadas", nombre: "Subtareas atrasadas", clases: "bg-persona-rosa-fondo text-[#a3175a]" },
+  { clave: "con_bloqueo", nombre: "Con bloqueo", clases: "bg-persona-mango-fondo text-[#8a4b00]" },
+  { clave: "objetivos_atrasados", nombre: "Objetivos atrasados", clases: "bg-indigo-suave text-[#4440c9]" },
+];
+
+function detalleKpi(k: Kpis, clave: keyof Kpis): string {
+  if (clave === "ausentes") return k.ausentes.detalle.map((a) => (a.motivo ? `${a.nombre} · ${a.motivo}` : a.nombre)).join(", ") || "Nadie";
+  return k[clave].nombres.join(", ") || (clave === "objetivos_atrasados" ? "Ninguno" : "Nadie");
+}
+
+function Kpis({ k }: { k: Kpis }) {
   return (
-    <div className="mt-3 rounded-2xl bg-pastel-lila/60 p-4 text-sm">
-      <p className="mb-2 flex items-center gap-1.5 font-medium text-tinta-2">
-        <ClipboardList size={14} className="text-indigo" /> Tareas pendientes
-        {f.tareas_abiertas.length > 0 && <span className="text-xs text-tinta-3">· {f.tareas_abiertas.length}</span>}
-      </p>
-      {f.tareas_abiertas.length > 0 && (
-        <ul className="mb-2 max-h-56 space-y-1.5 overflow-y-auto pr-1">
-          {f.tareas_abiertas.map((t) => (
-            <li key={t.id} className="flex items-start gap-2">
-              <button
-                type="button"
-                disabled={ocupado !== null}
-                aria-label={`Marcar hecha: ${t.descripcion}`}
-                onClick={() =>
-                  ejecutar(t.id, async () => {
-                    await api(conEmpresa(`/api/admin/tareas/${t.id}`, empresa), { method: "PATCH", json: { completada: true } });
-                    await onListo();
-                    return `Tarea de ${f.nombre} marcada como hecha.`;
-                  })
-                }
-                className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-superficie text-transparent ring-2 ring-tinta/15 hover:text-tinta-3 disabled:opacity-50"
-              >
-                {ocupado === t.id ? <LoaderCircle size={11} className="animate-spin text-tinta" /> : <Check size={11} strokeWidth={3} />}
-              </button>
-              <span className="min-w-0 flex-1 break-words text-tinta-2">
-                {t.descripcion}
-                <span className="block text-[11px] text-tinta-3">por {t.creado_por_nombre}</span>
-              </span>
-              <button
-                type="button"
-                disabled={ocupado !== null}
-                aria-label={`Quitar tarea: ${t.descripcion}`}
-                onClick={() =>
-                  ejecutar(t.id, async () => {
-                    await api(conEmpresa(`/api/admin/tareas/${t.id}`, empresa), { method: "DELETE" });
-                    await onListo();
-                    return `Tarea de ${f.nombre} quitada.`;
-                  })
-                }
-                className="shrink-0 rounded-full p-1 text-tinta-3 hover:bg-error-fondo hover:text-error-tinta disabled:opacity-50"
-              >
-                <Trash2 size={13} />
-              </button>
-            </li>
-          ))}
-        </ul>
+    <ul className="flex flex-wrap gap-3" aria-label="Resumen del standup">
+      {TARJETA_KPI.map((t) => (
+        <li key={t.clave} className={cx("box-border min-w-0 flex-[1_1_200px] rounded-[20px] px-5 py-4", t.clases)}>
+          <p className="m-0 text-[13px] font-bold">{t.nombre}</p>
+          <p className="mt-1 text-[30px] font-bold leading-[1.1] text-tinta">{k[t.clave].cantidad}</p>
+          <p className="mt-1 text-[13px] text-tinta">{detalleKpi(k, t.clave)}</p>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** Filtro por persona, al tope de la tarjeta: «Todos» y un botón por persona del alcance. */
+function Filtro({
+  equipo,
+  objetivos,
+  elegida,
+  onElegir,
+}: {
+  equipo: Persona[];
+  objetivos: number;
+  elegida: string | null;
+  onElegir: (id: string | null) => void;
+}) {
+  const base = "min-h-11 rounded-2xl border-2 px-3 py-2 text-left transition";
+  const estilo = (activo: boolean) => cx(base, activo ? "border-indigo bg-indigo-suave" : "border-linea bg-superficie hover:bg-suave");
+  return (
+    <div className="flex flex-wrap gap-2 border-b border-linea p-3" role="group" aria-label="Filtrar por persona">
+      <button type="button" aria-pressed={elegida === null} onClick={() => onElegir(null)} className={estilo(elegida === null)}>
+        <span className="block text-sm font-semibold text-tinta">Todos</span>
+        <span className="block text-xs text-tinta-2">
+          {equipo.length} {equipo.length === 1 ? "persona" : "personas"} · {objetivos} {objetivos === 1 ? "objetivo" : "objetivos"}
+        </span>
+      </button>
+      {equipo.map((p) => (
+        <button key={p.id} type="button" aria-pressed={elegida === p.id} onClick={() => onElegir(p.id)} className={estilo(elegida === p.id)}>
+          <span className="flex items-center gap-1.5 text-sm font-semibold text-tinta">
+            <Punto color={p.color} />
+            {p.nombre}
+          </span>
+          <span className="block text-xs text-tinta-2">
+            {p.ausente
+              ? `No disponible${p.ausente.motivo ? ` · ${p.ausente.motivo}` : ""}`
+              : p.total === 0
+                ? "Sin subtareas"
+                : `${p.entregadas} de ${p.total} entregadas`}
+          </span>
+          {(p.atrasado || p.bloqueo) && (
+            <span className="block text-xs font-bold text-[#b42318]">{[p.atrasado && "Atrasado", p.bloqueo && "Bloqueo"].filter(Boolean).join(" · ")}</span>
+          )}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+const DIAS_VENTANA = 28;
+const ANCHO_DIA = 100 / DIAS_VENTANA;
+const INICIALES = ["D", "L", "M", "M", "J", "V", "S"];
+
+/** Las 28 fechas de la ventana. */
+const diasDe = (desde: string) => Array.from({ length: DIAS_VENTANA }, (_, i) => sumarDias(desde, i));
+
+/** Pista de 28 columnas: línea por día, línea fuerte por semana, fines de semana, feriados y hoy. */
+function Pista({ datos, centrada, children }: { datos: Datos; centrada?: boolean; children: React.ReactNode }) {
+  const feriados = new Set(datos.feriados.map((f) => f.fecha));
+  const dias = diasDe(datos.desde);
+  return (
+    <div
+      className={cx("relative min-w-0 flex-1 border-l border-linea", centrada && "flex items-center")}
+      style={{
+        backgroundImage: "linear-gradient(to right,#c9c8e0 1px,transparent 1px),linear-gradient(to right,#e7e5f4 1px,transparent 1px)",
+        backgroundSize: `${ANCHO_DIA * 7}% 100%,${ANCHO_DIA}% 100%`,
+      }}
+    >
+      {dias.map((f, i) => {
+        const fer = feriados.has(f);
+        const finde = diaSemana(f) === 0 || diaSemana(f) === 6;
+        return fer || finde ? (
+          <div
+            key={f}
+            aria-hidden="true"
+            className="absolute bottom-0 top-0"
+            style={{ left: `${i * ANCHO_DIA}%`, width: `${ANCHO_DIA}%`, background: fer ? "#ffe9c2" : "#f0eef9" }}
+          />
+        ) : null;
+      })}
+      {dias.includes(datos.hoy) && (
+        <div
+          aria-hidden="true"
+          className="absolute bottom-0 top-0 box-border border-x-2 border-indigo bg-indigo/10"
+          style={{ left: `${dias.indexOf(datos.hoy) * ANCHO_DIA}%`, width: `${ANCHO_DIA}%` }}
+        />
       )}
+      <div className="relative w-full">{children}</div>
+    </div>
+  );
+}
+
+function Cabecera({ datos }: { datos: Datos }) {
+  const feriados = new Map(datos.feriados.map((f) => [f.fecha, f.nombre]));
+  const dias = diasDe(datos.desde);
+  // Meses: tramos consecutivos con el mismo mes
+  const meses: { clave: string; mes: number; n: number; inicio: boolean }[] = [];
+  dias.forEach((f, i) => {
+    const clave = f.slice(0, 7);
+    const ult = meses[meses.length - 1];
+    if (ult && ult.clave === clave) ult.n++;
+    else meses.push({ clave, mes: Number(f.slice(5, 7)) - 1, n: 1, inicio: i > 0 });
+  });
+  return (
+    <div>
+      <div className="grid" style={{ gridTemplateColumns: `repeat(${DIAS_VENTANA}, minmax(0, 1fr))` }}>
+        {meses.map((m) => (
+          <div
+            key={m.clave}
+            className={cx("truncate px-2 pt-1.5 text-[11px] font-bold uppercase tracking-wide text-tinta-2", m.inicio && "border-l border-linea")}
+            style={{ gridColumn: `span ${m.n}` }}
+          >
+            {MESES[m.mes]}
+          </div>
+        ))}
+      </div>
+      <div className="grid" style={{ gridTemplateColumns: `repeat(${DIAS_VENTANA}, minmax(0, 1fr))` }}>
+        {dias.map((f) => {
+          const nombre = feriados.get(f);
+          const finde = diaSemana(f) === 0 || diaSemana(f) === 6;
+          return (
+            <div
+              key={f}
+              title={nombre ? `Feriado: ${nombre}` : undefined}
+              className={cx(
+                "flex flex-col py-1.5 text-center text-[11px] leading-tight",
+                f === datos.hoy ? "font-bold text-indigo-tinta" : nombre ? "font-semibold text-[#8a4b00]" : finde ? "font-medium text-[#6b6e86]" : "font-semibold text-tinta-2",
+              )}
+            >
+              <span>{INICIALES[diaSemana(f)]}</span>
+              <span>{Number(f.slice(8))}</span>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+/** Barra del objetivo recortada a la ventana; sin barra si queda fuera. */
+function Barra({ o, datos }: { o: Objetivo; datos: Datos }) {
+  if (o.fecha_termino < datos.desde || o.fecha_inicio > datos.hasta)
+    return <p className="px-3 py-2 text-xs text-tinta-2">Fuera de estas fechas</p>;
+  const dias = diasDe(datos.desde);
+  const ini = o.fecha_inicio < datos.desde ? 0 : dias.indexOf(o.fecha_inicio);
+  const fin = o.fecha_termino > datos.hasta ? DIAS_VENTANA - 1 : dias.indexOf(o.fecha_termino);
+  const recIzq = o.fecha_inicio < datos.desde;
+  const recDer = o.fecha_termino > datos.hasta;
+  return (
+    <div
+      role="img"
+      aria-label={`${o.nombre}: ${rango(o)}`}
+      className={cx("h-[18px] bg-indigo", recIzq ? "rounded-l-none" : "rounded-l-md", recDer ? "rounded-r-none" : "rounded-r-md")}
+      style={{ marginLeft: `${ini * ANCHO_DIA}%`, width: `${(fin - ini + 1) * ANCHO_DIA}%` }}
+    />
+  );
+}
+
+const plural = (n: number, a: string, b: string) => `${n} ${n === 1 ? a : b}`;
+
+/** Línea de detalle de una subtarea según su estado. */
+function detalle(x: Subtarea, hoy: string): { texto: string; tarde: boolean } {
+  if (x.hecha && x.hecha_en) return { texto: `Entregada ${corta(fechaLocal(x.hecha_en))}`, tarde: false };
+  if (x.atraso_dias > 0)
+    return { texto: `Atrasada ${plural(x.atraso_dias, "día hábil", "días hábiles")}, vencía ${corta(x.fecha_termino)}`, tarde: true };
+  if (x.fecha_termino < hoy) return { texto: `Venció ${corta(x.fecha_termino)}`, tarde: true };
+  if (x.fecha_termino === hoy) return { texto: "Vence hoy", tarde: false };
+  if (x.fecha_termino === sumarDias(hoy, 1)) return { texto: `Vence mañana, ${corta(x.fecha_termino)}`, tarde: false };
+  return { texto: `${corta(x.fecha_inicio)} al ${corta(x.fecha_termino)}`, tarde: false };
+}
+
+/** Barra de la subtarea (sólida si está hecha, suave con borde si es plan) y, si está atrasada, tramo coral hasta hoy. Recortada a la ventana. */
+function BarraSubtarea({ x, color, datos }: { x: Subtarea; color: Color; datos: Datos }) {
+  const dias = diasDe(datos.desde);
+  const idx = (f: string) => (f < datos.desde ? 0 : f > datos.hasta ? DIAS_VENTANA - 1 : dias.indexOf(f));
+  const visible = (a: string, b: string) => b >= datos.desde && a <= datos.hasta;
+  const retraso = !x.hecha && x.fecha_termino < datos.hoy;
+  const ini = idx(x.fecha_inicio);
+  const fin = idx(x.fecha_termino);
+  const iniAtraso = idx(sumarDias(x.fecha_termino, 1));
+  const finAtraso = idx(datos.hoy);
+  const propia = visible(x.fecha_inicio, x.fecha_termino);
+  const tramo = retraso && visible(sumarDias(x.fecha_termino, 1), datos.hoy);
+  if (!propia && !tramo) return null;
+  return (
+    <>
+      {propia && (
+        <div
+          role="img"
+          aria-label={`${x.nombre}: ${corta(x.fecha_inicio)} al ${corta(x.fecha_termino)}`}
+          className={cx("absolute top-1/2 h-3.5 -translate-y-1/2", x.hecha ? BARRA_FUERTE[color] : cx("box-border border-2", BARRA_PLAN[color]), retraso ? "rounded-l-full" : "rounded-full")}
+          style={{ left: `${ini * ANCHO_DIA}%`, width: `${(fin - ini + 1) * ANCHO_DIA}%` }}
+        />
+      )}
+      {tramo && (
+        <div
+          role="img"
+          aria-label={`Atraso hasta hoy: ${plural(x.atraso_dias, "día hábil", "días hábiles")}`}
+          className="absolute top-1/2 h-3.5 -translate-y-1/2 rounded-r-full bg-atraso"
+          style={{ left: `${iniAtraso * ANCHO_DIA}%`, width: `${(finAtraso - iniAtraso + 1) * ANCHO_DIA}%` }}
+        />
+      )}
+    </>
+  );
+}
+
+function FilaSubtarea({
+  x,
+  persona,
+  datos,
+  empresa,
+  abierta,
+  onAbrir,
+  onCambio,
+}: {
+  x: Subtarea;
+  persona: Persona | undefined;
+  datos: Datos;
+  empresa: string;
+  abierta: boolean;
+  onAbrir: () => void;
+  onCambio: () => void;
+}) {
+  const [nota, setNota] = useState(x.nota ?? "");
+  const [ocupado, setOcupado] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const color = persona?.color ?? "cielo";
+  const d = detalle(x, datos.hoy);
+  const enPlan = x.fase === "plan";
+
+  async function llamar(fn: () => Promise<unknown>, alTerminar?: () => void) {
+    setOcupado(true);
+    setError(null);
+    try {
+      await fn();
+      alTerminar?.();
+      onCambio();
+    } catch (e) {
+      setError((e as ErrorApi).message);
+    } finally {
+      setOcupado(false);
+    }
+  }
+  const url = conEmpresa(`/api/admin/subtareas/${x.id}`, empresa);
+  const patch = (json: object, alTerminar?: () => void) => llamar(() => api(url, { method: "PATCH", json }), alTerminar);
+
+  return (
+    <li>
+      <div className="flex items-stretch">
+        <div className="flex w-[380px] shrink-0 items-center gap-2 py-1 pl-4 pr-2">
+          <button
+            type="button"
+            role="checkbox"
+            aria-checked={x.hecha}
+            aria-label={x.hecha ? `Desmarcar «${x.nombre}»` : `Marcar «${x.nombre}» como entregada`}
+            title={enPlan && !x.hecha ? "Aún no comienza este objetivo" : undefined}
+            disabled={ocupado || (enPlan && !x.hecha)}
+            onClick={() => patch({ hecha: !x.hecha })}
+            className={cx(
+              "flex h-11 w-11 shrink-0 items-center justify-center rounded-full disabled:opacity-50",
+            )}
+          >
+            <span
+              className={cx(
+                "flex h-6 w-6 items-center justify-center rounded-full border-2",
+                x.hecha ? "border-tinta bg-tinta text-white" : "border-tinta-3 bg-superficie",
+              )}
+            >
+              {x.hecha && <Check size={14} strokeWidth={3} />}
+            </span>
+          </button>
+          <button
+            type="button"
+            onClick={onAbrir}
+            aria-expanded={abierta}
+            className="flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-xl text-left"
+          >
+            <span className="min-w-0 flex-1">
+              <span className="flex items-center gap-1.5 text-sm text-tinta">
+                {persona && <Punto color={persona.color} />}
+                <span className="shrink-0 text-xs font-semibold">{persona?.nombre.split(" ")[0]}</span>
+                <span className={cx("truncate font-medium", x.hecha && "text-tinta-2 line-through")}>{x.nombre}</span>
+              </span>
+              <span className={cx("block text-xs", d.tarde ? "font-semibold text-error-tinta" : "text-tinta-2")}>{d.texto}</span>
+              {x.bloqueo && !x.hecha && <span className="block text-xs text-error-tinta">Bloqueo: {x.bloqueo}</span>}
+            </span>
+            {x.nota && (
+              <span className="flex shrink-0 items-center gap-1 text-xs font-semibold text-indigo-tinta">
+                <MessageSquare size={14} aria-hidden="true" />
+                Nota
+              </span>
+            )}
+          </button>
+        </div>
+        <Pista datos={datos} centrada>
+          <div className="relative h-11">
+            <BarraSubtarea x={x} color={color} datos={datos} />
+          </div>
+        </Pista>
+      </div>
+      {abierta && (
+        <form
+          className="space-y-2 border-t border-linea bg-suave/60 px-4 py-3"
+          onSubmit={(e) => {
+            e.preventDefault();
+            patch({ nota: nota.trim() || null });
+          }}
+        >
+          <label htmlFor={`nota-${x.id}`} className="block text-sm font-semibold text-tinta">
+            Nota para {persona?.nombre.split(" ")[0] ?? "la persona"}
+          </label>
+          <p className="text-xs text-tinta-2">
+            Una sola nota por subtarea. {persona?.nombre.split(" ")[0] ?? "La persona"} la ve en su subtarea; no puede responder.
+          </p>
+          <input id={`nota-${x.id}`} className="campo" maxLength={500} value={nota} onChange={(e) => setNota(e.target.value)} />
+          {error && (
+            <p role="alert" className="rounded-2xl bg-error-fondo px-4 py-2 text-sm text-error-tinta">
+              {error}
+            </p>
+          )}
+          <div className="flex flex-wrap items-center gap-2">
+            <button type="submit" disabled={ocupado} className="boton-primario !w-auto min-h-11 !py-2">
+              Guardar nota
+            </button>
+            {x.nota && (
+              <button type="button" disabled={ocupado} onClick={() => patch({ nota: null }, () => setNota(""))} className="boton-suave min-h-11">
+                Quitar nota
+              </button>
+            )}
+            <button
+              type="button"
+              disabled={ocupado}
+              onClick={() => llamar(() => api(url, { method: "DELETE" }))}
+              className="inline-flex min-h-11 items-center gap-1.5 rounded-full px-3 text-sm font-semibold text-error-tinta"
+            >
+              <Trash2 size={16} /> Eliminar subtarea
+            </button>
+          </div>
+        </form>
+      )}
+      {!abierta && error && (
+        <p role="alert" className="bg-error-fondo px-4 py-2 text-sm text-error-tinta">
+          {error}
+        </p>
+      )}
+    </li>
+  );
+}
+
+function DialogoSubtarea({
+  empresa,
+  objetivo,
+  equipo,
+  preseleccion,
+  onCerrar,
+  onGuardado,
+}: {
+  empresa: string;
+  objetivo: Objetivo;
+  equipo: Persona[];
+  preseleccion: string | null;
+  onCerrar: () => void;
+  onGuardado: () => void;
+}) {
+  const [nombre, setNombre] = useState("");
+  const [persona, setPersona] = useState(preseleccion && objetivo.personas.includes(preseleccion) ? preseleccion : "");
+  const [inicio, setInicio] = useState("");
+  const [termino, setTermino] = useState("");
+  const [ocupado, setOcupado] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const gente = equipo.filter((p) => objetivo.personas.includes(p.id));
+  const completo = nombre.trim() !== "" && persona !== "" && inicio !== "" && termino !== "";
+
+  async function agregar() {
+    setOcupado(true);
+    setError(null);
+    try {
+      await api(conEmpresa(`/api/admin/objetivos/${objetivo.id}/subtareas`, empresa), {
+        method: "POST",
+        json: { nombre, usuario_id: persona, fecha_inicio: inicio, fecha_termino: termino },
+      });
+      onGuardado();
+    } catch (e) {
+      setError((e as ErrorApi).message);
+      setOcupado(false);
+    }
+  }
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-end justify-center bg-tinta/30 backdrop-blur-sm sm:items-center sm:p-4"
+      onClick={onCerrar}
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="titulo-subtarea"
+    >
       <form
-        className="flex items-center gap-2"
+        onClick={(e) => e.stopPropagation()}
         onSubmit={(e) => {
           e.preventDefault();
-          if (!texto.trim()) return;
-          ejecutar(clave, async () => {
-            await api(conEmpresa("/api/admin/tareas", empresa), { method: "POST", json: { usuario_id: f.id, descripcion: texto.trim() } });
-            setTexto("");
-            await onListo();
-            return `Tarea asignada a ${f.nombre}.`;
-          });
+          if (completo) agregar();
         }}
+        className="max-h-[92dvh] w-full max-w-lg animate-subir space-y-4 overflow-y-auto rounded-t-[2rem] bg-superficie p-6 shadow-tarjeta sm:rounded-[2rem]"
       >
-        <input
-          aria-label={`Nueva tarea para ${f.nombre}`}
-          value={texto}
-          maxLength={280}
-          onChange={(e) => setTexto(e.target.value)}
-          placeholder="Asignar tarea (p. ej. pedirle a Carla la info)"
-          className="campo min-w-0 flex-1 bg-superficie py-2 text-sm"
-        />
-        <button type="submit" disabled={!texto.trim() || ocupado !== null} aria-label={`Asignar tarea a ${f.nombre}`} className="boton-icono h-9 w-9 shrink-0 bg-superficie">
-          {ocupado === clave ? <LoaderCircle size={15} className="animate-spin" /> : <Plus size={16} />}
-        </button>
+        <div className="flex items-center gap-3">
+          <div className="flex-1">
+            <h3 id="titulo-subtarea" className="text-lg font-semibold text-tinta">Agregar subtarea</h3>
+            <p className="text-sm text-tinta-2">{objetivo.nombre}</p>
+          </div>
+          <button type="button" onClick={onCerrar} aria-label="Cerrar" className="boton-icono h-11 w-11">
+            <X size={18} />
+          </button>
+        </div>
+        <div>
+          <label htmlFor="sub-nombre" className="etiqueta">Nombre</label>
+          <input id="sub-nombre" className="campo" maxLength={120} placeholder="Qué hay que hacer" value={nombre} onChange={(e) => setNombre(e.target.value)} autoFocus />
+        </div>
+        <fieldset>
+          <legend className="etiqueta">Para quién</legend>
+          {gente.length === 0 ? (
+            <p className="text-sm text-tinta-2">Este objetivo no tiene personas. Agrégalas con «Editar».</p>
+          ) : (
+            <div className="flex flex-wrap gap-2">
+              {gente.map((p) => (
+                <button
+                  key={p.id}
+                  type="button"
+                  aria-pressed={persona === p.id}
+                  onClick={() => setPersona(p.id)}
+                  className={cx(
+                    "flex min-h-11 items-center gap-2 rounded-full border-2 px-4 text-sm font-semibold text-tinta",
+                    persona === p.id ? "border-indigo bg-indigo-suave" : "border-linea bg-superficie",
+                  )}
+                >
+                  <Punto color={p.color} />
+                  {p.nombre}
+                </button>
+              ))}
+            </div>
+          )}
+        </fieldset>
+        <div className="grid grid-cols-2 gap-3">
+          <div>
+            <label htmlFor="sub-inicio" className="etiqueta">Inicio</label>
+            <input id="sub-inicio" type="date" className="campo" value={inicio} min={objetivo.fecha_inicio} max={objetivo.fecha_termino} onChange={(e) => setInicio(e.target.value)} />
+          </div>
+          <div>
+            <label htmlFor="sub-termino" className="etiqueta">Término</label>
+            <input id="sub-termino" type="date" className="campo" value={termino} min={objetivo.fecha_inicio} max={objetivo.fecha_termino} onChange={(e) => setTermino(e.target.value)} />
+          </div>
+        </div>
+        <p className="text-xs text-tinta-2">Solo se aceptan fechas dentro del objetivo: {rango(objetivo)}.</p>
+        {error && (
+          <p role="alert" className="rounded-2xl bg-error-fondo px-4 py-2.5 text-sm text-error-tinta">
+            {error}
+          </p>
+        )}
+        <div className="flex flex-wrap items-center gap-2">
+          <button type="submit" disabled={!completo || ocupado} className="boton-primario !w-auto min-h-11 !py-3">
+            {ocupado && <LoaderCircle size={18} className="animate-spin" />}
+            Agregar
+          </button>
+          <button type="button" onClick={onCerrar} disabled={ocupado} className="boton-suave min-h-11">
+            Cancelar
+          </button>
+        </div>
       </form>
     </div>
   );
 }
 
-export default function Standup({ empresa, alcance }: { empresa: string; alcance: Alcance }) {
-  const { datos, error, cargando, recargar } = useDatos<{ filas: FilaStandup[]; hoy: string }>(
-    conEmpresa("/api/admin/standup", empresa, { alcance }),
-  );
-  const { ocupado, aviso, ejecutar } = useAccion();
-  const filas = datos?.filas ?? [];
-  // Proyectos activos, para los objetivos que agrega la jefatura
-  const { datos: datosProyectos } = useDatos<{ proyectos: (ProyectoActivo & { estado: string })[] }>(conEmpresa("/api/admin/proyectos", empresa));
-  const proyectos = (datosProyectos?.proyectos ?? [])
-    .filter((p) => ["concepto", "prototipado", "pruebas"].includes(p.estado))
-    .map(({ id, codigo, nombre }) => ({ id, codigo, nombre }));
+function Estado({ o }: { o: Objetivo }) {
+  if (o.atraso_dias > 0)
+    return (
+      <span className="font-bold text-error-tinta">
+        Atrasado {o.atraso_dias} {o.atraso_dias === 1 ? "día hábil" : "días hábiles"}
+      </span>
+    );
+  if (o.subtareas.length === 0) return <span className="font-semibold text-tinta-2">Aún sin subtareas</span>;
+  return <span className="font-semibold text-ok-tinta">En plazo</span>;
+}
 
-  const resumen: [string, number, typeof LifeBuoy, string][] = [
-    ["Con bloqueos", filas.filter((f) => f.bloqueos.length).length, LifeBuoy, "bg-pastel-rosa text-error-tinta"],
-    ["Say-Do 14 días < 70%", filas.filter((f) => f.saydo_14d !== null && f.saydo_14d < 70).length, TrendingDown, "bg-pastel-durazno text-alerta-tinta"],
-    ["No disponibles hoy", filas.filter((f) => f.no_disponible_hoy).length, CalendarOff, "bg-pastel-azul text-indigo-tinta"],
-    ["Jornadas en curso", filas.filter((f) => f.ultima?.estado === "en_curso").length, PlayCircle, "bg-pastel-lila text-indigo-tinta"],
-  ];
+function DialogoObjetivo({
+  empresa,
+  objetivo,
+  equipo,
+  hoy,
+  onCerrar,
+  onGuardado,
+}: {
+  empresa: string;
+  objetivo: Objetivo | null;
+  equipo: Persona[];
+  hoy: string;
+  onCerrar: () => void;
+  onGuardado: () => void;
+}) {
+  const [nombre, setNombre] = useState(objetivo?.nombre ?? "");
+  const [inicio, setInicio] = useState(objetivo?.fecha_inicio ?? hoy);
+  const [termino, setTermino] = useState(objetivo?.fecha_termino ?? hoy);
+  const [personas, setPersonas] = useState(new Set(objetivo?.personas ?? []));
+  const [ocupado, setOcupado] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [confirmando, setConfirmando] = useState(false);
+
+  async function enviar(fn: () => Promise<unknown>) {
+    setOcupado(true);
+    setError(null);
+    try {
+      await fn();
+      onGuardado();
+    } catch (e) {
+      setError((e as ErrorApi).message);
+      setConfirmando(false);
+      setOcupado(false);
+    }
+  }
+
+  const guardar = () =>
+    enviar(() =>
+      api(objetivo ? conEmpresa(`/api/admin/objetivos/${objetivo.id}`, empresa) : conEmpresa("/api/admin/objetivos", empresa), {
+        method: objetivo ? "PUT" : "POST",
+        json: { nombre, fecha_inicio: inicio, fecha_termino: termino, personas: [...personas] },
+      }),
+    );
+  const eliminar = () => enviar(() => api(conEmpresa(`/api/admin/objetivos/${objetivo!.id}`, empresa), { method: "DELETE" }));
+
+  function alternar(id: string) {
+    setPersonas((s) => {
+      const n = new Set(s);
+      if (n.has(id)) n.delete(id);
+      else n.add(id);
+      return n;
+    });
+  }
 
   return (
-    <div>
-      <div className="mb-6 grid grid-cols-2 gap-4 xl:grid-cols-4">
-        {resumen.map(([t, n, Icono, tono]) => (
-          <div key={t} className="tarjeta flex flex-col items-start gap-3 p-4 sm:flex-row sm:items-center sm:gap-4 sm:p-5">
-            <span className={cx("flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl sm:h-12 sm:w-12", tono)}>
-              <Icono size={22} />
-            </span>
-            <div>
-              <p className="text-3xl font-bold text-tinta">{n}</p>
-              <p className="text-sm text-tinta-3">{t}</p>
+    <div
+      className="fixed inset-0 z-50 flex items-end justify-center bg-tinta/30 backdrop-blur-sm sm:items-center sm:p-4"
+      onClick={onCerrar}
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="titulo-objetivo"
+    >
+      <form
+        onClick={(e) => e.stopPropagation()}
+        onSubmit={(e) => {
+          e.preventDefault();
+          guardar();
+        }}
+        className="max-h-[92dvh] w-full max-w-lg animate-subir space-y-4 overflow-y-auto rounded-t-[2rem] bg-superficie p-6 shadow-tarjeta sm:rounded-[2rem]"
+      >
+        <div className="flex items-center gap-3">
+          <span className="flex h-12 w-12 items-center justify-center rounded-full bg-pastel-azul text-indigo">
+            <Target size={22} />
+          </span>
+          <h3 id="titulo-objetivo" className="flex-1 text-lg font-semibold text-tinta">
+            {objetivo ? "Editar objetivo" : "Nuevo objetivo"}
+          </h3>
+          <button type="button" onClick={onCerrar} aria-label="Cerrar" className="boton-icono h-11 w-11">
+            <X size={18} />
+          </button>
+        </div>
+
+        <div>
+          <label htmlFor="obj-nombre" className="etiqueta">Nombre</label>
+          <input id="obj-nombre" className="campo" maxLength={120} value={nombre} onChange={(e) => setNombre(e.target.value)} autoFocus />
+        </div>
+        <div className="grid grid-cols-2 gap-3">
+          <div>
+            <label htmlFor="obj-inicio" className="etiqueta">Inicio</label>
+            <input id="obj-inicio" type="date" className="campo" value={inicio} onChange={(e) => setInicio(e.target.value)} />
+          </div>
+          <div>
+            <label htmlFor="obj-termino" className="etiqueta">Término</label>
+            <input id="obj-termino" type="date" className="campo" value={termino} min={inicio} onChange={(e) => setTermino(e.target.value)} />
+          </div>
+        </div>
+
+        <fieldset>
+          <legend className="etiqueta">A quién afecta</legend>
+          <div className="flex flex-wrap gap-2">
+            {equipo.map((p) => (
+              <button
+                key={p.id}
+                type="button"
+                aria-pressed={personas.has(p.id)}
+                onClick={() => alternar(p.id)}
+                className={cx(
+                  "flex min-h-11 items-center gap-2 rounded-full border-2 px-4 text-sm font-semibold text-tinta",
+                  personas.has(p.id) ? "border-indigo bg-indigo-suave" : "border-linea bg-superficie",
+                )}
+              >
+                <Punto color={p.color} />
+                {p.nombre}
+              </button>
+            ))}
+          </div>
+        </fieldset>
+
+        {error && (
+          <p role="alert" className="rounded-2xl bg-error-fondo px-4 py-2.5 text-sm text-error-tinta">
+            {error}
+          </p>
+        )}
+
+        <div className="flex flex-wrap items-center gap-2">
+          <button type="submit" disabled={ocupado} className="boton-primario !w-auto min-h-11 !py-3">
+            {ocupado && !confirmando && <LoaderCircle size={18} className="animate-spin" />}
+            Guardar
+          </button>
+          <button type="button" onClick={onCerrar} disabled={ocupado} className="boton-suave min-h-11">
+            Cancelar
+          </button>
+          {objetivo && !confirmando && (
+            <button
+              type="button"
+              onClick={() => setConfirmando(true)}
+              disabled={ocupado}
+              className="ml-auto inline-flex min-h-11 items-center gap-1.5 rounded-full px-3 text-sm font-semibold text-error-tinta"
+            >
+              <Trash2 size={16} /> Eliminar objetivo
+            </button>
+          )}
+        </div>
+
+        {objetivo && confirmando && (
+          <div className="space-y-2 rounded-2xl bg-error-fondo p-4">
+            <p className="text-sm text-error-tinta">
+              Se eliminará «{objetivo.nombre}» con todas sus subtareas. Esta acción no se puede deshacer.
+            </p>
+            <div className="flex gap-2">
+              <button type="button" onClick={eliminar} disabled={ocupado} className="inline-flex min-h-11 items-center gap-2 rounded-full bg-error-tinta px-4 text-sm font-semibold text-white disabled:opacity-50">
+                {ocupado && <LoaderCircle size={16} className="animate-spin" />}
+                Sí, eliminar
+              </button>
+              <button type="button" onClick={() => setConfirmando(false)} disabled={ocupado} className="boton-suave min-h-11">
+                No, conservar
+              </button>
             </div>
           </div>
-        ))}
-      </div>
-
-      <Aviso aviso={aviso} />
-      <Cargando cargando={cargando && !datos} error={error} />
-      {datos && filas.length === 0 && (
-        <Vacio>
-          {alcance === "mios"
-            ? "No supervisas a nadie en esta empresa. Cambia a «Todo el equipo» o asigna supervisión en Equipo."
-            : "Esta empresa aún no tiene integrantes activos."}
-        </Vacio>
-      )}
-
-      <div className="grid gap-4 xl:grid-cols-2">
-        {filas.map((f) => (
-          <article key={f.id} className="tarjeta flex flex-col p-5">
-            <div className="flex flex-wrap items-start gap-3 sm:flex-nowrap">
-              <Avatar nombre={f.nombre} tamano={46} />
-              <div className="min-w-0 flex-1">
-                <p className="font-semibold text-tinta">{f.nombre}</p>
-                <p className="truncate text-sm text-tinta-3">{f.email}</p>
-              </div>
-              <div className="flex w-full items-center justify-between gap-2 sm:w-auto sm:flex-col sm:items-end sm:gap-1.5">
-                <Insignia tono={TONO_PRIORIDAD[f.prioridad]} icono={f.prioridad <= 2}>
-                  {f.motivo}
-                </Insignia>
-                <span className="text-xs text-tinta-3">
-                  Say-Do 14d{" "}
-                  <b className={cx("font-semibold", f.saydo_14d === null ? "text-tinta-3" : f.saydo_14d >= 70 ? "text-ok-tinta" : "text-alerta-tinta")}>
-                    {f.saydo_14d === null ? "—" : `${f.saydo_14d}%`}
-                  </b>
-                </span>
-              </div>
-            </div>
-
-            <div className="mt-4 rounded-2xl bg-suave p-4 text-sm">
-              <p className="mb-2">
-                <UltimaJornada f={f} hoy={datos?.hoy ?? ""} />
-              </p>
-              {f.ultima && f.ultima.tareas.length > 0 && (
-                <ul className="max-h-80 space-y-1.5 overflow-y-auto pr-1">
-                  {f.ultima.tareas.map((t, i) => (
-                    <li key={i} className="flex items-start gap-2">
-                      <span
-                        className={cx(
-                          "mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full",
-                          t.estado === "completado" ? "bg-tinta text-white" : "bg-superficie ring-2 ring-tinta/15",
-                        )}
-                      >
-                        {t.estado === "completado" && <Check size={12} strokeWidth={3} />}
-                      </span>
-                      <span className="text-tinta-2">
-                        <span className="font-mono text-xs font-semibold text-indigo-tinta">{t.proyectos.join(" · ")}</span> {t.descripcion}
-                        {t.motivo_pendiente && <span className="block text-xs text-alerta-tinta">↳ {t.motivo_pendiente}</span>}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              )}
-              {f.no_disponible_hoy && (
-                <p className="mt-2 flex items-center gap-1.5 text-xs text-indigo-tinta">
-                  <CalendarOff size={13} /> No disponible hoy
-                  {f.no_disponible_hoy.motivo && <span className="text-tinta-3">· {f.no_disponible_hoy.motivo}</span>}
-                </p>
-              )}
-              {!f.no_disponible_hoy && (
-                <div className="mt-2">
-                  <NuevoObjetivo key={`${f.id}:${proyectos.length}`} f={f} hoy={datos?.hoy ?? ""} empresa={empresa} proyectos={proyectos} ocupado={ocupado} ejecutar={ejecutar} onListo={recargar} />
-                </div>
-              )}
-            </div>
-
-            <TareasPersona f={f} empresa={empresa} ocupado={ocupado} ejecutar={ejecutar} onListo={recargar} />
-
-            {f.bloqueos.length > 0 && (
-              <div className="mt-3 space-y-2">
-                {f.bloqueos.map((b) => {
-                  const d = diaCorto(b.fecha);
-                  return (
-                    <div key={b.bitacora_id} className="flex flex-wrap items-start gap-3 rounded-2xl bg-pastel-rosa p-4">
-                      <LifeBuoy size={18} className="mt-0.5 shrink-0 text-error" />
-                      <div className="min-w-0 flex-1 basis-48">
-                        <p className="text-xs font-semibold uppercase text-error-tinta">
-                          Bloqueo · {d.dia} {d.num} {d.mes}
-                        </p>
-                        <p className="mt-0.5 text-sm text-tinta">{b.texto}</p>
-                      </div>
-                      <button
-                        type="button"
-                        disabled={ocupado !== null}
-                        onClick={() =>
-                          ejecutar(b.bitacora_id, async () => {
-                            await api(conEmpresa(`/api/admin/bloqueos/${b.bitacora_id}`, empresa), { method: "POST" });
-                            await recargar();
-                            return `Bloqueo de ${f.nombre} marcado como resuelto.`;
-                          })
-                        }
-                        className="ml-auto inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full bg-superficie px-3 py-1.5 text-xs font-semibold text-tinta shadow-sm hover:bg-ok-fondo hover:text-ok-tinta disabled:opacity-50"
-                      >
-                        {ocupado === b.bitacora_id ? <LoaderCircle size={13} className="animate-spin" /> : <Check size={13} />}
-                        Marcar resuelto
-                      </button>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </article>
-        ))}
-      </div>
-      {filas.some((f) => f.prioridad <= 2) && (
-        <p className="mt-5 flex items-center gap-1.5 text-xs text-tinta-3">
-          <AlertTriangle size={13} /> Orden: bloqueos sin resolver → Say-Do 14 días bajo 70% → no disponibles hoy → resto.
-        </p>
-      )}
+        )}
+      </form>
     </div>
   );
 }

@@ -1,12 +1,10 @@
 "use client";
 
 import {
-  CalendarRange,
   ChartGantt,
   ChevronRight,
   FolderKanban,
   KeyRound,
-  LayoutList,
   MessagesSquare,
   Lightbulb,
   Receipt,
@@ -21,22 +19,18 @@ import Marca from "@/components/Marca";
 import { Avatar } from "@/components/ui";
 import { cx } from "@/lib/cliente";
 import Administradores from "./Administradores";
-import Capacidad from "./Capacidad";
 import ChatGerencia from "./ChatGerencia";
 import ModulosPropuestos from "./ModulosPropuestos";
 import Compras from "./Compras";
 import Equipo from "./Equipo";
 import Proyectos from "./Proyectos";
 import Standup from "./Standup";
-import StandupGantt from "./StandupGantt";
 import type { Alcance, EmpresaPublica, Yo } from "./comun";
 
-export type Vista = "standup" | "gantt" | "capacidad" | "compras" | "equipo" | "proyectos" | "admins" | "chat" | "propuestos";
+export type Vista = "standup" | "compras" | "equipo" | "proyectos" | "admins" | "chat" | "propuestos";
 
 const VISTAS: { clave: Vista; titulo: string; corto: string; icono: typeof Users; conAlcance?: boolean }[] = [
-  { clave: "standup", titulo: "Standup", corto: "Standup", icono: LayoutList, conAlcance: true },
-  { clave: "gantt", titulo: "Carta Gantt", corto: "Gantt", icono: ChartGantt, conAlcance: true },
-  { clave: "capacidad", titulo: "Disponibilidad 14 días", corto: "Agenda", icono: CalendarRange, conAlcance: true },
+  { clave: "standup", titulo: "Standup", corto: "Standup", icono: ChartGantt, conAlcance: true },
   { clave: "compras", titulo: "Compras", corto: "Compras", icono: Receipt, conAlcance: true },
   { clave: "equipo", titulo: "Equipo", corto: "Equipo", icono: Users },
   { clave: "proyectos", titulo: "Proyectos", corto: "Proyectos", icono: FolderKanban },
@@ -189,8 +183,6 @@ export default function AdminPanel({
           </div>
 
           {vista === "standup" && <Standup key={empresa} empresa={empresa} alcance={alcance} />}
-          {vista === "gantt" && <StandupGantt key={empresa} empresa={empresa} alcance={alcance} />}
-          {vista === "capacidad" && <Capacidad key={empresa} empresa={empresa} alcance={alcance} />}
           {vista === "compras" && <Compras key={empresa} empresa={empresa} alcance={alcance} />}
           {vista === "equipo" && <Equipo key={empresa} empresa={emp} yo={yo} />}
           {vista === "proyectos" && <Proyectos key={empresa} empresa={emp} hoy={hoy} />}
