@@ -154,7 +154,7 @@ export default function Standup({ empresa, alcance }: { empresa: string; alcance
         <li className="flex items-center gap-1.5"><span aria-hidden="true" className="h-3 w-5 rounded-full bg-persona-cielo" />Entregada</li>
         <li className="flex items-center gap-1.5"><span aria-hidden="true" className="h-3 w-5 rounded-full bg-atraso" />Días de atraso</li>
         <li className="flex items-center gap-1.5"><span aria-hidden="true" className="h-3 w-5 rounded-sm border border-linea bg-[#eef6f1]" />Fin de semana</li>
-        <li className="flex items-center gap-1.5"><span aria-hidden="true" className="h-3 w-5 rounded-sm border border-linea bg-[#ffe9c2]" />Feriado</li>
+        <li className="flex items-center gap-1.5"><span aria-hidden="true" className="h-3 w-5 rounded-sm border border-linea bg-amber-100" />Feriado</li>
       </ul>
 
       <Cargando cargando={cargando && !datos} error={error} />
@@ -267,9 +267,9 @@ export default function Standup({ empresa, alcance }: { empresa: string; alcance
 }
 
 const TARJETA_KPI: { clave: keyof Kpis; nombre: string; clases: string }[] = [
-  { clave: "ausentes", nombre: "Ausentes hoy", clases: "bg-persona-cielo-fondo text-[#075985]" },
-  { clave: "subtareas_atrasadas", nombre: "Subtareas atrasadas", clases: "bg-persona-rosa-fondo text-[#a3175a]" },
-  { clave: "con_bloqueo", nombre: "Con bloqueo", clases: "bg-persona-mango-fondo text-[#8a4b00]" },
+  { clave: "ausentes", nombre: "Ausentes hoy", clases: "bg-persona-cielo-fondo text-persona-cielo-tinta" },
+  { clave: "subtareas_atrasadas", nombre: "Subtareas atrasadas", clases: "bg-persona-rosa-fondo text-persona-rosa-tinta" },
+  { clave: "con_bloqueo", nombre: "Con bloqueo", clases: "bg-persona-mango-fondo text-persona-mango-tinta" },
   { clave: "objetivos_atrasados", nombre: "Objetivos atrasados", clases: "bg-pastel-lila text-pastel-lila-tinta" },
 ];
 
@@ -328,7 +328,7 @@ function Filtro({
                 : `${p.entregadas} de ${p.total} entregadas`}
           </span>
           {(p.atrasado || p.bloqueo) && (
-            <span className="block text-xs font-bold text-[#b42318]">{[p.atrasado && "Atrasado", p.bloqueo && "Bloqueo"].filter(Boolean).join(" · ")}</span>
+            <span className="block text-xs font-bold text-error-tinta">{[p.atrasado && "Atrasado", p.bloqueo && "Bloqueo"].filter(Boolean).join(" · ")}</span>
           )}
         </button>
       ))}
@@ -363,7 +363,7 @@ function Pista({ datos, centrada, children }: { datos: Datos; centrada?: boolean
             key={f}
             aria-hidden="true"
             className="absolute bottom-0 top-0"
-            style={{ left: `${i * ANCHO_DIA}%`, width: `${ANCHO_DIA}%`, background: fer ? "#ffe9c2" : "#eef6f1" }}
+            style={{ left: `${i * ANCHO_DIA}%`, width: `${ANCHO_DIA}%`, background: fer ? "var(--color-amber-100)" : "#eef6f1" }}
           />
         ) : null;
       })}
@@ -413,7 +413,7 @@ function Cabecera({ datos }: { datos: Datos }) {
               title={nombre ? `Feriado: ${nombre}` : undefined}
               className={cx(
                 "flex flex-col py-1.5 text-center text-[11px] leading-tight",
-                f === datos.hoy ? "font-bold text-marca-tinta" : nombre ? "font-semibold text-[#8a4b00]" : finde ? "font-medium text-[#5b7368]" : "font-semibold text-tinta-2",
+                f === datos.hoy ? "font-bold text-marca-tinta" : nombre ? "font-semibold text-amber-700" : finde ? "font-medium text-[#5b7368]" : "font-semibold text-tinta-2",
               )}
             >
               <span>{INICIALES[diaSemana(f)]}</span>
@@ -840,7 +840,7 @@ function DialogoObjetivo({
         className="max-h-[92dvh] w-full max-w-lg animate-subir space-y-4 overflow-y-auto rounded-t-[2rem] bg-superficie p-6 shadow-tarjeta sm:rounded-[2rem]"
       >
         <div className="flex items-center gap-3">
-          <span className="flex h-12 w-12 items-center justify-center rounded-full bg-pastel-azul text-[#1d5f99]">
+          <span className="flex h-12 w-12 items-center justify-center rounded-full bg-pastel-azul text-pastel-azul-tinta">
             <Target size={22} />
           </span>
           <h3 id="titulo-objetivo" className="flex-1 text-lg font-semibold text-tinta">

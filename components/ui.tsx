@@ -3,11 +3,11 @@ import { AlertTriangle, CircleCheck, CircleX, Minus } from "lucide-react";
 import { cx } from "@/lib/cliente";
 
 const AVATAR = [
-  "bg-pastel-azul text-[#1d5f99]",
+  "bg-pastel-azul text-pastel-azul-tinta",
   "bg-pastel-lila text-pastel-lila-tinta",
-  "bg-pastel-durazno text-[#8a4b0b]",
-  "bg-pastel-rosa text-[#9b2550]",
-  "bg-pastel-menta text-[#14684a]",
+  "bg-pastel-durazno text-pastel-durazno-tinta",
+  "bg-pastel-rosa text-pastel-rosa-tinta",
+  "bg-pastel-menta text-pastel-menta-tinta",
 ];
 
 function hash(s: string) {

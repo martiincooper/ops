@@ -95,7 +95,7 @@ export default function CalendarioRango({ desde, hasta, feriados, hoy, inicio, f
         Solo puedes elegir días dentro del objetivo ({fechaCorta(desde)} al {fechaCorta(hasta)}). Los fines de semana van en gris y los feriados en naranja; también se pueden elegir.
       </p>
       {fer.size > 0 && (
-        <p className="m-0 rounded-[10px] bg-persona-mango-fondo px-2.5 py-1.5 text-xs font-semibold" style={{ color: "#6e3c00" }}>
+        <p className="m-0 rounded-[10px] bg-persona-mango-fondo px-2.5 py-1.5 text-xs font-semibold text-persona-mango-tinta">
           Feriado: {[...fer].map(([f, nombre]) => `${fechaCorta(f).split(" ").slice(0, 2).join(" ")}, ${nombre}`).join("; ")}
         </p>
       )}

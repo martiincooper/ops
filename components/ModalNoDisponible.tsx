@@ -79,7 +79,7 @@ export default function ModalNoDisponible({ hoy, dias, onCambio, onCerrar }: Pro
       >
         <div className="mx-auto -mt-2 mb-1 h-1.5 w-12 rounded-full bg-linea sm:hidden" />
         <div className="flex items-center gap-3">
-          <span className="flex h-12 w-12 items-center justify-center rounded-full bg-pastel-azul text-[#1d5f99]">
+          <span className="flex h-12 w-12 items-center justify-center rounded-full bg-pastel-azul text-pastel-azul-tinta">
             <CalendarOff size={22} />
           </span>
           <h3 id="titulo-nd" className="flex-1 text-lg font-semibold text-tinta">

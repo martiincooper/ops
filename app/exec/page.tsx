@@ -472,7 +472,7 @@ export default async function Exec({ searchParams }: { searchParams: Promise<{ e
           <Tile
             href="#plazo"
             icono={Clock}
-            tono="bg-pastel-azul text-[#1d5f99]"
+            tono="bg-pastel-azul text-pastel-azul-tinta"
             chip={<Chip e={tiempo.estado} />}
             valor={tiempo.en_desarrollo ? `${tiempo.en_plazo}/${tiempo.en_desarrollo}` : "—"}
             etiqueta="a tiempo para su entrega"
@@ -815,7 +815,7 @@ export default async function Exec({ searchParams }: { searchParams: Promise<{ e
         </Seccion>
 
         {/* ── 3. Concepto → cliente: línea de tiempo */}
-        <Seccion id="plazo" icono={Clock} tono="bg-pastel-azul text-[#1d5f99]" titulo="Concepto → cliente" chip={<Chip e={tiempo.estado} />}>
+        <Seccion id="plazo" icono={Clock} tono="bg-pastel-azul text-pastel-azul-tinta" titulo="Concepto → cliente" chip={<Chip e={tiempo.estado} />}>
           {proyectosT.length === 0 ? (
             <p className="text-sm text-tinta-3">Sin proyectos en desarrollo.</p>
           ) : (
