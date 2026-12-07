@@ -1,6 +1,6 @@
-import { fechaNegocio } from "./tiempo";
 // Utilidades para componentes cliente.
 import type { SubtareaBorrada } from "./gantt";
+import { fechaNegocio } from "./tiempo";
 
 export class ErrorApi extends Error {
   constructor(public status: number, message: string, public datos: Record<string, unknown> = {}) {

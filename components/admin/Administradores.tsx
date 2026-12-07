@@ -6,6 +6,7 @@ import { ConfirmarEnLinea } from "@/components/ConfirmarEnLinea";
 import { Avatar } from "@/components/ui";
 import { api, cx } from "@/lib/cliente";
 import { NombreEditable } from "./NombreEditable";
+import { instanteAlmacenado } from "@/lib/tiempo";
 import { Aviso, AvisoFila, Cargando, fechaHora, useAccion, useDatos, type Yo } from "./comun";
 
 interface Admin {
@@ -22,7 +23,7 @@ interface Admin {
 
 function estado(a: Admin) {
   if (!a.activo) return { texto: "Desactivado", clase: "text-tinta-3 bg-suave" };
-  if (a.bloqueado_hasta && new Date(a.bloqueado_hasta) > new Date()) return { texto: "Bloqueado", clase: "text-error-tinta bg-error-fondo" };
+  if (a.bloqueado_hasta && instanteAlmacenado(a.bloqueado_hasta) > new Date()) return { texto: "Bloqueado", clase: "text-error-tinta bg-error-fondo" };
   if (a.debe_cambiar_pin) return { texto: "Sin primer ingreso", clase: "text-alerta-tinta bg-alerta-fondo" };
   return { texto: "Activo", clase: "text-ok-tinta bg-ok-fondo" };
 }
