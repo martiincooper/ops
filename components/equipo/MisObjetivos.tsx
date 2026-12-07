@@ -19,12 +19,12 @@ interface Datos {
 
 // Clases completas para que Tailwind las vea.
 const BARRA: Record<ColorPersona, string> = {
-  cielo: "border-persona-cielo bg-persona-cielo-fondo",
-  mango: "border-persona-mango bg-persona-mango-fondo",
-  rosa: "border-persona-rosa bg-persona-rosa-fondo",
-  menta: "border-persona-menta bg-persona-menta-fondo",
-  violeta: "border-persona-violeta bg-persona-violeta-fondo",
-  lima: "border-persona-lima bg-persona-lima-fondo",
+  cielo: "border-persona-cielo bg-persona-cielo/45",
+  mango: "border-persona-mango bg-persona-mango/45",
+  rosa: "border-persona-rosa bg-persona-rosa/45",
+  menta: "border-persona-menta bg-persona-menta/45",
+  violeta: "border-persona-violeta bg-persona-violeta/45",
+  lima: "border-persona-lima bg-persona-lima/45",
 };
 const SOLIDA: Record<ColorPersona, string> = {
   cielo: "border-persona-cielo bg-persona-cielo",
@@ -391,9 +391,10 @@ function Tarjeta({ o, d, abierta, onAlternar, onRecargar }: { o: ObjetivoPersona
             <span className={cx("rounded-full px-3 py-1", o.fase === "curso" ? "bg-marca text-white" : "bg-suave text-tinta-2")}>2 Marca lo listo</span>
           </div>
 
-          <div className="grid text-center text-[10px] font-semibold text-tinta-3" style={columnas} aria-hidden="true">
+          {/* La sangría iguala la del círculo de cada subtarea: así las columnas de días calzan con las pistas de abajo */}
+          <div className={cx("grid text-center text-[10px] font-semibold text-tinta-3", enCurso ? "pl-14" : "pl-9")} style={columnas} aria-hidden="true">
             {dias.map((f) => (
-              <span key={f} className={cx("py-0.5", fondoDia(f, feriados))}>{INICIAL[diaSemana(f)]}</span>
+              <span key={f} className={cx("py-0.5", f === d.hoy ? "rounded-sm bg-marca text-white" : fondoDia(f, feriados))}>{INICIAL[diaSemana(f)]}</span>
             ))}
           </div>
 
@@ -436,9 +437,9 @@ function Tarjeta({ o, d, abierta, onAlternar, onRecargar }: { o: ObjetivoPersona
                         {s.de_jefatura && ` · Agregada por ${s.creado_por_nombre}`}
                       </span>
                       {s.bloqueo && !s.hecha && <span className="mb-1.5 block break-words text-xs font-semibold text-tinta">No puedes avanzar: {s.bloqueo}</span>}
-                      <span className="relative grid h-6 overflow-hidden rounded-lg" style={columnas} aria-hidden="true">
+                      <span className="relative grid h-6 overflow-hidden rounded-lg bg-suave" style={columnas} aria-hidden="true">
                         {dias.map((f) => (
-                          <span key={f} className={cx(fondoDia(f, feriados), f === d.hoy && "rounded-sm outline outline-2 -outline-offset-2 outline-marca")} />
+                          <span key={f} className={cx(fondoDia(f, feriados), f === d.hoy && "shadow-[inset_2px_0_0_var(--color-marca)]")} />
                         ))}
                         <span
                           className={cx("absolute inset-y-1 rounded-md border", s.hecha ? SOLIDA[d.color] : BARRA[d.color])}
