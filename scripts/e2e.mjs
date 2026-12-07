@@ -832,7 +832,21 @@ async function main() {
     assert.equal(r.status, 200);
     assert.equal(r.datos.objetivos.find((x) => x.id === oid).fase, "curso");
     assert.deepEqual((await mis()).resumen.desglose, [{ nombre: "Ciclo completo", pendientes: 2 }]);
+    // bloqueo («No puedo avanzar»): solo el dueño; el admin lo ve; se quita al resolverlo
+    const bloq = (cl, id, bloqueo) => cl.pedir(`/api/subtareas/${id}`, { metodo: "PATCH", json: { bloqueo } });
+    const adminSub = async (id) => (await admin.pedir(q("/api/admin/objetivos", A) + "&desde=2026-11-23")).datos.objetivos.find((x) => x.id === oid).subtareas.find((x) => x.id === id);
+    assert.equal((await bloq(beto.cliente, a, "x")).status, 404);
+    assert.equal((await bloq(ana.cliente, a, "")).status, 200); // vacío limpia
+    assert.equal((await bloq(ana.cliente, a, "x".repeat(281))).status, 400);
+    assert.equal((await bloq(ana.cliente, a, "   Falta el módulo LoRa ")).status, 200);
+    assert.equal((await adminSub(a)).bloqueo, "Falta el módulo LoRa");
+    assert.equal((await mis()).objetivos.find((x) => x.id === oid).subtareas.find((x) => x.id === a).bloqueo, "Falta el módulo LoRa");
+    assert.equal((await bloq(ana.cliente, a, null)).status, 200);
+    assert.equal((await adminSub(a)).bloqueo, null);
+    assert.equal((await bloq(ana.cliente, a, "Otra vez")).status, 200);
     assert.equal((await patch(a, true)).status, 200);
+    assert.equal((await adminSub(a)).bloqueo, null); // marcarla hecha lo quita
+    assert.equal((await bloq(ana.cliente, a, "x")).status, 409); // hecha
     const rs = (await mis()).resumen;
     assert.deepEqual([rs.pendientes, rs.listas, rs.total, rs.pct], [1, 1, 2, 50]);
     assert.equal((await cerrar(oid)).status, 409);
@@ -845,6 +859,7 @@ async function main() {
     o = c.datos.objetivos.find((x) => x.id === oid);
     assert.deepEqual([o.fase, o.subtareas.every((x) => x.hecha), o.cerrado_en !== null], ["cerrado", true, true]);
     assert.equal((await patch(a, false)).status, 409);
+    assert.equal((await bloq(ana.cliente, b, "x")).status, 409); // cerrado
     assert.equal((await sub(oid, "Tarde", "2026-12-02", "2026-12-04")).status, 409);
     const ad = (await admin.pedir(q("/api/admin/objetivos", A) + "&desde=2026-11-23")).datos.objetivos.find((x) => x.id === oid);
     assert.deepEqual(ad.subtareas.map((x) => [x.nombre, x.hecha]), [["Uno", true], ["Dos", true]]);

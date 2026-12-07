@@ -384,6 +384,18 @@ export function marcarSubtarea(db: DB, id: string, usuario: { id: string; nombre
   else db.prepare("UPDATE subtareas SET hecha_en = NULL, hecha_por_nombre = NULL WHERE id = ?").run(id);
 }
 
+/** Declarar, cambiar o quitar el bloqueo («No puedo avanzar») de una subtarea propia sin hacer, con el objetivo en plan o curso. */
+export function cambiarBloqueoSubtarea(db: DB, id: string, usuarioId: string, bloqueo: string | null, ahora: string): void {
+  const objetivoId = subtareaPropia(db, id, usuarioId);
+  asignacion(db, objetivoId, usuarioId);
+  const s = db.prepare("SELECT hecha_en FROM subtareas WHERE id = ?").get(id) as { hecha_en: string | null };
+  if (s.hecha_en !== null) throw new ErrorGantt(409, "La subtarea ya está hecha");
+  const motivo = bloqueo === null ? "" : bloqueo.trim();
+  if (motivo.length > 280) throw new ErrorGantt(400, "El motivo admite hasta 280 caracteres");
+  if (motivo === "") db.prepare("UPDATE subtareas SET bloqueo = NULL, bloqueo_en = NULL WHERE id = ?").run(id);
+  else db.prepare("UPDATE subtareas SET bloqueo = ?, bloqueo_en = ? WHERE id = ?").run(motivo, ahora, id);
+}
+
 export interface ResumenObjetivos {
   pendientes: number;
   listas: number;
