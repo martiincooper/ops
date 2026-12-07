@@ -2,6 +2,7 @@
 
 import { AlertTriangle, Flag, History, LoaderCircle, Pencil, Trash2 } from "lucide-react";
 import { Fragment, useRef, useState } from "react";
+import { useBorrador } from "./borrador";
 import { api, clp, cx } from "@/lib/cliente";
 import { leerMonto, textoDeMonto } from "@/lib/montos";
 import { ConfirmarEnLinea } from "@/components/ConfirmarEnLinea";
@@ -382,11 +383,11 @@ export default function Proyectos({ empresa, hoy }: { empresa: EmpresaPublica; h
     limpiarAviso();
     setAbierto(abierto?.id === id && abierto.modo === modo ? null : { id, modo });
   };
-  const [codigo, setCodigo] = useState("");
-  const [nombre, setNombre] = useState("");
-  const [presupuesto, setPresupuesto] = useState("");
-  const [inicio, setInicio] = useState(hoy);
-  const [entrega, setEntrega] = useState("");
+  const [codigo, setCodigo] = useBorrador(`proyectos:${empresa.clave}:codigo`, "");
+  const [nombre, setNombre] = useBorrador(`proyectos:${empresa.clave}:nombre`, "");
+  const [presupuesto, setPresupuesto] = useBorrador(`proyectos:${empresa.clave}:presupuesto`, "");
+  const [inicio, setInicio] = useBorrador(`proyectos:${empresa.clave}:inicio`, hoy);
+  const [entrega, setEntrega] = useBorrador(`proyectos:${empresa.clave}:entrega`, "");
   const proyectos = datos?.proyectos ?? [];
 
   return (
