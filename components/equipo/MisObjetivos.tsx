@@ -2,7 +2,7 @@
 
 import { Check, ChevronDown, ListChecks, LoaderCircle, StickyNote, TriangleAlert } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { borradorCompleto } from "@/lib/calendario";
+import { borradorCambio, borradorCompleto, etiquetaDia, INICIAL_DIA } from "@/lib/calendario";
 import CalendarioRango from "./CalendarioRango";
 import { ErrorApi, api, cuerpoRestaurarSubtarea, cx } from "@/lib/cliente";
 import Toast, { type AvisoToast } from "../Toast";
@@ -48,7 +48,7 @@ const SOLIDA: Record<ColorPersona, string> = {
   uva: "border-persona-uva bg-persona-uva",
   oliva: "border-persona-oliva bg-persona-oliva",
 };
-const INICIAL = ["D", "L", "M", "M", "J", "V", "S"];
+const SECUNDARIO = "flex min-h-11 items-center justify-center gap-2 rounded-full border-2 border-persona-mango bg-superficie px-4 text-sm font-bold text-tinta disabled:opacity-50";
 
 /** Días de calendario de `desde` a `hasta`, ambos incluidos. */
 function diasInclusive(desde: string, hasta: string): number {
@@ -90,6 +90,14 @@ function BloqueoSubtarea({ id, bloqueo, onRecargar }: { id: string; bloqueo: str
   const [texto, setTexto] = useState(bloqueo ?? "");
   const [ocupado, setOcupado] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const areaRef = useRef<HTMLTextAreaElement>(null);
+  // El campo crece con el texto (mínimo 3 líneas).
+  useEffect(() => {
+    const a = areaRef.current;
+    if (!a) return;
+    a.style.height = "auto";
+    a.style.height = `${a.scrollHeight}px`;
+  }, [texto, escribiendo]);
   const icono = (
     <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-persona-mango text-tinta">
       <TriangleAlert size={18} aria-hidden="true" />
@@ -111,32 +119,38 @@ function BloqueoSubtarea({ id, bloqueo, onRecargar }: { id: string; bloqueo: str
 
   if (escribiendo)
     return (
-      <div className="flex flex-col gap-2.5 rounded-2xl border border-persona-mango bg-persona-mango-fondo p-3 text-tinta">
+      <form
+        onSubmit={(e) => { e.preventDefault(); if (!ocupado && texto.trim() !== "") guardar(texto.trim()); }}
+        className="flex flex-col gap-2.5 rounded-2xl border border-persona-mango bg-persona-mango-fondo p-3 text-tinta"
+      >
         <label htmlFor={`bloqueo-${id}`} className="flex items-center gap-2 text-sm font-bold">
           {icono}¿Qué te impide avanzar?
         </label>
-        <input
+        <textarea
           id={`bloqueo-${id}`}
-          className="campo bg-superficie"
+          ref={areaRef}
+          rows={3}
+          className="campo resize-none bg-superficie text-base sm:text-sm"
           value={texto}
           maxLength={280}
           placeholder="Ej.: no ha llegado el módulo LoRa"
           onChange={(e) => setTexto(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+              e.preventDefault();
+              e.currentTarget.form?.requestSubmit();
+            }
+          }}
         />
-        <p className="m-0 text-xs leading-snug">Tu jefatura lo verá en el Standup. La subtarea sigue en tu plan.</p>
+        <p className="m-0 text-xs leading-snug">Tu jefatura lo verá en el Standup. La subtarea sigue en tu plan. Enter envía; Shift+Enter agrega una línea.</p>
         {aviso}
-        <button
-          type="button"
-          disabled={ocupado || texto.trim() === ""}
-          onClick={() => guardar(texto.trim())}
-          className="flex min-h-11 items-center justify-center gap-2 rounded-full bg-persona-mango px-4 text-sm font-bold text-tinta disabled:opacity-50"
-        >
+        <button type="submit" disabled={ocupado || texto.trim() === ""} className={SECUNDARIO}>
           {ocupado && <LoaderCircle size={16} className="animate-spin" aria-hidden="true" />}Avisar a mi jefatura
         </button>
         <button type="button" disabled={ocupado} onClick={() => { setEscribiendo(false); setError(null); }} className="min-h-11 rounded-full text-sm font-semibold">
           Cancelar
         </button>
-      </div>
+      </form>
     );
 
   if (bloqueo)
@@ -146,7 +160,7 @@ function BloqueoSubtarea({ id, bloqueo, onRecargar }: { id: string; bloqueo: str
           {icono}
           <div className="min-w-0">
             <p className="m-0 text-sm font-bold">Avisaste que no puedes avanzar</p>
-            <p className="m-0 break-words text-sm">{bloqueo}</p>
+            <p className="m-0 whitespace-pre-line break-words text-sm">{bloqueo}</p>
             <p className="m-0 mt-1 text-xs">Tu jefatura ya lo ve en el Standup.</p>
           </div>
         </div>
@@ -155,7 +169,7 @@ function BloqueoSubtarea({ id, bloqueo, onRecargar }: { id: string; bloqueo: str
           type="button"
           disabled={ocupado}
           onClick={() => guardar(null)}
-          className="flex min-h-11 items-center justify-center gap-2 rounded-full bg-ok px-4 text-sm font-bold text-white disabled:opacity-50"
+          className={SECUNDARIO}
         >
           {ocupado && <LoaderCircle size={16} className="animate-spin" aria-hidden="true" />}Ya puedo avanzar
         </button>
@@ -180,10 +194,12 @@ function BloqueoSubtarea({ id, bloqueo, onRecargar }: { id: string; bloqueo: str
   );
 }
 
-function EditorSubtarea({ o, d, b, bloqueo, onBorrador, onRecargar, onCerrar, onBorrada }: {
+function EditorSubtarea({ o, d, b, original, bloqueo, onBorrador, onRecargar, onCerrar, onBorrada }: {
   o: ObjetivoPersona;
   d: Datos;
   b: Borrador;
+  /** Subtarea guardada que se edita; null si es nueva. */
+  original: Borrador | null;
   /** Bloqueo actual de la subtarea que se edita; null si no hay o si es una subtarea nueva. */
   bloqueo: string | null;
   onBorrador: (b: Borrador) => void;
@@ -195,6 +211,8 @@ function EditorSubtarea({ o, d, b, bloqueo, onBorrador, onRecargar, onCerrar, on
   const [ocupado, setOcupado] = useState(false);
   const nueva = b.id === null;
   const completo = borradorCompleto(b);
+  const puedeGuardar = completo && (nueva || !original || borradorCambio(b, original));
+  const formId = `subtarea-${b.id ?? "nueva"}`;
 
   async function ejecutar(accion: () => Promise<unknown>) {
     setOcupado(true);
@@ -210,6 +228,7 @@ function EditorSubtarea({ o, d, b, bloqueo, onBorrador, onRecargar, onCerrar, on
   }
   const cuerpo = { nombre: b.nombre.trim(), fecha_inicio: b.inicio, fecha_termino: b.fin };
   const guardar = () =>
+    puedeGuardar && !ocupado &&
     ejecutar(() =>
       nueva
         ? api(`/api/objetivos/${o.id}/subtareas`, { method: "POST", json: cuerpo })
@@ -218,35 +237,39 @@ function EditorSubtarea({ o, d, b, bloqueo, onBorrador, onRecargar, onCerrar, on
   const quitar = () => (nueva ? onCerrar() : ejecutar(async () => onBorrada((await api<{ subtarea: SubtareaBorrada }>(`/api/subtareas/${b.id}`, { method: "DELETE" })).subtarea)));
 
   return (
-    <div className="mt-2 flex flex-col gap-3 rounded-2xl bg-suave p-3">
-      <input
-        aria-label="Nombre de la subtarea"
-        className="campo"
-        value={b.nombre}
-        maxLength={120}
-        placeholder="Nombre de la subtarea"
-        onChange={(e) => onBorrador({ ...b, nombre: e.target.value })}
-      />
-      <CalendarioRango
-        desde={o.fecha_inicio}
-        hasta={o.fecha_termino}
-        feriados={d.feriados}
-        hoy={d.hoy}
-        inicio={b.inicio}
-        fin={b.fin}
-        onChange={(r) => onBorrador({ ...b, ...r })}
-      />
+    <div className="-mx-4 mt-2 flex flex-col gap-3 bg-suave py-3 sm:mx-0 sm:rounded-2xl sm:p-3 max-sm:[&>*:not(form)]:mx-3">
+      <form id={formId} onSubmit={(e) => { e.preventDefault(); guardar(); }} className="flex flex-col gap-3">
+        <input
+          aria-label="Nombre de la subtarea"
+          className="campo mx-3 w-auto text-base sm:mx-0 sm:w-full"
+          value={b.nombre}
+          maxLength={120}
+          placeholder="Nombre de la subtarea"
+          onChange={(e) => onBorrador({ ...b, nombre: e.target.value })}
+        />
+        <CalendarioRango
+          desde={o.fecha_inicio}
+          hasta={o.fecha_termino}
+          feriados={d.feriados}
+          hoy={d.hoy}
+          inicio={b.inicio}
+          fin={b.fin}
+          onChange={(r) => onBorrador({ ...b, ...r })}
+        />
+      </form>
       {!nueva && <BloqueoSubtarea id={b.id!} bloqueo={bloqueo} onRecargar={onRecargar} />}
       {error && <p role="alert" className="rounded-2xl bg-error-fondo px-4 py-2.5 text-sm text-error-tinta">{error}</p>}
-      <button type="button" className="boton-primario" disabled={!completo || ocupado} onClick={guardar}>
+      <button type="submit" form={formId} className="boton-primario" disabled={!puedeGuardar || ocupado}>
         {ocupado && <LoaderCircle size={18} className="animate-spin" aria-hidden="true" />}
         {nueva ? "Crear subtarea" : "Guardar cambios"}
       </button>
-      {!completo && (
+      {!completo ? (
         <p className="m-0 text-center text-xs leading-snug text-tinta-2">
           Completa el nombre y las dos fechas. {nueva ? "Si sales sin crearla, se descarta." : "Si sales sin guardar, la subtarea queda como estaba."}
         </p>
-      )}
+      ) : !puedeGuardar ? (
+        <p className="m-0 text-center text-xs leading-snug text-tinta-2">Cambia el nombre o las fechas para guardar.</p>
+      ) : null}
       <button type="button" disabled={ocupado} onClick={quitar} className="min-h-11 rounded-full text-sm font-semibold text-error-tinta disabled:opacity-50">
         {nueva ? "Descartar" : "Eliminar subtarea"}
       </button>
@@ -292,7 +315,8 @@ function Tarjeta({ o, d, abierta, onAlternar, onRecargar, onBorrada }: { o: Obje
     setConfirmando(null);
     return accion(() => api(`/api/objetivos/${o.id}/cerrar`, { method: "POST" }));
   };
-  const feriados = new Set(d.feriados.map((f) => f.fecha));
+  const nombresFeriado = new Map(d.feriados.map((f) => [f.fecha, f.nombre]));
+  const feriados = new Set(nombresFeriado.keys());
   const cerrado = o.fase === "cerrado";
   const atrasado = !cerrado && o.fecha_termino < d.hoy;
   const futuro = o.fecha_inicio > d.hoy;
@@ -391,7 +415,7 @@ function Tarjeta({ o, d, abierta, onAlternar, onRecargar, onBorrada }: { o: Obje
           {/* La sangría iguala la del círculo de cada subtarea: así las columnas de días calzan con las pistas de abajo */}
           <div className={cx("grid text-center text-[10px] font-semibold text-tinta-3", enCurso ? "pl-14" : "pl-9")} style={columnas} aria-hidden="true">
             {dias.map((f) => (
-              <span key={f} className={cx("py-0.5", f === d.hoy ? "rounded-sm bg-marca text-white" : fondoDia(f, feriados))}>{INICIAL[diaSemana(f)]}</span>
+              <span key={f} title={etiquetaDia(f, nombresFeriado.get(f))} className={cx("py-0.5", f === d.hoy ? "rounded-sm bg-marca text-white" : fondoDia(f, feriados))}>{INICIAL_DIA[diaSemana(f)]}</span>
             ))}
           </div>
 
@@ -420,7 +444,7 @@ function Tarjeta({ o, d, abierta, onAlternar, onRecargar, onBorrada }: { o: Obje
                       {!s.hecha && s.fecha_termino < d.hoy && (
                         <span className="mt-0.5 block text-xs font-bold text-error-tinta">Atrasada · {plural(diasEntre(s.fecha_termino, d.hoy), "día", "días")}</span>
                       )}
-                      {s.bloqueo && !s.hecha && <span className="mt-1 block break-words text-xs font-semibold text-tinta">No puedes avanzar: {s.bloqueo}</span>}
+                      {s.bloqueo && !s.hecha && <span className="mt-1 block whitespace-pre-line break-words text-xs font-semibold text-tinta">No puedes avanzar: {s.bloqueo}</span>}
                     </button>
                   </div>
                   {enCurso ? (
@@ -471,20 +495,28 @@ function Tarjeta({ o, d, abierta, onAlternar, onRecargar, onBorrada }: { o: Obje
                         <p className="m-0">Al marcarla lista se quita el aviso de bloqueo.</p>
                       </ConfirmarEnLinea>
                     )}
-                    {borrador?.id === s.id && (
-                      <EditorSubtarea key={s.id} o={o} d={d} b={borrador} bloqueo={s.bloqueo} onBorrador={setBorrador} onRecargar={onRecargar} onCerrar={() => setBorrador(null)} onBorrada={onBorrada} />
-                    )}
+                  </div>
+                  <div className="col-span-2 col-start-1 row-start-4">
+                  {borrador?.id === s.id && (
+                    <EditorSubtarea key={s.id} o={o} d={d} b={borrador} original={{ id: s.id, nombre: s.nombre, inicio: s.fecha_inicio, fin: s.fecha_termino }} bloqueo={s.bloqueo} onBorrador={setBorrador} onRecargar={onRecargar} onCerrar={() => setBorrador(null)} onBorrada={onBorrada} />
+                  )}
                   </div>
                 </li>
               ))}
             </ol>
           )}
 
+          <p className={cx("m-0 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-tinta-2", enCurso ? "pl-14" : "pl-9")}>
+            <span className="inline-flex items-center gap-1"><span className="h-3 w-3 rounded-sm bg-linea" aria-hidden="true" />Fin de semana</span>
+            <span className="inline-flex items-center gap-1"><span className="h-3 w-3 rounded-sm bg-alerta-fondo" aria-hidden="true" />Feriado</span>
+            <span className="inline-flex items-center gap-1"><span className="h-3 w-3 rounded-sm bg-marca" aria-hidden="true" />Hoy</span>
+          </p>
+
           {borrador?.id === null && (
-            <div className="rounded-2xl border border-linea p-3">
+            <div>
               <p className="m-0 text-sm font-semibold text-tinta">Subtarea nueva</p>
               <p className="m-0 text-xs text-tinta-3">Completa el nombre y las fechas para crearla</p>
-              <EditorSubtarea key="nueva" o={o} d={d} b={borrador} bloqueo={null} onBorrador={setBorrador} onRecargar={onRecargar} onCerrar={() => setBorrador(null)} onBorrada={onBorrada} />
+              <EditorSubtarea key="nueva" o={o} d={d} b={borrador} original={null} bloqueo={null} onBorrador={setBorrador} onRecargar={onRecargar} onCerrar={() => setBorrador(null)} onBorrada={onBorrada} />
             </div>
           )}
           {borrador?.id !== null && (
@@ -527,12 +559,15 @@ function Tarjeta({ o, d, abierta, onAlternar, onRecargar, onBorrada }: { o: Obje
             ref={botonPrincipal}
             type="button"
             className="boton-primario w-full"
-            disabled={!principal.activo || ocupado}
+            disabled={!principal.activo || ocupado || borrador?.id === null}
             onClick={() => setConfirmando((c) => (c ? null : enCurso ? "cerrar" : "comenzar"))}
           >
             {ocupado && <LoaderCircle size={18} className="animate-spin" aria-hidden="true" />}
             {principal.texto}
           </button>
+          {borrador?.id === null && principal.activo && (
+            <p className="m-0 text-center text-xs leading-snug text-tinta-2">Crea o descarta la subtarea nueva para {enCurso ? "cerrar" : "comenzar"}.</p>
+          )}
         </div>
       )}
     </li>
