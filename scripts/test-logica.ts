@@ -71,7 +71,7 @@ import {
 } from "../lib/chat/salas";
 
 import { cuentaDeRegistros, eliminarCuenta, idsHeredados, registrosDe } from "../lib/registros";
-import { desgloseRecurrente, partesPorProyecto, repartirMonto, repartirProporcional } from "../lib/reparto";
+import { desgloseRecurrente, ordenarPorCodigo, partesPorProyecto, repartirMonto, repartirProporcional } from "../lib/reparto";
 import { escalaCosto, rellenoCosto, TOPE_ESCALA_PCT } from "../lib/escala-costo";
 import { comprasPorPago, equipoActivo, gastosEmpresa, metricasExec } from "../lib/tableros";
 import { hashPin, motivoPinDebil, verificarPin } from "../lib/pin";
@@ -173,6 +173,8 @@ async function main() {
     assert.equal(textoDeMonto(150000, "CLP"), "150.000");
     assert.equal(textoDeMonto(123456, "USD"), "1.234,56");
     assert.equal(textoDeMonto(12050, "USD"), "120,50");
+    assert.equal(textoDeMonto(1550, "USD"), "15,50");
+    assert.equal(textoDeMonto(6030, "USD"), "60,30");
   });
 
   console.log("Carta Gantt: objetivos, personas y días hábiles");
@@ -619,6 +621,13 @@ async function main() {
     for (const [m, k] of [[1, 3], [99999, 7], [1234567, 4]]) {
       assert.equal(repartirMonto(m, k).reduce((x, y) => x + y, 0), m);
     }
+  });
+  await prueba("reparto igual: el peso que sobra va al primer proyecto en orden de código", () => {
+    const o = ordenarPorCodigo([{ id: "b", codigo: "GW-01" }, { id: "a", codigo: "ACR-02" }]);
+    assert.deepEqual(o.ids, ["a", "b"]);
+    assert.deepEqual(partesPorProyecto(90001, 0, null, 2), [45001, 45000]);
+    const c = ordenarPorCodigo([{ id: "b", codigo: "GW-01" }, { id: "a", codigo: "ACR-02" }], [10, 20]);
+    assert.deepEqual(c.pesos, [20, 10]);
   });
   await prueba("gerencia · costo vs estimación BOM: compras repartidas, rechazadas excluidas, tolerancia", () => {
     const d = dbNueva(); // p1 AETH-01: estimación 1.000.000

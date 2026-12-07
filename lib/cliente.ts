@@ -30,9 +30,9 @@ export async function api<T>(url: string, init: RequestInit & { json?: unknown }
 const fmtClp = new Intl.NumberFormat("es-CL", { style: "currency", currency: "CLP", maximumFractionDigits: 0 });
 export const clp = (n: number) => fmtClp.format(n);
 
-const fmtUsd = new Intl.NumberFormat("es-CL", { style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: 2 });
-/** "US$1.234,50" */
-export const usd = (n: number) => fmtUsd.format(n);
+const fmtUsd = new Intl.NumberFormat("es-CL", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+/** "US$ 1.234,50" */
+export const usd = (n: number) => `${n < 0 ? "-" : ""}US$ ${fmtUsd.format(Math.abs(n))}`;
 
 const fmtTasa = new Intl.NumberFormat("es-CL", { style: "currency", currency: "CLP", minimumFractionDigits: 2, maximumFractionDigits: 2 });
 /** Pesos por dólar: "$977,25" */
