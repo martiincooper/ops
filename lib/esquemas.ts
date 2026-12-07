@@ -197,7 +197,6 @@ export const esquemaAdminCambio = z.object({
 
 /** Tarea asignada: pendiente que no es objetivo del día; queda hasta marcarla hecha. */
 export const esquemaTareaNueva = z.object({ descripcion: texto(280) });
-export const esquemaTareaAdmin = esquemaTareaNueva.extend({ usuario_id: z.string().min(1) });
 export const esquemaTareaCambio = z.object({ completada: z.boolean() });
 
 export const esquemaValidacionGasto = z

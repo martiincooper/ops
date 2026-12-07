@@ -175,7 +175,7 @@ async function main() {
   });
   await prueba("roles: equipo y gerencia no entran a /admin ni a su API", async () => {
     assert.equal((await ana.cliente.pedir(q("/api/admin/usuarios", A))).status, 403);
-    assert.equal((await ggD.cliente.pedir(q("/api/admin/standup", D))).status, 403);
+    assert.equal((await ggD.cliente.pedir(q("/api/admin/objetivos", D))).status, 403);
     assert.equal((await ggA.cliente.pedir("/api/jornada")).status, 403);
     let r = await ana.cliente.pedir("/admin");
     assert.match(r.headers.get("location"), /\/checkin$/);
@@ -282,32 +282,17 @@ async function main() {
   });
 
   console.log("Tablero de jefatura");
+  const equipoDe = async (cl, emp, alc) => (await cl.pedir(q("/api/admin/objetivos", emp, `&alcance=${alc}`))).datos.equipo.map((p) => p.nombre).sort();
   await prueba("standup: 'mis supervisados' filtra por supervisor; 'todos' muestra la empresa completa", async () => {
-    const mios = (await admin.pedir(q("/api/admin/standup", A, "&alcance=mios"))).datos.filas.map((f) => f.email);
-    assert.deepEqual(mios, ["ana@aether-tech.dev"]);
-    const todos = (await admin.pedir(q("/api/admin/standup", A, "&alcance=todos"))).datos.filas.map((f) => f.email).sort();
-    assert.deepEqual(todos, ["ana@aether-tech.dev", "beto@aether-tech.dev"]);
-    const de2 = (await admin2.pedir(q("/api/admin/standup", A, "&alcance=mios"))).datos.filas.map((f) => f.email);
-    assert.deepEqual(de2, ["beto@aether-tech.dev"]);
-    const compartida = (await admin2.pedir(q("/api/admin/standup", D, "&alcance=mios"))).datos.filas.map((f) => f.email);
-    assert.deepEqual(compartida, ["dora@datasheq.com"]);
-  });
-  await prueba("standup: bloqueo primero; marcar resuelto (una sola vez)", async () => {
-    const filas = (await admin.pedir(q("/api/admin/standup", A, "&alcance=todos"))).datos.filas;
-    assert.equal(filas[0].email, "ana@aether-tech.dev");
-    assert.equal(filas[0].prioridad, 1);
-    const bid = filas[0].bloqueos[0].bitacora_id;
-    assert.equal((await admin.pedir(q(`/api/admin/bloqueos/${bid}`, D), { metodo: "POST" })).status, 404); // otra empresa
-    assert.equal((await admin.pedir(q(`/api/admin/bloqueos/${bid}`, A), { metodo: "POST" })).status, 200);
-    assert.equal((await admin.pedir(q(`/api/admin/bloqueos/${bid}`, A), { metodo: "POST" })).status, 404);
-    const despues = (await admin.pedir(q("/api/admin/standup", A, "&alcance=todos"))).datos.filas;
-    assert.equal(despues.find((f) => f.email === "ana@aether-tech.dev").bloqueos.length, 0);
+    assert.deepEqual(await equipoDe(admin, A, "mios"), ["Ana Rojas"]);
+    assert.deepEqual(await equipoDe(admin, A, "todos"), ["Ana Rojas", "Beto Díaz"]);
+    assert.deepEqual(await equipoDe(admin2, A, "mios"), ["Beto Díaz"]);
+    assert.equal((await equipoDe(admin2, D, "mios")).length, 1);
   });
   await prueba("cambiar supervisión (compartida / exclusiva)", async () => {
     let r = await admin.pedir(q(`/api/admin/usuarios/${beto.id}`, A), { metodo: "PATCH", json: { supervisores: [adminId, admin2Id] } });
     assert.equal(r.status, 200);
-    const mios = (await admin.pedir(q("/api/admin/standup", A, "&alcance=mios"))).datos.filas.map((f) => f.email).sort();
-    assert.deepEqual(mios, ["ana@aether-tech.dev", "beto@aether-tech.dev"]);
+    assert.deepEqual(await equipoDe(admin, A, "mios"), ["Ana Rojas", "Beto Díaz"]);
     r = await admin.pedir(q(`/api/admin/usuarios/${beto.id}`, A), { metodo: "PATCH", json: { supervisores: ["no-existe"] } });
     assert.equal(r.status, 400);
   });
@@ -355,15 +340,9 @@ async function main() {
     assert.equal(r.datos.tareas[1].motivo_pendiente, "Llega el lunes");
     r = await ines.cliente.pedir("/api/jornada", { metodo: "PATCH", json: { bloqueo: "Sin osciloscopio" } });
     assert.equal(r.status, 200, JSON.stringify(r.datos));
-    const fila = async () => (await admin.pedir(q("/api/admin/standup", A, "&alcance=todos"))).datos.filas.find((f) => f.email === "ines@aether-tech.dev");
-    let f = await fila();
-    assert.deepEqual([f.ultima.completadas, f.ultima.comprometidas, f.bloqueos.length], [3, 4, 1]);
-    assert.ok(f.ultima.tareas.some((x) => x.descripcion === "Medir ruido en ADC"), "el standup ve la edición");
-    assert.equal((await admin.pedir(q(`/api/admin/bloqueos/${f.bloqueos[0].bitacora_id}`, A), { metodo: "POST" })).status, 200);
-    await ines.cliente.pedir("/api/jornada", { metodo: "PATCH", json: { bloqueo: "Sin osciloscopio" } }); // mismo texto: sigue resuelto
-    assert.equal((await fila()).bloqueos.length, 0);
-    await ines.cliente.pedir("/api/jornada", { metodo: "PATCH", json: { bloqueo: "Ahora falta la fuente" } }); // nuevo: sin resolver
-    assert.equal((await fila()).bloqueos.length, 1);
+    r = await ines.cliente.pedir("/api/jornada");
+    assert.deepEqual([r.datos.tareas.filter((x) => x.estado === "completado").length, r.datos.tareas.length], [3, 4]);
+    assert.ok(r.datos.tareas.some((x) => x.descripcion === "Medir ruido en ADC"));
     // una jornada terminada conserva al menos un objetivo
     for (const x of t.slice(1)) assert.equal((await ines.cliente.pedir(`/api/jornada/objetivos/${x.id}`, { metodo: "DELETE" })).status, 200);
     assert.equal((await ines.cliente.pedir(`/api/jornada/objetivos/${t[0].id}`, { metodo: "DELETE" })).status, 400);
@@ -371,18 +350,12 @@ async function main() {
   });
 
   console.log("Días no disponibles y disponibilidad");
-  await prueba("día futuro no disponible aparece en la disponibilidad de 14 días; duplicado → 409", async () => {
+  await prueba("día futuro no disponible: duplicado → 409", async () => {
     let f = sumar(hoy, 1);
     while ([0, 6].includes(new Date(`${f}T12:00:00Z`).getUTCDay())) f = sumar(f, 1);
     assert.equal((await ana.cliente.pedir("/api/no-disponible", { metodo: "POST", json: { fecha: f, motivo: "Viaje" } })).status, 201);
     assert.equal((await ana.cliente.pedir("/api/no-disponible", { metodo: "POST", json: { fecha: f, dia_completo: true } })).status, 409);
     assert.equal((await ana.cliente.pedir("/api/no-disponible", { metodo: "POST", json: { fecha: sumar(hoy, -1) } })).status, 400);
-    const c = (await admin.pedir(q("/api/admin/capacidad", A, "&alcance=todos"))).datos;
-    const fila = c.filas.find((x) => x.nombre === "Ana Rojas");
-    assert.equal(fila.celdas.find((x) => x.fecha === f).estado, "no_disponible");
-    assert.equal(fila.celdas.find((x) => x.fecha === f).detalle, "Viaje");
-    assert.equal(c.dias.length, 14);
-    assert.ok(!("jornada" in c));
   });
   await prueba("no se marca no disponible un día con jornada; hoy no disponible bloquea comenzar hasta quitarlo", async () => {
     assert.equal((await beto.cliente.pedir("/api/no-disponible", { metodo: "POST", json: { fecha: hoy } })).status, 409);
@@ -392,20 +365,9 @@ async function main() {
     assert.equal(r.datos.no_disponible_hoy.motivo, "Otro cliente");
     const tareas = [{ proyecto_ids: [pD], descripcion: "a" }, { proyecto_ids: [pD], descripcion: "b" }];
     assert.equal((await dora.cliente.pedir("/api/jornada/comenzar", { metodo: "POST", json: { tareas } })).status, 409);
-    const st = (await admin.pedir(q("/api/admin/standup", D, "&alcance=todos"))).datos.filas.find((x) => x.email === "dora@datasheq.com");
-    assert.equal(st.prioridad, 3);
-    assert.equal(st.motivo, "No disponible hoy");
     const d = await dora.cliente.pedir(`/api/no-disponible/${r.datos.id}`, { metodo: "DELETE" });
     assert.equal(d.datos.fase, "sin_iniciar");
     assert.equal((await beto.cliente.pedir(`/api/no-disponible/${r.datos.id}`, { metodo: "DELETE" })).status, 404); // ajeno
-  });
-  await prueba("standup: última jornada sin horas y sin alerta por días sin jornada", async () => {
-    const filas = (await admin.pedir(q("/api/admin/standup", A, "&alcance=todos"))).datos.filas;
-    const b = filas.find((x) => x.email === "beto@aether-tech.dev");
-    assert.equal(b.ultima.estado, "en_curso");
-    assert.equal(b.ultima.tareas.length, 2);
-    assert.ok(!("dias_sin_registro_14d" in b) && !("hoy" in b));
-    assert.ok(!JSON.stringify(b.ultima).includes("checkin"));
   });
 
   console.log("Compras");
@@ -989,7 +951,7 @@ async function main() {
     assert.equal((await admin.pedir(`/api/admin/administradores/${adminId}`, { metodo: "PATCH", json: { activo: false } })).status, 400);
     assert.equal((await admin.pedir(`/api/admin/administradores/${adminId}`, { metodo: "DELETE" })).status, 400);
     assert.equal((await admin.pedir(`/api/admin/administradores/${admin2Id}`, { metodo: "DELETE" })).status, 200);
-    assert.equal((await admin2.pedir(q("/api/admin/standup", A))).status, 401);
+    assert.equal((await admin2.pedir(q("/api/admin/objetivos", A))).status, 401);
     const u = (await admin.pedir(q("/api/admin/usuarios", D))).datos.usuarios.find((x) => x.email === "dora@datasheq.com");
     assert.deepEqual(u.supervisores.map((s) => s.id), [adminId]);
   });
@@ -1144,37 +1106,20 @@ async function main() {
     assert.match(html, /Servidor e2e/);
     assert.match(html, /\/ año/);
   });
-  await prueba("objetivo desde el standup: comienza la jornada de hoy si no existe; luego lo agrega", async () => {
-    const o = { descripcion: "Enviar el paquete", proyecto_ids: [pA] };
-    assert.equal((await fer.cliente.pedir(q(`/api/admin/standup/${fer.id}/objetivos`, A), { metodo: "POST", json: o })).status, 403);
-    let r = await admin.pedir(q(`/api/admin/standup/${fer.id}/objetivos`, A), { metodo: "POST", json: o });
-    assert.equal(r.status, 201, JSON.stringify(r.datos));
-    assert.equal(r.datos.resultado, "jornada_creada");
-    r = await admin.pedir(q(`/api/admin/standup/${fer.id}/objetivos`, A), { metodo: "POST", json: { ...o, descripcion: "Revisar BOM" } });
-    assert.equal(r.datos.resultado, "agregado");
-    const e = (await fer.cliente.pedir("/api/jornada")).datos;
-    assert.equal(e.fase, "en_curso");
-    assert.deepEqual(e.tareas.map((t) => t.descripcion), ["Enviar el paquete", "Revisar BOM"]);
-    assert.equal((await admin.pedir(q("/api/admin/standup/no-existe/objetivos", A), { metodo: "POST", json: o })).status, 404);
-    assert.equal((await admin.pedir(q(`/api/admin/standup/${fer.id}/objetivos`, D), { metodo: "POST", json: o })).status, 404); // otra empresa
+  await prueba("rutas del standup antiguo y de la agenda: 404; la carta sigue en /api/admin/objetivos", async () => {
+    for (const [ruta, metodo] of [["/api/admin/standup", "GET"], [`/api/admin/standup/${fer.id}/objetivos`, "POST"], ["/api/admin/capacidad", "GET"], ["/api/admin/bloqueos/x", "POST"], ["/api/admin/tareas", "POST"], ["/api/admin/tareas/x", "DELETE"]]) {
+      assert.equal((await admin.pedir(q(ruta, A), { metodo, ...(metodo === "POST" ? { json: {} } : {}) })).status, 404, `${metodo} ${ruta}`);
+    }
+    for (const emp of [A, D]) assert.equal((await admin.pedir(q("/api/admin/objetivos", emp, "&alcance=todos"))).status, 200);
   });
-  await prueba("tareas asignadas: la jefatura y la persona las agregan; quedan hasta hechas; el standup las ve", async () => {
-    let r = await admin.pedir(q("/api/admin/tareas", A), { metodo: "POST", json: { usuario_id: fer.id, descripcion: "Pedirle a Ana las medidas" } });
+  await prueba("tareas asignadas: la persona las agrega; quedan hasta hechas", async () => {
+    let r = await fer.cliente.pedir("/api/tareas", { metodo: "POST", json: { descripcion: "Llamar al proveedor" } });
     assert.equal(r.status, 201, JSON.stringify(r.datos));
-    const asignada = r.datos.id;
-    r = await fer.cliente.pedir("/api/tareas", { metodo: "POST", json: { descripcion: "Llamar al proveedor" } });
-    assert.equal(r.status, 201, JSON.stringify(r.datos));
-    assert.deepEqual(r.datos.tareas_asignadas.map((t) => [t.descripcion, t.asignada]), [["Pedirle a Ana las medidas", true], ["Llamar al proveedor", false]]);
+    const asignada = r.datos.tareas_asignadas.find((t) => t.descripcion === "Llamar al proveedor").id;
     assert.equal((await ana.cliente.pedir(`/api/tareas/${asignada}`, { metodo: "PATCH", json: { completada: true } })).status, 404);
-    let fila = (await admin.pedir(q("/api/admin/standup", A, "&alcance=todos"))).datos.filas.find((f) => f.id === fer.id);
-    assert.equal(fila.tareas_abiertas.length, 2);
     r = await fer.cliente.pedir(`/api/tareas/${asignada}`, { metodo: "PATCH", json: { completada: true } });
     assert.equal(r.status, 200);
     assert.ok(r.datos.tareas_asignadas.find((t) => t.id === asignada).completada_en);
-    fila = (await admin.pedir(q("/api/admin/standup", A, "&alcance=todos"))).datos.filas.find((f) => f.id === fer.id);
-    assert.deepEqual(fila.tareas_abiertas.map((t) => t.descripcion), ["Llamar al proveedor"]);
-    assert.equal((await admin.pedir(q(`/api/admin/tareas/${fila.tareas_abiertas[0].id}`, A), { metodo: "DELETE" })).status, 200);
-    assert.equal((await admin.pedir(q("/api/admin/tareas", A), { metodo: "POST", json: { usuario_id: "no-existe", descripcion: "x" } })).status, 404);
   });
 
   // ── Portal gerencial (/gerencia): salas como chats grupales (solo texto), sin GITHUB_TOKEN

@@ -63,10 +63,10 @@ import {
   solicitudAbierta,
   vistaSala,
 } from "../lib/chat/salas";
-import { ErrorObjetivo, agregarObjetivo, agregarObjetivoJefatura, bitacoraEditable, comenzarJornada, cambiarBloqueo, cambiarObjetivo, quitarObjetivo } from "../lib/objetivos";
+import { ErrorObjetivo, agregarObjetivo, bitacoraEditable, comenzarJornada, cambiarBloqueo, cambiarObjetivo, quitarObjetivo } from "../lib/objetivos";
 import { cuentaDeRegistros, eliminarCuenta, idsHeredados } from "../lib/registros";
 import { partesPorProyecto, repartirMonto, repartirProporcional } from "../lib/reparto";
-import { capacidad, comprasPorPago, equipoActivo, gastosEmpresa, metricasExec, standup } from "../lib/tableros";
+import { comprasPorPago, equipoActivo, gastosEmpresa, metricasExec } from "../lib/tableros";
 import { hashPin, motivoPinDebil, verificarPin } from "../lib/pin";
 import { METAS_DEFECTO, esquemaMetas, guardarMetas, leerMetas } from "../lib/metas";
 import { fechaLocal, horaLocal, sumarDias } from "../lib/tiempo";
@@ -499,22 +499,6 @@ async function main() {
     assert.equal(empresaPorEmail("x@gmail.com"), undefined);
     assert.equal(empresaPorEmail("x@sub.aether-tech.dev"), undefined);
   });
-  await prueba("disponibilidad por días: no disponible, fin de semana, feriado; parciales antiguas se ignoran", () => {
-    const d = dbNueva();
-    d.prepare("INSERT INTO ausencias_ooo (id, usuario_id, fecha, dia_completo, hora_inicio, hora_fin) VALUES ('a','u1','2026-10-02',0,'14:00','17:00')").run();
-    d.prepare("INSERT INTO ausencias_ooo (id, usuario_id, fecha, dia_completo, motivo) VALUES ('b','u1','2026-10-05',1,'Viaje')").run();
-    const c = capacidad(d, hoy, equipoActivo(d), 14);
-    const celda = (f: string) => c.filas[0].celdas.find((x) => x.fecha === f)!;
-    assert.equal(celda("2026-10-01").estado, "disponible");
-    assert.equal(celda("2026-10-02").estado, "disponible");
-    assert.equal(celda("2026-10-03").estado, "fin_de_semana");
-    assert.equal(celda("2026-10-05").estado, "no_disponible");
-    assert.equal(celda("2026-10-05").detalle, "Viaje");
-    assert.equal(celda("2026-10-12").estado, "feriado");
-    // 9 días hábiles entre jue 1 y mié 14 (sin el feriado del 12) − 1 no disponible
-    assert.equal(c.filas[0].dias_disponibles, 8);
-    assert.equal(c.dias.find((x) => x.fecha === "2026-10-05")!.disponibles, 0);
-  });
   await prueba("reparto en partes iguales sin perder pesos", () => {
     assert.deepEqual(repartirMonto(100, 3), [34, 33, 33]);
     assert.deepEqual(repartirMonto(90000, 2), [45000, 45000]);
@@ -650,20 +634,6 @@ async function main() {
     assert.deepEqual(leerMetas(d), { tolerancia_costo_pct: 15 });
     assert.equal(metricasExec(d, hoy).metas.tolerancia_costo_pct, 15);
     assert.equal(esquemaMetas.safeParse({ tolerancia_costo_pct: 120 }).success, false);
-  });
-  await prueba("standup: bloqueo sin resolver va primero; resuelto deja de contar", () => {
-    const d = dbNueva();
-    d.prepare("INSERT INTO usuarios (id, nombre, email, rol, creado_en) VALUES ('u2','Beto','beto@aether.cl','team','2026-09-01T12:00:00.000Z')").run();
-    d.prepare("INSERT INTO bitacoras (id, usuario_id, fecha, checkin_manana, bloqueos) VALUES ('bx','u2','2026-09-30','2026-09-30T12:00:00Z','Falta stock')").run();
-    let s = standup(d, hoy, equipoActivo(d));
-    assert.equal(s[0].nombre, "Beto");
-    assert.equal(s[0].prioridad, 1);
-    assert.equal(s[0].ultima?.estado, "en_curso");
-    assert.equal(s[1].ultima, null); // Ana sin jornadas: sin alerta
-    assert.equal(s[1].prioridad, 4);
-    d.prepare("UPDATE bitacoras SET bloqueo_resuelto_en = '2026-10-01T12:00:00Z' WHERE id = 'bx'").run();
-    s = standup(d, hoy, equipoActivo(d));
-    assert.ok(s.every((f) => f.bloqueos.length === 0));
   });
 
   console.log("Migración v1 → v2 (compras simples, varios proyectos)");
@@ -1238,20 +1208,7 @@ async function main() {
     assert.throws(() => comenzarJornada(d, "u1", "2026-10-02", [], "2026-10-02T12:00:00Z"), /no disponible/);
     assert.throws(() => comenzarJornada(d, "u1", "2026-10-03", [{ descripcion: "a", proyecto_ids: ["nada"] }], "2026-10-03T12:00:00Z"), /no activo/);
   });
-  await prueba("objetivo de jefatura: comienza la jornada de hoy si no existe; si existe, lo agrega", () => {
-    const d = dbNueva();
-    bitacora(d, "2026-09-30", "c", "2026-09-30T20:00:00Z"); // la de ayer, terminada
-    const o = { descripcion: "Enviar el paquete", proyecto_ids: ["p1"] };
-    assert.equal(agregarObjetivoJefatura(d, "u1", o, MAX_OBJETIVOS, "2026-10-01", "2026-10-01T12:00:00Z"), "jornada_creada");
-    assert.equal(agregarObjetivoJefatura(d, "u1", { ...o, descripcion: "Otro" }, MAX_OBJETIVOS, "2026-10-01", "2026-10-01T13:00:00Z"), "agregado");
-    const hoy = d.prepare("SELECT id, checkout_tarde FROM bitacoras WHERE fecha = '2026-10-01'").get() as { id: string; checkout_tarde: string | null };
-    assert.equal(hoy.checkout_tarde, null);
-    assert.deepEqual((d.prepare("SELECT descripcion FROM tareas_diarias WHERE bitacora_id = ? ORDER BY orden").all(hoy.id) as { descripcion: string }[]).map((t) => t.descripcion), ["Enviar el paquete", "Otro"]);
-    d.prepare("INSERT INTO ausencias_ooo (id, usuario_id, fecha, dia_completo) VALUES ('x','u1','2026-10-02',1)").run();
-    d.prepare("UPDATE bitacoras SET checkout_tarde = '2026-10-01T20:00:00Z' WHERE id = ?").run(hoy.id);
-    assert.throws(() => agregarObjetivoJefatura(d, "u1", o, MAX_OBJETIVOS, "2026-10-02", "2026-10-02T12:00:00Z"), /no disponible/);
-  });
-  await prueba("tareas asignadas: quedan hasta hechas, no cuentan para el Say-Do, el standup las ve", () => {
+  await prueba("tareas asignadas: quedan hasta hechas, no cuentan para el Say-Do", () => {
     const d = dbNueva();
     d.prepare("INSERT INTO usuarios (id, nombre, email, rol) VALUES ('u2','Beto','beto@aether.cl','team')").run();
     const propia = crearTarea(d, "u1", "Enviar paquete", { id: "u1", nombre: "Ana" }, "2026-10-01T12:00:00Z");
@@ -1263,9 +1220,7 @@ async function main() {
     t = tareasAbiertas(d, "u1", "2026-10-03T13:00:00Z");
     assert.equal(t[1].completada_por_nombre, "Ana", "recién hecha: se ve tachada al final");
     assert.equal(tareasAbiertas(d, "u1", "2026-10-04T13:00:00Z").length, 1, "después desaparece");
-    const [fila] = standup(d, "2026-10-03", equipoActivo(d, new Set(["u1"])));
-    assert.deepEqual(fila.tareas_abiertas.map((x) => x.descripcion), ["Pedirle a Beto la info"]);
-    assert.equal(fila.saydo_14d, null);
+    assert.equal(calcularProgreso(d, "u1", "2026-10-03", "2026-09-01").saydo_14d, null);
     borrarTarea(d, asignada, null);
     assert.equal(tareasAbiertas(d, "u1", "2026-10-04T13:00:00Z").length, 0);
     crearTarea(d, "u2", "x", { id: "u2", nombre: "Beto" }, "2026-10-01T12:00:00Z");

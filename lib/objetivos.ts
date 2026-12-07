@@ -97,28 +97,6 @@ export function comenzarJornada(db: DB, usuarioId: string, hoy: string, tareas: 
   return "creada";
 }
 
-/**
- * Objetivo agregado por la jefatura desde el standup. Va a la jornada de hoy (en curso o terminada) o a la que la
- * persona dejó abierta; si no tiene ninguna, se le comienza la de hoy con ese objetivo (luego la persona la edita).
- */
-export function agregarObjetivoJefatura(db: DB, usuarioId: string, o: ObjetivoNuevo, max: number, hoy: string, ahora: string): "agregado" | "jornada_creada" {
-  const b = db.prepare("SELECT fecha, checkout_tarde FROM bitacoras WHERE usuario_id = ? ORDER BY fecha DESC LIMIT 1").get(usuarioId) as
-    | { fecha: string; checkout_tarde: string | null }
-    | undefined;
-  if (b && (b.fecha === hoy || !b.checkout_tarde)) {
-    agregarObjetivo(db, usuarioId, o, max, ahora);
-    return "agregado";
-  }
-  if (db.prepare("SELECT 1 FROM ausencias_ooo WHERE usuario_id = ? AND fecha = ? AND dia_completo = 1").get(usuarioId, hoy)) {
-    throw new ErrorObjetivo(409, "Esta persona marcó hoy como no disponible");
-  }
-  if (comenzarJornada(db, usuarioId, hoy, [o], ahora) === "ya_existia") {
-    agregarObjetivo(db, usuarioId, o, max, ahora); // otra petición la comenzó al mismo tiempo
-    return "agregado";
-  }
-  return "jornada_creada";
-}
-
 export function agregarObjetivo(db: DB, usuarioId: string, o: ObjetivoNuevo, max: number, ahora: string): string {
   const b = exigirEditable(db, usuarioId);
   exigirProyectosActivos(db, o.proyecto_ids);
