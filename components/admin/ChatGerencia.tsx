@@ -33,6 +33,7 @@ interface Fila {
 }
 
 interface Datos {
+  resumen: { terminadas: number; pendientes: number; guardadas: number };
   salas: EstadoSala[];
   archivadas: Modulo[];
   /** Nombre de cada sala (también las archivadas), para el historial. */
@@ -112,8 +113,7 @@ export default function ChatGerencia() {
   const historial = datos.historial.filter(
     (f) => (filtro === "todos" || f.sala === filtro) && (filtroEstado === "todos" || f.estado_issue === filtroEstado),
   );
-  const terminadas = datos.historial.filter((f) => f.estado === "terminada");
-  const pendientes = terminadas.filter((f) => !f.issue_url);
+  const { terminadas, pendientes, guardadas } = datos.resumen;
 
   return (
     <div className="space-y-6">
@@ -151,18 +151,24 @@ export default function ChatGerencia() {
       <EditorSalas salas={datos.salas} archivadas={datos.archivadas} recargar={recargar} />
 
       <div>
-        <div className="grid gap-3 sm:grid-cols-3">
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
           <div className="tarjeta p-4">
             <p className="text-3xl font-bold text-tinta">{datos.salas.filter((s) => s.abierta).length}/{datos.salas.length}</p>
             <p className="text-sm text-tinta-3">salas con una solicitud abierta</p>
           </div>
           <div className="tarjeta p-4">
-            <p className="text-3xl font-bold text-tinta">{terminadas.length}</p>
+            <p className="text-3xl font-bold text-tinta">{terminadas}</p>
             <p className="text-sm text-tinta-3">solicitudes terminadas</p>
           </div>
           <div className="tarjeta p-4">
-            <p className={cx("text-3xl font-bold", pendientes.length ? "text-alerta-tinta" : "text-tinta")}>{pendientes.length}</p>
+            <p className={cx("text-3xl font-bold", pendientes ? "text-alerta-tinta" : "text-tinta")}>{pendientes}</p>
             <p className="text-sm text-tinta-3">Issues pendientes de envío</p>
+          </div>
+          <div className="tarjeta p-4" data-guardadas>
+            <p className="text-3xl font-bold text-tinta">{guardadas}</p>
+            <p className="text-sm text-tinta-3">
+              {guardadas === 1 ? "especificación guardada" : "especificaciones guardadas"} en módulos propuestos
+            </p>
           </div>
         </div>
       </div>
@@ -196,11 +202,13 @@ export default function ChatGerencia() {
                     <span className="chip bg-suave text-tinta-2">Sin solicitud</span>
                   )}
                 </div>
-                <p className="truncate text-xs text-tinta-3">
+                <p className="text-xs text-tinta-3">
                   {s.repo ? (
                     <>
                       Repositorio: <code>{s.repo}</code>
                     </>
+                  ) : s.estado_modulo === "propuesto" ? (
+                    "Módulo propuesto: los gerentes pueden conversar; se activa al vincular un repositorio"
                   ) : (
                     "Sin repositorio verificado: en el portal sale como «Próximamente»"
                   )}
@@ -251,6 +259,11 @@ export default function ChatGerencia() {
           </p>
         )}
 
+        <p className="mb-3 text-xs text-tinta-3" data-leyenda-solicitud>
+          <b className="font-semibold text-tinta-2">Terminada:</b> la entrevista llegó a su resumen y el requerimiento quedó registrado.{" "}
+          <b className="font-semibold text-tinta-2">Cerrada:</b> la conversación se cerró sin terminar y no se envió nada.
+        </p>
+
         {historial.length === 0 ? (
           <Vacio>
             <Bot size={20} className="mx-auto mb-2" aria-hidden />
@@ -269,7 +282,9 @@ export default function ChatGerencia() {
                   <th>Inicio</th>
                   <th>Issue en GitHub</th>
                   <th>Estado en GitHub</th>
-                  <th />
+                  <th>
+                    <span className="sr-only">Transcripción</span>
+                  </th>
                 </tr>
               </thead>
               <tbody>
