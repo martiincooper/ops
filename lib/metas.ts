@@ -15,9 +15,15 @@ export const METAS_DEFECTO = {
 
 export type Metas = typeof METAS_DEFECTO;
 
-export const esquemaMetas = z.object({
-  tolerancia_costo_pct: z.number().int("Usa un número entero (sin decimales)").min(0, "La tolerancia no puede ser menor que 0%").max(100, "La tolerancia no puede superar 100%"),
-});
+export const MENSAJE_TOLERANCIA = "Usa un número entero entre 0 y 100";
+
+/** Vacío, null, texto no numérico, decimales y valores fuera de 0–100 se rechazan con el mismo mensaje. */
+const toleranciaEntera = z
+  .unknown()
+  .transform((v) => (typeof v === "number" ? v : typeof v === "string" && v.trim() !== "" ? Number(v) : Number.NaN))
+  .pipe(z.number({ error: MENSAJE_TOLERANCIA }).int(MENSAJE_TOLERANCIA).min(0, MENSAJE_TOLERANCIA).max(100, MENSAJE_TOLERANCIA));
+
+export const esquemaMetas = z.object({ tolerancia_costo_pct: toleranciaEntera });
 
 export function leerMetas(db: DB): Metas {
   const filas = db.prepare("SELECT clave, valor FROM metas").all() as { clave: string; valor: number }[];

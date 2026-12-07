@@ -289,7 +289,7 @@ function Tile({
   );
 }
 
-function Seccion({ id, icono: Icono, tono, titulo, chip, children }: { id: string; icono: typeof Clock; tono: string; titulo: string; chip?: React.ReactNode; children: React.ReactNode }) {
+function Seccion({ id, icono: Icono, tono, titulo, chip, accion, children }: { id: string; icono: typeof Clock; tono: string; titulo: string; chip?: React.ReactNode; accion?: React.ReactNode; children: React.ReactNode }) {
   return (
     <section id={id} className="tarjeta min-w-0 scroll-mt-24 p-5 sm:p-6">
       <header className="mb-5 flex items-center gap-3">
@@ -299,6 +299,7 @@ function Seccion({ id, icono: Icono, tono, titulo, chip, children }: { id: strin
         <h2 className="min-w-0 flex-1 text-lg font-semibold leading-snug text-tinta">{titulo}</h2>
         {chip}
       </header>
+      {accion && <div className="-mt-2 mb-5">{accion}</div>}
       {children}
     </section>
   );
@@ -506,7 +507,8 @@ export default async function Exec({ searchParams }: { searchParams: Promise<{ e
         </div>
 
         {/* ── 1. Costo vs BOM */}
-        <Seccion id="costo" icono={Wallet} tono="bg-pastel-durazno text-alerta-tinta" titulo="Costo vs BOM" chip={<Chip e={costo.estado} />}>
+        <Seccion id="costo" icono={Wallet} tono="bg-pastel-durazno text-alerta-tinta" titulo="Costo vs BOM" chip={<Chip e={costo.estado} />}
+          accion={u.rol === "admin" ? <EditorMetas empresa={empresa.clave} metas={metas} defecto={METAS_DEFECTO} /> : undefined}>
           <p className="mb-5 flex flex-wrap items-baseline gap-x-4 gap-y-1">
             <span className="text-3xl font-bold tracking-tight text-tinta">{compacto(costo.total_clp)}</span>
             <span className="text-sm text-tinta-3">de {compacto(costo.estimado_clp)} estimados</span>
@@ -1091,7 +1093,6 @@ export default async function Exec({ searchParams }: { searchParams: Promise<{ e
           </ul>
         </details>
 
-        {u.rol === "admin" && <EditorMetas empresa={empresa.clave} metas={metas} defecto={METAS_DEFECTO} />}
       </main>
     </div>
   );
