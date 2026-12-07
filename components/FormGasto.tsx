@@ -8,7 +8,7 @@ import type { ProyectoActivo } from "@/lib/dominio";
 import type { EstadoPago, TipoCosto } from "@/lib/esquemas";
 import { ErrorApi, api, clp, cx, dia, tasa, usd } from "@/lib/cliente";
 import { TOPE_CLP, leerMonto, textoDeMonto } from "@/lib/montos";
-import { partesPorProyecto } from "@/lib/reparto";
+import { partesPorProyecto, repartirMonto } from "@/lib/reparto";
 import { campoDeErrorCompra, errorMontoNoPositivo } from "@/lib/errores-compra";
 
 /** Compra existente a editar. monto_clp es el total (compra + envío + impuesto). */
@@ -142,7 +142,7 @@ function SelectorMoneda({ id, moneda, onCambio, etiqueta }: { id: string; moneda
           role="radio"
           aria-checked={moneda === m}
           onClick={() => moneda !== m && onCambio(m)}
-          className={cx("rounded-full px-2.5 py-0.5 text-xs font-semibold transition", moneda === m ? "bg-marca text-white" : "text-tinta-3 hover:text-tinta")}
+          className={cx("min-h-11 rounded-full px-3 py-0.5 text-xs font-semibold transition", moneda === m ? "bg-marca text-white" : "text-tinta-3 hover:text-tinta")}
         >
           {m === "clp" ? "CLP" : "US$"}
         </button>
@@ -205,9 +205,8 @@ function CampoMonto({
             if (f !== valor) onCambio(f);
           }}
           placeholder={enUsd ? "0,00" : "0"}
-          className={cx("campo bg-superficie pr-14 tabular-nums", enUsd ? "pl-12" : "pl-8")}
+          className={cx("campo bg-superficie tabular-nums", enUsd ? "pl-12" : "pl-8")}
         />
-        <span className="pointer-events-none absolute right-4 top-1/2 -translate-y-1/2 text-xs font-semibold text-tinta-3">{enUsd ? "USD" : "CLP"}</span>
       </div>
       <p id={`${id}-ayuda`} className="mt-1.5 text-xs text-tinta-3">
         {enUsd
@@ -272,7 +271,7 @@ function EditorReparto({
               role="radio"
               aria-checked={modo === m}
               onClick={() => onModo(m)}
-              className={cx("segmento px-3 py-1 text-xs", modo === m && "bg-marca text-white shadow-sm hover:text-white")}
+              className={cx("segmento min-h-11 px-3 py-1 text-xs", modo === m && "bg-marca text-white shadow-sm hover:text-white")}
             >
               {m === "igual" ? "Partes iguales" : "Por montos"}
             </button>
@@ -286,7 +285,7 @@ function EditorReparto({
               <span className="block truncate font-mono text-xs font-semibold text-marca-tinta">{p.codigo}</span>
               {/* Un solo campo vacío: un toque le asigna lo que falta */}
               {modo === "montos" && !partes[p.id] && faltaU > 0 && sinLlenar.length === 1 ? (
-                <button type="button" onClick={() => onParte(p.id, unidadesATexto(faltaU, enUsd))} className="mt-0.5 rounded-full bg-marca-suave px-2.5 py-1 text-xs font-semibold text-marca-tinta">
+                <button type="button" onClick={() => onParte(p.id, unidadesATexto(faltaU, enUsd))} className="mt-0.5 min-h-11 rounded-full bg-marca-suave px-2.5 py-1 text-xs font-semibold text-marca-tinta">
                   Poner lo que falta
                 </button>
               ) : (
@@ -383,13 +382,16 @@ export default function FormGasto({
   onCancelar,
 }: Props) {
   // Al editar, los proyectos que la compra ya tenía siguen disponibles aunque ya no estén activos.
-  const proyectos = inicial
+  const proyectos = (inicial
     ? [...activos, ...inicial.proyecto_refs.filter((r) => !activos.some((p) => p.id === r.id))]
-    : activos;
+    : [...activos]
+  ).sort((a, b) => (a.codigo < b.codigo ? -1 : a.codigo > b.codigo ? 1 : 0));
+  /** Ids elegidos en orden de código: el mismo de los chips, las filas del reparto y las listas guardadas. */
+  const porCodigo = (xs: string[]) => proyectos.filter((p) => xs.includes(p.id)).map((p) => p.id);
   const validos = inicial
     ? inicial.proyecto_refs.map((r) => r.id)
     : (proyectosIniciales ?? []).filter((id) => proyectos.some((p) => p.id === id));
-  const [ids, setIds] = useState<string[]>(validos.length ? validos : proyectos[0] ? [proyectos[0].id] : []);
+  const [ids, setIds] = useState<string[]>(porCodigo(validos.length ? validos : proyectos[0] ? [proyectos[0].id] : []));
   const [item, setItem] = useState(inicial?.item ?? "");
   const [descripcion, setDescripcion] = useState(inicial?.descripcion ?? "");
   const [monto, setMonto] = useState(
@@ -610,14 +612,14 @@ export default function FormGasto({
       )}
 
       <div>
-        <span className="etiqueta">{ids.length > 1 ? "Proyectos de la compra" : "Proyecto (puedes elegir varios)"}</span>
+        <span className="etiqueta">Proyectos (puedes elegir varios)</span>
         <div id={`${uid}-proyectos`} tabIndex={-1} role="group" aria-label="Proyectos de la compra" aria-invalid={errores.proyectos ? true : undefined} aria-describedby={errores.proyectos ? `${uid}-proyectos-error` : undefined} className="outline-none">
           <SelectorProyectos
             etiqueta="Proyectos de la compra"
             proyectos={proyectos}
             valor={ids}
             onCambio={(v) => {
-              setIds(v);
+              setIds(porCodigo(v));
               quitar("proyectos", "reparto", "general");
             }}
           />
@@ -630,6 +632,11 @@ export default function FormGasto({
             modo={modo}
             onModo={(m) => {
               setModo(m);
+              // «Por montos» parte del reparto igual: se ajusta en vez de calcular
+              if (m === "montos" && totalU > 0 && ids.every((id) => !partes[id])) {
+                const igual = repartirMonto(totalU, ids.length);
+                setPartes(Object.fromEntries(ids.map((id, i) => [id, unidadesATexto(igual[i], enUsd)])));
+              }
               quitar("reparto", "general");
             }}
             partes={partes}
@@ -745,7 +752,7 @@ export default function FormGasto({
         >
           <span>
             <span className="block text-sm font-semibold text-tinta">Más detalles</span>
-            <span className="block text-xs text-tinta-3">Opcional: descripción y tipo de costo ({NOMBRE_TIPO_COSTO[tipo].toLowerCase()})</span>
+            <span className="block text-xs text-tinta-3">Opcional: descripción y tipo de costo (único o recurrente)</span>
           </span>
           <ChevronDown size={18} aria-hidden className={cx("shrink-0 text-tinta-3 transition-transform", detalles && "rotate-180")} />
         </button>
@@ -798,7 +805,7 @@ export default function FormGasto({
         <button type="submit" disabled={ocupado} className="boton-primario flex-1 py-3">
           {ocupado && <LoaderCircle size={16} className="animate-spin" />} {inicial ? "Guardar cambios" : "Guardar compra"}
         </button>
-        <button type="button" onClick={onCancelar} className="boton-texto">Cancelar</button>
+        <button type="button" onClick={onCancelar} className="boton-texto min-h-11">Cancelar</button>
       </div>
     </form>
   );

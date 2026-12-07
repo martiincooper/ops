@@ -51,3 +51,13 @@ export function desgloseRecurrente(total: number, pesos: number[]): { montos: nu
   if (suma <= 0) return { montos: pesos.map(() => 0), pct: pesos.map(() => 0) };
   return { montos: repartirProporcional(Math.round(total), pesos), pct: repartirProporcional(100, pesos) };
 }
+
+/**
+ * Pone los proyectos de una compra en orden de código (el de chips, filas y listas) llevando consigo sus `pesos`.
+ * Así el peso que sobra de un reparto en partes iguales siempre va al primer proyecto por código.
+ */
+export function ordenarPorCodigo(proyectos: { id: string; codigo: string }[], pesos: number[] | null = null) {
+  const orden = proyectos.map((p, i) => ({ id: p.id, codigo: p.codigo, peso: pesos ? pesos[i] : 0 }));
+  orden.sort((a, b) => (a.codigo < b.codigo ? -1 : a.codigo > b.codigo ? 1 : 0));
+  return { ids: orden.map((o) => o.id), pesos: pesos ? orden.map((o) => o.peso) : null };
+}

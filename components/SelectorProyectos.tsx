@@ -31,7 +31,7 @@ export default function SelectorProyectos({
               onCambio(on ? valor.filter((x) => x !== p.id) : [...valor, p.id]);
             }}
             className={cx(
-              "flex items-center gap-1 rounded-full px-3 py-1.5 font-mono text-xs font-semibold transition",
+              "flex min-h-11 items-center gap-1 rounded-full px-3 py-1.5 font-mono text-xs font-semibold transition",
               on ? "bg-marca text-white shadow-sm" : "bg-superficie text-tinta-2 ring-1 ring-linea hover:ring-marca/40",
             )}
           >

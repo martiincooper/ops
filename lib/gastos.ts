@@ -2,7 +2,7 @@
 import { randomUUID } from "node:crypto";
 import type Database from "better-sqlite3";
 import type { EstadoPago, TipoCosto } from "./esquemas";
-import { partesPorProyecto, repartirProporcional } from "./reparto";
+import { ordenarPorCodigo, partesPorProyecto, repartirProporcional } from "./reparto";
 
 type DB = Database.Database;
 
@@ -177,7 +177,11 @@ function pesosDelReparto(reparto: ParteReparto[], proyectoIds: string[], compra:
  * Con `pesos` (reparto por montos, en el orden de `proyectoIds`): la compra en esa proporción y el envío y el impuesto
  * en partes iguales; `parte_compra` guarda lo asignado a cada proyecto en la moneda del monto de la compra.
  */
-function repartir(db: DB, gastoId: string, m: Montos, proyectoIds: string[], pesos: number[] | null) {
+function repartir(db: DB, gastoId: string, m: Montos, idsEntrada: string[], pesosEntrada: number[] | null) {
+  // Orden por código de proyecto: el peso que sobra de un reparto igual va al primero
+  const codigos = db.prepare("SELECT id, codigo FROM proyectos WHERE id IN (" + idsEntrada.map(() => "?").join(",") + ")").all(...idsEntrada) as { id: string; codigo: string }[];
+  const porId = new Map(codigos.map((c) => [c.id, c.codigo]));
+  const { ids: proyectoIds, pesos } = ordenarPorCodigo(idsEntrada.map((id) => ({ id, codigo: porId.get(id) ?? id })), pesosEntrada);
   db.prepare("DELETE FROM gasto_proyectos WHERE gasto_id = ?").run(gastoId);
   const enUsd = m.monto.usd !== null;
   // Los pesos se llevan al monto actual de la compra (ya lo suman, salvo que el monto haya cambiado sin nuevo reparto)
