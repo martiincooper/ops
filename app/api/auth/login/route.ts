@@ -6,7 +6,8 @@ import { empresaPorEmail } from "@/lib/empresas";
 import { esquemaLogin } from "@/lib/esquemas";
 import { HttpError, ipCliente, leerJson, manejar } from "@/lib/http";
 import { inicioPorRol, type Rol } from "@/lib/jwt";
-import { FALLOS_POR_BLOQUEO, consumirIntentoIp, minutosRestantes, registrarFallo } from "@/lib/limites";
+import { minutosRestantes, registrarFallo } from "@/lib/limites";
+import { esperaIp, registrarFalloIp } from "@/lib/limite-ip";
 import { PIN_INICIAL, senuelo, verificarPin } from "@/lib/pin";
 import { ahoraIso } from "@/lib/tiempo";
 
@@ -29,8 +30,10 @@ function igualSeguro(a: string, b: string) {
 }
 
 export const POST = manejar(async (req: NextRequest) => {
-  if (!consumirIntentoIp(ipCliente(req))) {
-    throw new HttpError(429, "Demasiados intentos desde esta conexión. Espera 15 minutos.");
+  const ip = ipCliente(req);
+  const esperaDeIp = esperaIp(ip);
+  if (esperaDeIp > 0) {
+    throw new HttpError(429, `Demasiados intentos fallidos desde esta conexión. Espera ${esperaDeIp} min.`);
   }
   const { email, pin } = await leerJson(req, esquemaLogin);
 
@@ -51,6 +54,7 @@ export const POST = manejar(async (req: NextRequest) => {
 
   if (!u || u.activo !== 1) {
     await verificarPin(pin, await senuelo()); // mismo costo de tiempo que un usuario real
+    registrarFalloIp(ip);
     throw new HttpError(401, CREDENCIALES);
   }
 
@@ -64,13 +68,12 @@ export const POST = manejar(async (req: NextRequest) => {
     : (await verificarPin(pin, await senuelo()), igualSeguro(pin, PIN_INICIAL));
 
   if (!ok) {
+    registrarFalloIp(ip);
     const f = registrarFallo(db, u.id);
     if (f.bloqueado_hasta) {
       throw new HttpError(429, `Cuenta bloqueada por intentos fallidos. Intenta en ${minutosRestantes(f.bloqueado_hasta)} min.`);
     }
-    throw new HttpError(401, CREDENCIALES, {
-      intentos_restantes: FALLOS_POR_BLOQUEO - (f.intentos % FALLOS_POR_BLOQUEO),
-    });
+    throw new HttpError(401, CREDENCIALES);
   }
 
   db.prepare(

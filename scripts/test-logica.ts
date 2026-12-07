@@ -6,6 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import http from "node:http";
 import Database from "better-sqlite3";
+import { MAX_POR_IP, VENTANA_MS, esperaIp, registrarFalloIp, reiniciarLimiteIp } from "../lib/limite-ip";
 import { empresaPorEmail } from "../lib/empresas";
 import { esquemaGasto, esquemaGastoCambio } from "../lib/esquemas";
 import { FOTO_MAX_BYTES } from "../lib/chat/adjuntos";
@@ -2597,6 +2598,19 @@ async function main() {
     assert.deepEqual([t.pendientes, t.pct, t.proxima], [0, 100, null]);
   });
   falso.close();
+
+  await prueba("límite por IP: tras 100 fallos informa los minutos reales; otra IP y la ventana siguiente no se afectan", () => {
+    reiniciarLimiteIp();
+    const t0 = 1_000_000;
+    for (let i = 0; i < MAX_POR_IP - 1; i++) registrarFalloIp("1.1.1.1", t0);
+    assert.equal(esperaIp("1.1.1.1", t0), 0);
+    registrarFalloIp("1.1.1.1", t0);
+    assert.equal(esperaIp("1.1.1.1", t0), 15);
+    assert.equal(esperaIp("1.1.1.1", t0 + 10 * 60_000 + 1), 5);
+    assert.equal(esperaIp("2.2.2.2", t0), 0);
+    assert.equal(esperaIp("1.1.1.1", t0 + VENTANA_MS), 0);
+    reiniciarLimiteIp();
+  });
 
   console.log(`\n${ok} pruebas OK${process.exitCode ? " — HAY FALLOS" : ""}`);
 }

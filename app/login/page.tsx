@@ -33,12 +33,7 @@ export default function Login() {
         window.location.href = destino;
       } catch (e) {
         const err = e as ErrorApi;
-        const restantes = err.datos?.intentos_restantes as number | undefined;
-        setError(
-          restantes !== undefined && restantes <= 3
-            ? `${err.message}. Quedan ${restantes} intento${restantes === 1 ? "" : "s"}.`
-            : err.message,
-        );
+        setError(err.message);
         setReinicio((n) => n + 1);
         setOcupado(false);
       }

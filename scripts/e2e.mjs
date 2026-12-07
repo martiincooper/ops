@@ -88,10 +88,18 @@ async function main() {
     assert.equal(r.status, 307);
     assert.match(r.headers.get("location"), /\/login$/);
   });
-  await prueba("código incorrecto → 401 con intentos restantes", async () => {
+  await prueba("código incorrecto → 401 genérico, sin conteo de intentos", async () => {
     const r = await admin.login(ADMIN, "111111");
     assert.equal(r.status, 401);
-    assert.equal(r.datos.intentos_restantes, 4);
+    assert.deepEqual(r.datos, { error: "Email o código incorrecto" });
+  });
+  await prueba("rate limit: 40 logins correctos con la misma X-Forwarded-For devuelven 200", async () => {
+    const h = { "x-forwarded-for": "203.0.113.7" };
+    for (let i = 0; i < 40; i++) {
+      const c = new Cliente(`rl${i}`);
+      const r = await c.pedir("/api/auth/login", { metodo: "POST", json: { email: ADMIN, pin: "000000" }, headers: h });
+      assert.equal(r.status, 200, `intento ${i + 1}`);
+    }
   });
   await prueba("email de dominio desconocido → mismo 401 genérico", async () => {
     const r = await anon.login("alguien@gmail.com", "000000");
@@ -826,9 +834,24 @@ async function main() {
     const r = await ana.cliente.pedir("/api/no-disponible", { metodo: "POST", json: { fecha: hoy }, headers: { origin: "https://evil.example" } });
     assert.equal(r.status, 403);
   });
+  await prueba("enumeración: email desconocido y real dan el mismo 401 byte a byte hasta el bloqueo", async () => {
+    const crudo = async (email) => {
+      const res = await fetch(BASE + "/api/auth/login", {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-forwarded-for": "203.0.113.50" },
+        body: JSON.stringify({ email, pin: "111112" }),
+      });
+      return [res.status, await res.text()];
+    };
+    for (let i = 0; i < 4; i++) {
+      const [real, falso] = [await crudo("dora@datasheq.com"), await crudo("nadie@datasheq.com")];
+      assert.equal(real[0], 401);
+      assert.deepEqual(real, falso);
+    }
+  });
+  // (Dora llega con 4 fallos de la prueba anterior.)
   await prueba("bloqueo tras 5 fallos (cuenta de Datasheq); reseteo por admin desbloquea", async () => {
     const c = new Cliente("dora2");
-    for (let i = 1; i <= 4; i++) assert.equal((await c.login("dora@datasheq.com", "111112")).status, 401);
     assert.equal((await c.login("dora@datasheq.com", "111112")).status, 429);
     assert.equal((await c.login("dora@datasheq.com", "905162")).status, 429);
     assert.equal((await admin.pedir(q(`/api/admin/usuarios/${dora.id}`, D), { metodo: "PATCH", json: { resetear_pin: true } })).status, 200);
