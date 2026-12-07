@@ -174,7 +174,7 @@ export default function ChatGerencia() {
             <RefreshCw size={15} aria-hidden className={cx(actualizando && "animate-spin")} /> Actualizar
           </button>
         </div>
-        <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
           {datos.salas.map((s) => {
             return (
               <li key={s.clave} className="tarjeta flex min-w-0 flex-col gap-2 p-4">
