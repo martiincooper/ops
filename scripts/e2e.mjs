@@ -726,6 +726,40 @@ async function main() {
     assert.deepEqual((await lista(A)).datos.objetivos, []);
     assert.equal((await del(admin, D, rD.datos.id)).status, 200);
   });
+  await prueba("«Mis objetivos»: cada persona ve solo lo suyo; crea, edita y borra subtareas propias; reglas → 400; ajeno → 404", async () => {
+    const eq = (await admin.pedir(q("/api/admin/objetivos", A))).datos.equipo;
+    const idDe = (n) => eq.find((p) => p.nombre.startsWith(n)).id;
+    const r = await admin.pedir(q("/api/admin/objetivos", A), { metodo: "POST", json: { nombre: "Solo Ana", fecha_inicio: "2026-12-01", fecha_termino: "2026-12-20", personas: [idDe("Ana")] } });
+    assert.equal(r.status, 201);
+    const oid = r.datos.id;
+    assert.equal((await admin.pedir("/api/objetivos")).status, 403);
+    const mis = (await ana.cliente.pedir("/api/objetivos")).datos;
+    assert.equal(mis.hoy, hoy);
+    assert.equal(mis.color, eq.find((p) => p.id === idDe("Ana")).color);
+    assert.deepEqual(mis.objetivos.map((o) => [o.nombre, o.fase, o.subtareas.length]), [["Solo Ana", "plan", 0]]);
+    assert.ok(mis.feriados.some((f) => f.fecha === "2026-12-08"));
+    assert.deepEqual((await beto.cliente.pedir("/api/objetivos")).datos.objetivos, []);
+    const post = (cl, id, json) => cl.pedir(`/api/objetivos/${id}/subtareas`, { metodo: "POST", json });
+    const ok = { nombre: "Cablear", fecha_inicio: "2026-12-02", fecha_termino: "2026-12-04" };
+    assert.equal((await post(beto.cliente, oid, ok)).status, 404);
+    for (const mal of [{ ...ok, nombre: " " }, { nombre: "x", fecha_inicio: ok.fecha_inicio }, { ...ok, fecha_termino: "2026-12-21" }, { ...ok, fecha_inicio: "2026-11-30" }, { ...ok, fecha_termino: "2026-12-01" }])
+      assert.equal((await post(ana.cliente, oid, mal)).status, 400, JSON.stringify(mal));
+    const c = await post(ana.cliente, oid, ok);
+    assert.equal(c.status, 201);
+    const sid = c.datos.id;
+    const s = (await ana.cliente.pedir("/api/objetivos")).datos.objetivos[0].subtareas;
+    assert.deepEqual(s.map((x) => [x.nombre, x.de_jefatura, x.creado_por_nombre]), [["Cablear", false, "Ana Rojas"]]);
+    const put = (cl, json) => cl.pedir(`/api/subtareas/${sid}`, { metodo: "PUT", json });
+    assert.equal((await put(beto.cliente, ok)).status, 404);
+    assert.equal((await beto.cliente.pedir(`/api/subtareas/${sid}`, { metodo: "DELETE" })).status, 404);
+    assert.equal((await put(ana.cliente, { nombre: "Solo nombre" })).status, 400);
+    assert.equal((await put(ana.cliente, { ...ok, fecha_termino: "2027-01-01" })).status, 400);
+    assert.equal((await put(ana.cliente, { ...ok, nombre: "Editada" })).status, 200);
+    assert.equal((await ana.cliente.pedir("/api/objetivos")).datos.objetivos[0].subtareas[0].nombre, "Editada");
+    assert.equal((await ana.cliente.pedir(`/api/subtareas/${sid}`, { metodo: "DELETE" })).status, 200);
+    assert.equal((await ana.cliente.pedir(`/api/subtareas/${sid}`, { metodo: "DELETE" })).status, 404);
+    assert.equal((await admin.pedir(q(`/api/admin/objetivos/${oid}`, A), { metodo: "DELETE" })).status, 200);
+  });
   await prueba("gerencia ve los hitos de su empresa en /api/exec, en orden cronológico y sin los de la otra", async () => {
     const post = (emp, id, json) => admin.pedir(q(`/api/admin/proyectos/${id}/hitos`, emp), { metodo: "POST", json });
     assert.equal((await post(A, pA, { titulo: "Hito A tardío", fecha: hoy, etapa: "concepto" })).status, 201);
