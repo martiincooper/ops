@@ -686,15 +686,19 @@ async function main() {
     assert.deepEqual(l.objetivos.map((o) => [o.nombre, o.fecha_inicio, o.fecha_termino, o.personas, o.subtareas.length]), [["Piloto Gantt", "2026-11-23", "2026-12-04", [anaId], 0]]);
     assert.ok(eqA.every((p) => ["cielo", "mango", "rosa", "menta", "violeta", "lima"].includes(p.color)));
     assert.deepEqual((await lista(D)).datos.objetivos, []); // aislado por empresa
-    const rD = await post(admin, D, { ...base, nombre: "Piloto D", personas: [] });
+    const sinGente = await post(admin, D, { ...base, nombre: "Sin gente", personas: [] });
+    assert.equal(sinGente.status, 400);
+    assert.equal(sinGente.datos.error, "Elige al menos una persona");
+    const rD = await post(admin, D, { ...base, nombre: "Piloto D", personas: [(await lista(D)).datos.equipo.find((p) => p.nombre.startsWith("Dora")).id] });
     assert.equal(rD.status, 201);
     assert.deepEqual((await lista(A)).datos.objetivos.map((o) => o.nombre), ["Piloto Gantt"]);
     assert.equal((await put(ggA.cliente, A, rA.datos.id, base)).status, 403);
     assert.equal((await put(admin, A, "no-existe", base)).status, 404);
     assert.equal((await put(admin, D, rA.datos.id, base)).status, 404); // de otra empresa
-    assert.equal((await put(admin, A, rA.datos.id, { ...base, nombre: "Editado", personas: [] })).status, 200);
+    assert.equal((await put(admin, A, rA.datos.id, { ...base, personas: [] })).status, 400);
+    assert.equal((await put(admin, A, rA.datos.id, { ...base, nombre: "Editado" })).status, 200);
     const e = (await lista(A)).datos.objetivos[0];
-    assert.deepEqual([e.nombre, e.personas], ["Editado", []]);
+    assert.deepEqual([e.nombre, e.personas], ["Editado", [anaId]]);
     const del = (cl, emp, id) => cl.pedir(q(`/api/admin/objetivos/${id}`, emp), { metodo: "DELETE" });
     assert.equal((await del(ggA.cliente, A, rA.datos.id)).status, 403);
     assert.equal((await del(admin, D, rA.datos.id)).status, 404);
@@ -727,14 +731,13 @@ async function main() {
     const oAna = await mk("Solo Ana G", [anaG.id]);
     const oBeto = await mk("Solo Beto G", [betoG.id]);
     const oAmbos = await mk("Ambos G", [anaG.id, betoG.id]);
-    const oNadie = await mk("Nadie G", []);
     await admin.pedir(q(`/api/admin/objetivos/${oAmbos}/subtareas`, A), { metodo: "POST", json: { nombre: "De Beto", usuario_id: betoG.id, fecha_inicio: "2026-11-24", fecha_termino: "2026-11-25" } });
     await admin.pedir(q(`/api/admin/objetivos/${oAmbos}/subtareas`, A), { metodo: "POST", json: { nombre: "De Ana", usuario_id: anaG.id, fecha_inicio: "2026-11-24", fecha_termino: "2026-11-25" } });
     try {
     const nombres = (d) => d.objetivos.map((o) => o.nombre).sort();
     const m1 = await get(admin, "mios");
     assert.ok(m1.equipo.some((p) => p.id === anaG.id)); // Beto lo supervisan ambos admins desde la prueba anterior
-    assert.ok(!nombres(m1).includes("Nadie G") && nombres(m1).includes("Solo Ana G"));
+    assert.ok(nombres(m1).includes("Solo Ana G"));
     assert.deepEqual(m1.objetivos.find((o) => o.nombre === "Ambos G").subtareas.map((s) => s.nombre).sort(), ["De Ana", "De Beto"]);
         const a1 = m1.equipo.find((p) => p.id === anaG.id);
     assert.ok(a1.total >= 1 && a1.entregadas < a1.total && a1.atrasado && !a1.bloqueo && a1.ausente === null);
@@ -743,12 +746,12 @@ async function main() {
     const m2 = await get(admin2, "mios");
     assert.ok(m2.equipo.some((p) => p.id === betoG.id) && !m2.equipo.some((p) => p.id === anaG.id));
     assert.deepEqual(m2.objetivos.find((o) => o.nombre === "Ambos G").subtareas.map((s) => s.nombre), ["De Beto"]);
-    assert.deepEqual(nombres(m2).filter((n) => n.endsWith(" G")), ["Ambos G", "Solo Beto G"]); // sin «Solo Ana G» ni «Nadie G»
+    assert.deepEqual(nombres(m2).filter((n) => n.endsWith(" G")), ["Ambos G", "Solo Beto G"]); // sin «Solo Ana G»
     const t = await get(admin, "todos");
-    assert.deepEqual(nombres(t).filter((n) => n.endsWith(" G")), ["Ambos G", "Nadie G", "Solo Ana G", "Solo Beto G"]);
+    assert.deepEqual(nombres(t).filter((n) => n.endsWith(" G")), ["Ambos G", "Solo Ana G", "Solo Beto G"]);
     assert.deepEqual(t.kpis.subtareas_atrasadas.nombres.sort(), [anaG.nombre, betoG.nombre].sort());
     } finally {
-      for (const id of [oAna, oBeto, oAmbos, oNadie]) await admin.pedir(q(`/api/admin/objetivos/${id}`, A), { metodo: "DELETE" });
+      for (const id of [oAna, oBeto, oAmbos]) await admin.pedir(q(`/api/admin/objetivos/${id}`, A), { metodo: "DELETE" });
     }
   });
   await prueba("subtareas desde el admin: agregar, nota, tick, borrar; el GET lo refleja; no admin → 403", async () => {
