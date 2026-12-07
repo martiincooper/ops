@@ -7,6 +7,7 @@ import { Avatar } from "@/components/ui";
 import { ConfirmarEnLinea } from "@/components/ConfirmarEnLinea";
 import { api, cx } from "@/lib/cliente";
 import { NombreEditable } from "./NombreEditable";
+import { instanteAlmacenado } from "@/lib/tiempo";
 import { Aviso, AvisoFila, Cargando, conEmpresa, fechaHora, useAccion, useDatos, type EmpresaPublica, type Yo } from "./comun";
 
 interface Cuenta {
@@ -36,7 +37,7 @@ const ROLES = { team: "Equipo", executive: "Gerencia" } as const;
 
 function estadoCuenta(u: Cuenta) {
   if (!u.activo) return { texto: "Desactivada", clase: "text-tinta-3 bg-suave" };
-  if (u.bloqueado_hasta && new Date(u.bloqueado_hasta) > new Date()) return { texto: "Bloqueada", clase: "text-error-tinta bg-error-fondo" };
+  if (u.bloqueado_hasta && instanteAlmacenado(u.bloqueado_hasta) > new Date()) return { texto: "Bloqueada", clase: "text-error-tinta bg-error-fondo" };
   if (u.debe_cambiar_pin) return { texto: "Sin primer ingreso", clase: "text-alerta-tinta bg-alerta-fondo" };
   return { texto: "Activa", clase: "text-ok-tinta bg-ok-fondo" };
 }

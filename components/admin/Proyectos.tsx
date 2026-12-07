@@ -6,7 +6,7 @@ import { useBorrador } from "./borrador";
 import { api, clp, cx } from "@/lib/cliente";
 import { leerMonto, textoDeMonto } from "@/lib/montos";
 import { ConfirmarEnLinea } from "@/components/ConfirmarEnLinea";
-import { Aviso, AvisoFila, Cargando, conEmpresa, useAccion, useDatos, type EmpresaPublica } from "./comun";
+import { Aviso, AvisoFila, Cargando, conEmpresa, fechaDia, useAccion, useDatos, type EmpresaPublica } from "./comun";
 
 interface Etapa {
   id: number;
@@ -193,7 +193,7 @@ function EditorHitos({ p, empresa, hoy, onCambio, onEnviar, onCerrar }: { p: Pro
                         <p className="break-words text-sm font-medium text-tinta">{h.titulo}</p>
                         {h.detalle && <p className="mt-0.5 whitespace-pre-line break-words text-xs text-tinta-2">{h.detalle}</p>}
                         <p className="mt-1 text-xs text-tinta-3">
-                          {h.fecha} · {h.creado_por_nombre}
+                          {fechaDia(h.fecha)} · {h.creado_por_nombre}
                           {h.editado_en && " · editado"}
                         </p>
                       </div>
@@ -472,15 +472,15 @@ export default function Proyectos({ empresa, hoy }: { empresa: EmpresaPublica; h
                   <td className="whitespace-nowrap font-mono font-semibold text-marca-tinta">{p.codigo}</td>
                   <td className="font-medium text-tinta">{p.nombre}</td>
                   <td data-etiqueta="Costo estimado BOM" className="whitespace-nowrap text-tinta-2 md:text-right">{clp(p.presupuesto_clp)}</td>
-                  <td data-etiqueta="Inicio" className="whitespace-nowrap text-tinta-3">{p.fecha_inicio}</td>
+                  <td data-etiqueta="Inicio" className="whitespace-nowrap text-tinta-3">{fechaDia(p.fecha_inicio)}</td>
                   <td data-etiqueta="Entrega estimada">
                     {p.fecha_entrega_objetivo < hoy && !["entregado", "pausado"].includes(p.estado) ? (
                       <span className="inline-flex items-center gap-1.5 whitespace-nowrap font-semibold text-error-tinta">
-                        <AlertTriangle size={14} aria-hidden /> {p.fecha_entrega_objetivo}
+                        <AlertTriangle size={14} aria-hidden /> {fechaDia(p.fecha_entrega_objetivo)}
                         <span className="text-xs font-medium">vencida</span>
                       </span>
                     ) : (
-                      <span className="text-tinta-3">{p.fecha_entrega_objetivo}</span>
+                      <span className="text-tinta-3">{fechaDia(p.fecha_entrega_objetivo)}</span>
                     )}
                   </td>
                   <td data-etiqueta="Estado">
@@ -501,7 +501,7 @@ export default function Proyectos({ empresa, hoy }: { empresa: EmpresaPublica; h
                       {ESTADOS.map((s) => <option key={s} value={s}>{s}</option>)}
                     </select>
                     {p.etapas.length > 0 && (
-                      <span className="mt-1 block whitespace-nowrap pl-3 text-xs text-tinta-3">desde {p.etapas[p.etapas.length - 1].desde}</span>
+                      <span className="mt-1 block whitespace-nowrap pl-3 text-xs text-tinta-3">desde {fechaDia(p.etapas[p.etapas.length - 1].desde)}</span>
                     )}
                   </td>
                   <td className="bg-superficie md:sticky md:right-0 md:max-w-56 md:text-right md:shadow-[-8px_0_8px_-8px_rgb(0_0_0/0.12)]">

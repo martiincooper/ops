@@ -73,7 +73,7 @@ import { escalaCosto, rellenoCosto, TOPE_ESCALA_PCT } from "../lib/escala-costo"
 import { comprasPorPago, equipoActivo, gastosEmpresa, metricasExec } from "../lib/tableros";
 import { hashPin, motivoPinDebil, verificarPin } from "../lib/pin";
 import { METAS_DEFECTO, esquemaMetas, guardarMetas, leerMetas } from "../lib/metas";
-import { avisoDiaNoHabil, fechaCortaAnio, fechaLocal, horaLocal, rangoCorto, sumarDias } from "../lib/tiempo";
+import { avisoDiaNoHabil, fechaCortaAnio, fechaLocal, horaLocal, rangoCorto, sumarDias, fechaHoraSantiago, fechaSantiago, fechaNegocio } from "../lib/tiempo";
 
 // Salas de prueba: las pruebas de salas usan varias, todas con repositorio verificado (las crea `dbControl`)
 const SALAS_PRUEBA = ["C-Legal", "C-Controla", "C-Previene", "C-Lidera", "C-Acredita", "C-Capacita", "C-Investiga"];
@@ -116,6 +116,24 @@ async function main() {
   });
   await prueba("horario de invierno: 23:00Z = 19:00 local en julio", () => {
     assert.equal(horaLocal("2026-07-15T23:00:00Z"), "19:00");
+  });
+  await prueba("fechaHoraSantiago: valor sin desplazamiento (UTC de SQLite) e ISO con Z dan la misma hora, en verano e invierno", () => {
+    assert.equal(fechaHoraSantiago("2026-12-07 13:06:00"), "7 dic, 10:06");
+    assert.equal(fechaHoraSantiago("2026-12-07T13:06:00Z"), "7 dic, 10:06");
+    assert.equal(fechaHoraSantiago("2026-12-07T13:06:00.000Z"), fechaHoraSantiago("2026-12-07 13:06:00"));
+    assert.equal(fechaHoraSantiago("2026-07-15 14:06:00"), "15 jul, 10:06");
+    assert.equal(fechaHoraSantiago("2026-07-15T14:06:00Z"), "15 jul, 10:06");
+    assert.equal(fechaHoraSantiago(null), "—");
+  });
+  await prueba("fechaHoraSantiago cruza el cambio de hora (6-sep-2026: 00:00 local salta a 01:00, UTC-4 → UTC-3)", () => {
+    assert.equal(fechaHoraSantiago("2026-09-06 03:59:00"), "5 sep, 23:59");
+    assert.equal(fechaHoraSantiago("2026-09-06 04:00:00"), "6 sep, 01:00");
+    assert.equal(fechaHoraSantiago("2026-09-06T04:00:00Z"), "6 sep, 01:00");
+  });
+  await prueba("fechaSantiago usa el día local; fechaNegocio no desplaza fechas YYYY-MM-DD", () => {
+    assert.equal(fechaSantiago("2026-12-08 01:30:00"), "7 dic 2026");
+    assert.equal(fechaNegocio("2026-12-07"), "7 dic 2026");
+    assert.equal(fechaNegocio("2026-11-01"), "1 nov 2026");
   });
   await prueba("sumarDias cruza meses", () => assert.equal(sumarDias("2026-10-01", -1), "2026-09-30"));
 

@@ -1,5 +1,6 @@
 // Utilidades para componentes cliente.
 import type { SubtareaBorrada } from "./gantt";
+import { fechaNegocio } from "./tiempo";
 
 export class ErrorApi extends Error {
   constructor(public status: number, message: string, public datos: Record<string, unknown> = {}) {
@@ -37,9 +38,8 @@ const fmtTasa = new Intl.NumberFormat("es-CL", { style: "currency", currency: "C
 /** Pesos por dólar: "$977,25" */
 export const tasa = (n: number) => fmtTasa.format(n);
 
-const fmtDia = new Intl.DateTimeFormat("es-CL", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 /** Fecha YYYY-MM-DD → "6 oct 2026" */
-export const dia = (f: string) => fmtDia.format(new Date(`${f}T12:00:00Z`));
+export const dia = (f: string) => fechaNegocio(f);
 
 const fmtMiles = new Intl.NumberFormat("es-CL", { maximumFractionDigits: 0 });
 export const miles = (n: number) => fmtMiles.format(n);

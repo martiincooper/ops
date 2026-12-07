@@ -6,7 +6,7 @@ import Dialogo from "@/components/Dialogo";
 import Toast, { type AvisoToast } from "@/components/Toast";
 import { ErrorApi, api, cuerpoRestaurarSubtarea, cx } from "@/lib/cliente";
 import type { ColorPersona, SubtareaBorrada } from "@/lib/gantt";
-import { diaSemana, fechaLocal, sumarDias } from "@/lib/tiempo";
+import { diaSemana, fechaLocal, fechaNegocio, sumarDias } from "@/lib/tiempo";
 import { Cargando, Vacio, conEmpresa, useDatos, type Alcance } from "./comun";
 
 type Color = ColorPersona;
@@ -112,10 +112,7 @@ const BARRA_PLAN: Record<Color, string> = {
 };
 
 const MESES = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
-const corta = (f: string) => {
-  const [, m, d] = f.split("-").map(Number);
-  return `${d} ${MESES[m - 1]}`;
-};
+const corta = fechaNegocio;
 const rango = (o: { fecha_inicio: string; fecha_termino: string }) => `${corta(o.fecha_inicio)} – ${corta(o.fecha_termino)}`;
 
 function Punto({ color }: { color: Color }) {
