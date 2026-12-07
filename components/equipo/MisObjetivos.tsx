@@ -2,8 +2,10 @@
 
 import { Check, ChevronDown, LoaderCircle } from "lucide-react";
 import { useEffect, useState } from "react";
+import { borradorCompleto } from "@/lib/calendario";
+import CalendarioRango from "./CalendarioRango";
 import { ErrorApi, api, cx } from "@/lib/cliente";
-import type { ColorPersona, ObjetivoPersona } from "@/lib/gantt";
+import type { ColorPersona, ObjetivoPersona, SubtareaPersona } from "@/lib/gantt";
 import { diaSemana, esFinDeSemana, fechaCorta, sumarDias } from "@/lib/tiempo";
 
 interface Datos {
@@ -49,7 +51,93 @@ function fondoDia(f: string, feriados: Set<string>) {
   return feriados.has(f) ? "bg-alerta-fondo" : esFinDeSemana(f) ? "bg-linea" : "";
 }
 
-function Tarjeta({ o, d, abierta, onAlternar }: { o: ObjetivoPersona; d: Datos; abierta: boolean; onAlternar: () => void }) {
+interface Borrador {
+  /** id de la subtarea que se edita; null = subtarea nueva */
+  id: string | null;
+  nombre: string;
+  inicio: string | null;
+  fin: string | null;
+}
+
+/** Editor de una subtarea sobre un borrador del cliente: nada llega al servidor hasta pulsar el botón. */
+function EditorSubtarea({ o, d, b, onBorrador, onRecargar, onCerrar }: {
+  o: ObjetivoPersona;
+  d: Datos;
+  b: Borrador;
+  onBorrador: (b: Borrador) => void;
+  onRecargar: () => Promise<void>;
+  onCerrar: () => void;
+}) {
+  const [error, setError] = useState<string | null>(null);
+  const [ocupado, setOcupado] = useState(false);
+  const nueva = b.id === null;
+  const completo = borradorCompleto(b);
+
+  async function ejecutar(accion: () => Promise<unknown>) {
+    setOcupado(true);
+    setError(null);
+    try {
+      await accion();
+      await onRecargar();
+      onCerrar();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "No se pudo completar la acción");
+      setOcupado(false);
+    }
+  }
+  const cuerpo = { nombre: b.nombre.trim(), fecha_inicio: b.inicio, fecha_termino: b.fin };
+  const guardar = () =>
+    ejecutar(() =>
+      nueva
+        ? api(`/api/objetivos/${o.id}/subtareas`, { method: "POST", json: cuerpo })
+        : api(`/api/subtareas/${b.id}`, { method: "PUT", json: cuerpo }),
+    );
+  const quitar = () => (nueva ? onCerrar() : ejecutar(() => api(`/api/subtareas/${b.id}`, { method: "DELETE" })));
+
+  return (
+    <div className="mt-2 flex flex-col gap-3 rounded-2xl bg-suave p-3">
+      <input
+        aria-label="Nombre de la subtarea"
+        className="campo"
+        value={b.nombre}
+        maxLength={120}
+        placeholder="Nombre de la subtarea"
+        onChange={(e) => onBorrador({ ...b, nombre: e.target.value })}
+      />
+      <CalendarioRango
+        desde={o.fecha_inicio}
+        hasta={o.fecha_termino}
+        feriados={d.feriados}
+        hoy={d.hoy}
+        inicio={b.inicio}
+        fin={b.fin}
+        onChange={(r) => onBorrador({ ...b, ...r })}
+      />
+      {error && <p role="alert" className="rounded-2xl bg-error-fondo px-4 py-2.5 text-sm text-error-tinta">{error}</p>}
+      <button type="button" className="boton-primario" disabled={!completo || ocupado} onClick={guardar}>
+        {ocupado && <LoaderCircle size={18} className="animate-spin" aria-hidden="true" />}
+        {nueva ? "Crear subtarea" : "Guardar cambios"}
+      </button>
+      {!completo && (
+        <p className="m-0 text-center text-xs leading-snug text-tinta-2">
+          Completa el nombre y las dos fechas. {nueva ? "Si sales sin crearla, se descarta." : "Si sales sin guardar, la subtarea queda como estaba."}
+        </p>
+      )}
+      <button type="button" disabled={ocupado} onClick={quitar} className="min-h-11 rounded-full text-sm font-semibold text-error-tinta disabled:opacity-50">
+        {nueva ? "Descartar" : "Eliminar subtarea"}
+      </button>
+    </div>
+  );
+}
+
+function Tarjeta({ o, d, abierta, onAlternar, onRecargar }: { o: ObjetivoPersona; d: Datos; abierta: boolean; onAlternar: () => void; onRecargar: () => Promise<void> }) {
+  const [borrador, setBorrador] = useState<Borrador | null>(null);
+  // Cerrar la tarjeta (o abrir otra) descarta el borrador.
+  useEffect(() => {
+    if (!abierta) setBorrador(null);
+  }, [abierta]);
+  const abrir = (s: SubtareaPersona) =>
+    setBorrador(borrador?.id === s.id ? null : { id: s.id, nombre: s.nombre, inicio: s.fecha_inicio, fin: s.fecha_termino });
   const feriados = new Set(d.feriados.map((f) => f.fecha));
   const cerrado = o.fase === "cerrado";
   const atrasado = !cerrado && o.fecha_termino < d.hoy;
@@ -133,30 +221,52 @@ function Tarjeta({ o, d, abierta, onAlternar }: { o: ObjetivoPersona; d: Datos; 
                 <li key={s.id} className="flex gap-3">
                   <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-indigo-suave text-xs font-bold text-indigo-tinta">{i + 1}</span>
                   <div className="min-w-0 flex-1">
-                    <p className="flex items-center gap-1.5 break-words text-sm font-semibold text-tinta">
-                      {s.hecha && <Check size={14} className="shrink-0 text-ok-tinta" aria-label="Lista" />}
-                      {s.nombre}
-                    </p>
-                    <p className="mb-1.5 text-xs text-tinta-3">
-                      {fechaCorta(s.fecha_inicio)} al {fechaCorta(s.fecha_termino)} · {plural(diasInclusive(s.fecha_inicio, s.fecha_termino), "día", "días")}
-                      {s.de_jefatura && ` · Agregada por ${s.creado_por_nombre}`}
-                    </p>
-                    <div className="relative grid h-6 overflow-hidden rounded-lg" style={columnas} aria-hidden="true">
-                      {dias.map((f) => (
-                        <span key={f} className={cx(fondoDia(f, feriados), f === d.hoy && "rounded-sm outline outline-2 -outline-offset-2 outline-indigo")} />
-                      ))}
-                      <span
-                        className={cx("absolute inset-y-1 rounded-md border", BARRA[d.color])}
-                        style={{
-                          left: `${((diasInclusive(o.fecha_inicio, s.fecha_inicio) - 1) / dias.length) * 100}%`,
-                          width: `${(diasInclusive(s.fecha_inicio, s.fecha_termino) / dias.length) * 100}%`,
-                        }}
-                      />
-                    </div>
+                    <button type="button" onClick={() => abrir(s)} aria-expanded={borrador?.id === s.id} className="block min-h-11 w-full text-left">
+                      <span className="flex items-center gap-1.5 break-words text-sm font-semibold text-tinta">
+                        {s.hecha && <Check size={14} className="shrink-0 text-ok-tinta" aria-label="Lista" />}
+                        {s.nombre}
+                      </span>
+                      <span className="mb-1.5 block text-xs text-tinta-3">
+                        {fechaCorta(s.fecha_inicio)} al {fechaCorta(s.fecha_termino)} · {plural(diasInclusive(s.fecha_inicio, s.fecha_termino), "día", "días")}
+                        {s.de_jefatura && ` · Agregada por ${s.creado_por_nombre}`}
+                      </span>
+                      <span className="relative grid h-6 overflow-hidden rounded-lg" style={columnas} aria-hidden="true">
+                        {dias.map((f) => (
+                          <span key={f} className={cx(fondoDia(f, feriados), f === d.hoy && "rounded-sm outline outline-2 -outline-offset-2 outline-indigo")} />
+                        ))}
+                        <span
+                          className={cx("absolute inset-y-1 rounded-md border", BARRA[d.color])}
+                          style={{
+                            left: `${((diasInclusive(o.fecha_inicio, s.fecha_inicio) - 1) / dias.length) * 100}%`,
+                            width: `${(diasInclusive(s.fecha_inicio, s.fecha_termino) / dias.length) * 100}%`,
+                          }}
+                        />
+                      </span>
+                    </button>
+                    {borrador?.id === s.id && (
+                      <EditorSubtarea key={s.id} o={o} d={d} b={borrador} onBorrador={setBorrador} onRecargar={onRecargar} onCerrar={() => setBorrador(null)} />
+                    )}
                   </div>
                 </li>
               ))}
             </ol>
+          )}
+
+          {borrador?.id === null && (
+            <div className="rounded-2xl border border-linea p-3">
+              <p className="m-0 text-sm font-semibold text-tinta">Subtarea nueva</p>
+              <p className="m-0 text-xs text-tinta-3">Completa el nombre y las fechas para crearla</p>
+              <EditorSubtarea key="nueva" o={o} d={d} b={borrador} onBorrador={setBorrador} onRecargar={onRecargar} onCerrar={() => setBorrador(null)} />
+            </div>
+          )}
+          {borrador?.id !== null && (
+            <button
+              type="button"
+              onClick={() => setBorrador({ id: null, nombre: "", inicio: null, fin: null })}
+              className="min-h-12 w-full rounded-2xl border-2 border-dashed border-[#b9b7ee] text-[15px] font-semibold text-indigo-tinta"
+            >
+              + Agregar subtarea
+            </button>
           )}
         </div>
       )}
@@ -164,14 +274,15 @@ function Tarjeta({ o, d, abierta, onAlternar }: { o: ObjetivoPersona; d: Datos; 
   );
 }
 
-/** «Mis objetivos»: los objetivos asignados a la persona, con sus subtareas sobre una pista de días. Solo lectura por ahora. */
+/** «Mis objetivos»: los objetivos asignados a la persona, con sus subtareas sobre una pista de días. Las subtareas se arman y editan con un borrador en el cliente. */
 export default function MisObjetivos() {
   const [datos, setDatos] = useState<Datos | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [abierto, setAbierto] = useState<string | null>(null);
 
+  const recargar = () => api<Datos>("/api/objetivos").then(setDatos);
   useEffect(() => {
-    api<Datos>("/api/objetivos").then(setDatos, (e: ErrorApi) => setError(e.message));
+    recargar().catch((e: ErrorApi) => setError(e.message));
   }, []);
 
   if (error) return <p role="alert" className="rounded-2xl bg-error-fondo px-4 py-2.5 text-sm text-error-tinta">{error}</p>;
@@ -185,7 +296,7 @@ export default function MisObjetivos() {
         <h3 className="mb-2 text-xs font-bold uppercase tracking-wide text-tinta-3">{titulo}</h3>
         <ul className="space-y-3">
           {lista.map((o) => (
-            <Tarjeta key={o.id} o={o} d={datos} abierta={abierto === o.id} onAlternar={() => setAbierto(abierto === o.id ? null : o.id)} />
+            <Tarjeta key={o.id} o={o} d={datos} abierta={abierto === o.id} onAlternar={() => setAbierto(abierto === o.id ? null : o.id)} onRecargar={recargar} />
           ))}
         </ul>
       </div>

@@ -214,3 +214,27 @@
 .markdown a {
   @apply font-semibold text-indigo-tinta underline;
 }
+
+/* Calendario de rango de las subtareas (components/equipo/CalendarioRango.tsx). */
+@layer components {
+  .fbox { @apply box-border min-h-14 min-w-0 flex-1 rounded-2xl bg-suave px-3 py-2 text-left text-tinta; box-shadow: inset 0 0 0 1px #d5d3ea; }
+  .fbox-on { @apply bg-superficie; box-shadow: inset 0 0 0 2px #17172b; }
+  .guia { @apply m-0 flex items-center gap-2 rounded-xl px-3 py-2.5 text-sm font-semibold; }
+  .guia-n { @apply flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-full text-xs font-bold text-white; }
+  .guia-1 { background: #dcf3ff; color: #075985; }
+  .guia-1 .guia-n { background: #0e86c4; }
+  .guia-2 { background: #ffe3f0; color: #a3175a; }
+  .guia-2 .guia-n { background: #d6307f; }
+  .guia-ok { background: #d8f8ee; color: #0b6b4f; }
+  .guia-ok .guia-n { background: #0f9d76; }
+  .cal { @apply grid grid-cols-7 gap-y-1; }
+  .cd { @apply flex h-11 w-full items-center justify-center border-0 bg-transparent p-0 text-sm font-semibold text-tinta; }
+  .cd-finde { color: #6b6e86; font-weight: 500; }
+  .cd-fer { color: #8a4b00; box-shadow: inset 0 -3px 0 #ffb84d; }
+  .cd-hoy { box-shadow: inset 0 0 0 2px #615ef0; border-radius: 999px; }
+  .cd-in { background: #ffe3f0; color: #a3175a; border-radius: 0; box-shadow: none; }
+  .cd-ini { background: #ff5c9d; color: #fff; border-radius: 999px 0 0 999px; box-shadow: none; }
+  .cd-fin { background: #ff5c9d; color: #fff; border-radius: 0 999px 999px 0; box-shadow: none; }
+  .cd-solo { background: #ff5c9d; color: #fff; border-radius: 999px; box-shadow: none; }
+  .cd-off { color: #c9c7dc; font-weight: 500; cursor: default; }
+}
