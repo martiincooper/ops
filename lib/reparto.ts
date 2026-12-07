@@ -41,3 +41,13 @@ export function partesPorProyecto(compra: number, extras: number, pesos: number[
   const deExtras = repartirMonto(extras, pesos.length);
   return repartirProporcional(compra, pesos).map((c, i) => c + deExtras[i]);
 }
+
+/**
+ * Desglose del costo recurrente de un periodo por tipo: montos y porcentajes enteros que suman exactamente el total
+ * redondeado y 100 (mayor resto), en proporción a `pesos` (p. ej. el costo anual de cada tipo).
+ */
+export function desgloseRecurrente(total: number, pesos: number[]): { montos: number[]; pct: number[] } {
+  const suma = pesos.reduce((a, b) => a + b, 0);
+  if (suma <= 0) return { montos: pesos.map(() => 0), pct: pesos.map(() => 0) };
+  return { montos: repartirProporcional(Math.round(total), pesos), pct: repartirProporcional(100, pesos) };
+}
