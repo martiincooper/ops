@@ -4,7 +4,7 @@ import { Ban, LoaderCircle, Lock, RotateCcw, ShieldCheck, Trash2, UserPlus } fro
 import { useState } from "react";
 import { Avatar } from "@/components/ui";
 import { api, cx } from "@/lib/cliente";
-import { Aviso, Cargando, fechaHora, useAccion, useDatos, type Yo } from "./comun";
+import { Aviso, AvisoFila, Cargando, fechaHora, useAccion, useDatos, type Yo } from "./comun";
 
 interface Admin {
   id: string;
@@ -26,7 +26,7 @@ function estado(a: Admin) {
 
 export default function Administradores({ yo }: { yo: Yo }) {
   const { datos, error, cargando, recargar } = useDatos<{ admins: Admin[] }>("/api/admin/administradores");
-  const { ocupado, aviso, ejecutar } = useAccion();
+  const { ocupado, aviso, limpiarAviso, ejecutar, toast, cerrarToast } = useAccion({ filasEnToast: true });
   const [email, setEmail] = useState("");
   const [nombre, setNombre] = useState("");
   const [confirmar, setConfirmar] = useState<string | null>(null);
@@ -60,6 +60,7 @@ export default function Administradores({ yo }: { yo: Yo }) {
             return `${e2} es administrador. Ingresa con el código inicial y deberá cambiarlo. Asígnale supervisados en Equipo.`;
           });
         }}
+        onInvalidCapture={limpiarAviso}
         className="tarjeta mb-6 grid gap-3 p-5 md:grid-cols-[2fr_2fr_auto] md:items-end"
       >
         <div>
@@ -184,6 +185,7 @@ export default function Administradores({ yo }: { yo: Yo }) {
           </table>
         </div>
       )}
+      <AvisoFila toast={toast} onCerrar={cerrarToast} />
     </div>
   );
 }
