@@ -69,7 +69,7 @@ export default function Compras({ empresa, alcance }: { empresa: string; alcance
             </button>
           ))}
         </div>
-        <div className="segmentos bg-superficie shadow-tarjeta" role="group" aria-label="Estado de pago">
+        <div className="segmentos max-w-full overflow-x-auto bg-superficie shadow-tarjeta" role="group" aria-label="Estado de pago">
           {(["todos", ...ESTADOS_PAGO] as const).map((e) => {
             const Icono = e === "todos" ? null : ESTADO_PAGO[e].Icono;
             return (
@@ -114,7 +114,7 @@ export default function Compras({ empresa, alcance }: { empresa: string; alcance
         </Vacio>
       )}
       {gastos.length > 0 && (
-        <div className="tarjeta overflow-x-auto">
+        <div className="tarjeta relative overflow-x-auto">
           <table className="tabla">
             <thead>
               <tr>
