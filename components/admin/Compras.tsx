@@ -281,6 +281,7 @@ export default function Compras({ empresa, alcance }: { empresa: string; alcance
                             <input
                               id={`m-${g.id}`}
                               ref={campoMotivo}
+                              // un solo campo de motivo existe a la vez (solo una fila puede estar rechazando), por eso comparte ref y autoFocus
                               autoFocus
                               maxLength={MOTIVO_MAX}
                               value={rechazando.motivo}
@@ -318,10 +319,11 @@ export default function Compras({ empresa, alcance }: { empresa: string; alcance
 
 /** Motivo largo: dos líneas y «ver más». */
 function Motivo({ texto, abierto, alternar }: { texto: string; abierto: boolean; alternar: () => void }) {
-  const largo = texto.length > 70;
+  const largo = texto.length > 50;
   return (
     <span className="mt-0.5 block max-w-56 break-words text-xs text-tinta-2">
-      <span className={cx("block", largo && !abierto && "line-clamp-2")}>{texto}</span>
+      {/* line-clamp fija su propio display: con `block` al lado dejaría de recortar */}
+      <span className={largo && !abierto ? "line-clamp-2" : "block"}>{texto}</span>
       {largo && (
         <button type="button" onClick={alternar} aria-expanded={abierto} className="min-h-11 font-semibold text-marca-tinta underline sm:min-h-0">
           {abierto ? "ver menos" : "ver más"}

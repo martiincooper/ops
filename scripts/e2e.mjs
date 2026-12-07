@@ -375,6 +375,9 @@ async function main() {
     assert.equal(g.validado_por_nombre, null);
     assert.equal((await patch({ estado: "aprobado" })).status, 200);
     assert.equal((await ver()).rechazo_motivo, "Sin factura");
+    assert.equal((await patch({ estado: "rechazado", observacion: "Otro motivo" })).status, 200);
+    assert.equal((await ver()).rechazo_motivo, "Otro motivo"); // un segundo rechazo reemplaza al anterior
+    assert.equal((await patch({ estado: "aprobado" })).status, 200);
   });
   await prueba("estado de pago: por defecto comprada; la persona y la jefatura lo cambian; filtro y grupos de gerencia", async () => {
     const propias = (await ana.cliente.pedir("/api/gastos")).datos.gastos;
