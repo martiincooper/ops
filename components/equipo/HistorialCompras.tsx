@@ -6,6 +6,7 @@ import { ESTADO_PAGO } from "@/components/EstadoPago";
 import type { GastoResumen, ProyectoActivo } from "@/lib/dominio";
 import { ESTADOS_PAGO, type EstadoPago } from "@/lib/esquemas";
 import { ErrorApi, api, clp, cx } from "@/lib/cliente";
+import Toast, { type AvisoToast } from "@/components/Toast";
 import ListaCompras from "./ListaCompras";
 
 /**
@@ -17,6 +18,8 @@ export default function HistorialCompras({ proyectos, alcance = "mias" }: { proy
   const [pago, setPago] = useState<EstadoPago | "todos">("todos");
   const [gastos, setGastos] = useState<GastoResumen[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [aviso, setAviso] = useState<AvisoToast | null>(null);
+  const cerrarAviso = useCallback(() => setAviso(null), []);
 
   const cargar = useCallback(async () => {
     try {
@@ -66,9 +69,10 @@ export default function HistorialCompras({ proyectos, alcance = "mias" }: { proy
           <p className="mb-2 text-xs text-tinta-3">
             {gastos.length} {gastos.length === 1 ? "compra" : "compras"} · <b className="font-semibold text-tinta-2">{clp(total)}</b>
           </p>
-          <ListaCompras gastos={gastos} proyectos={proyectos} conFecha onCambio={cargar} />
+          <ListaCompras gastos={gastos} proyectos={proyectos} conFecha filtroPago={pago} onCambio={cargar} onAviso={(texto) => setAviso({ texto })} />
         </>
       )}
+      <Toast aviso={aviso} onCerrar={cerrarAviso} />
     </div>
   );
 }
