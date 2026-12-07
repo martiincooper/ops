@@ -271,3 +271,10 @@ export const esquemaObjetivoGantt = z.object({
   fecha_termino: z.string(),
   personas: z.array(z.string().min(1)).max(100),
 });
+
+/** Subtarea propia de la persona: los tres campos son obligatorios. Las reglas las valida lib/gantt. */
+export const esquemaSubtarea = z.object({
+  nombre: z.string(),
+  fecha_inicio: z.string(),
+  fecha_termino: z.string(),
+});

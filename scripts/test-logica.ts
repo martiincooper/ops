@@ -13,7 +13,7 @@ import { FOTO_MAX_BYTES } from "../lib/chat/adjuntos";
 import { ErrorGasto, crearGasto, editarGasto, eliminarGasto, necesitaTipoCambio, recalcularReparto } from "../lib/gastos";
 import { borrarTarea, crearTarea, marcarTarea, tareasAbiertas } from "../lib/tareas";
 import { AVISO_PROYECTOS_POR_ETAPA, type EstadoProyecto, leerEtapas, registrarCambioEtapa } from "../lib/etapas";
-import { ErrorGantt, borrarObjetivo, cambiarObjetivo as cambiarObjetivoGantt, colorDePersona, crearObjetivo, diasHabilesEntre, feriadosEntre, leerObjetivos } from "../lib/gantt";
+import { ErrorGantt, borrarObjetivo, cambiarObjetivo as cambiarObjetivoGantt, borrarSubtarea, cambiarSubtarea, colorDeUsuario, crearSubtarea, objetivosDePersona, validarSubtarea, colorDePersona, crearObjetivo, diasHabilesEntre, feriadosEntre, leerObjetivos } from "../lib/gantt";
 import { errorDeHito, leerHitos } from "../lib/hitos";
 import { esquemaHito } from "../lib/esquemas";
 import { MIGRACIONES_CONTROL, MIGRACIONES_EMPRESA } from "../lib/migraciones";
@@ -180,6 +180,42 @@ async function main() {
     cambiarObjetivoGantt(g, id, { ...base, nombre: "Nuevo", personas: ["u2"], fecha_termino: "2026-12-10" }, "x");
     assert.deepEqual(leerObjetivos(g, "2026-12-07")[0].personas, ["u2"]);
     assert.equal(msg(() => cambiarObjetivoGantt(g, "nada", base, "x")), "Objetivo no encontrado");
+  });
+
+  await prueba("subtareas de la persona: reglas, propiedad, cerrado (409) y ventana de 7 días", () => {
+    const g = dbNueva();
+    db2(g);
+    const adm = { id: "a1", nombre: "Adm" };
+    const ana = { id: "u1", nombre: "Ana" };
+    const beto = { id: "u2", nombre: "Beto" };
+    const id = crearObjetivo(g, { nombre: "Piloto", fecha_inicio: "2026-12-01", fecha_termino: "2026-12-20", personas: ["u1", "u2"] }, adm);
+    const cod = (f: () => void) => { try { f(); } catch (e) { return e instanceof ErrorGantt ? e.status : -1; } return 0; };
+    const ok = { nombre: " Cablear ", fecha_inicio: "2026-12-02", fecha_termino: "2026-12-04" };
+    assert.equal(cod(() => crearSubtarea(g, id, ana, { ...ok, nombre: " " })), 400);
+    assert.equal(cod(() => crearSubtarea(g, id, ana, { ...ok, nombre: "x".repeat(121) })), 400);
+    assert.equal(cod(() => crearSubtarea(g, id, ana, { ...ok, fecha_inicio: "" })), 400);
+    assert.equal(cod(() => crearSubtarea(g, id, ana, { ...ok, fecha_termino: "2026-12-01" })), 400);
+    assert.equal(cod(() => crearSubtarea(g, id, ana, { ...ok, fecha_inicio: "2026-11-30" })), 400);
+    assert.equal(cod(() => crearSubtarea(g, id, ana, { ...ok, fecha_termino: "2026-12-21" })), 400);
+    assert.equal(cod(() => crearSubtarea(g, id, { id: "u3", nombre: "Cata" }, ok)), 404);
+    assert.equal(validarSubtarea(ok, { fecha_inicio: "2026-12-01", fecha_termino: "2026-12-20" }), "Cablear");
+    const s1 = crearSubtarea(g, id, ana, ok);
+    crearSubtarea(g, id, beto, { ...ok, nombre: "De Beto" });
+    const o = objetivosDePersona(g, "u1", "2026-12-07T12:00:00.000Z");
+    assert.deepEqual(o[0].subtareas.map((s) => [s.nombre, s.de_jefatura, s.creado_por_nombre, s.hecha]), [["Cablear", false, "Ana", false]]);
+    assert.equal(colorDeUsuario(g, "u2"), "mango");
+    assert.equal(cod(() => cambiarSubtarea(g, s1, "u2", ok)), 404); // ajena
+    assert.equal(cod(() => borrarSubtarea(g, s1, "u2")), 404);
+    cambiarSubtarea(g, s1, "u1", { ...ok, nombre: "Nuevo" });
+    assert.equal(objetivosDePersona(g, "u1", "2026-12-07T12:00:00.000Z")[0].subtareas[0].nombre, "Nuevo");
+    g.prepare("UPDATE objetivo_personas SET fase = 'cerrado', cerrado_en = '2026-12-01T12:00:00.000Z' WHERE usuario_id = 'u1'").run();
+    assert.equal(cod(() => crearSubtarea(g, id, ana, ok)), 409);
+    assert.equal(cod(() => cambiarSubtarea(g, s1, "u1", ok)), 409);
+    assert.equal(cod(() => borrarSubtarea(g, s1, "u1")), 409);
+    assert.equal(objetivosDePersona(g, "u1", "2026-12-08T11:00:00.000Z").length, 1); // 6,9 días: visible
+    assert.equal(objetivosDePersona(g, "u1", "2026-12-08T13:00:00.000Z").length, 0); // más de 7 días: oculto
+    assert.equal(objetivosDePersona(g, "u2", "2026-12-08T13:00:00.000Z").length, 1);
+    assert.equal(cod(() => borrarSubtarea(g, "nada", "u2")), 404);
   });
 
   console.log("Say-Do por objetivos (sin horario)");

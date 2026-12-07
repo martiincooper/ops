@@ -151,3 +151,121 @@ export function leerObjetivos(db: DB, hoy: string): Objetivo[] {
     subtareas: [],
   }));
 }
+
+// ───────────────────────────── Subtareas de la persona ─────────────────────────────
+
+export interface EntradaSubtarea {
+  nombre: string;
+  fecha_inicio: string;
+  fecha_termino: string;
+}
+
+/** Una subtarea nunca existe sin nombre (1–120), inicio y término, y cae dentro de las fechas del objetivo. */
+export function validarSubtarea(e: EntradaSubtarea, objetivo: { fecha_inicio: string; fecha_termino: string }): string {
+  const nombre = e.nombre.trim();
+  if (!nombre) throw new ErrorGantt(400, "El nombre es obligatorio");
+  if (nombre.length > 120) throw new ErrorGantt(400, "El nombre admite hasta 120 caracteres");
+  if (!esFechaValida(e.fecha_inicio) || !esFechaValida(e.fecha_termino)) throw new ErrorGantt(400, "Fecha inválida");
+  if (e.fecha_termino < e.fecha_inicio) throw new ErrorGantt(400, "El término no puede ser anterior al inicio");
+  if (e.fecha_inicio < objetivo.fecha_inicio || e.fecha_termino > objetivo.fecha_termino)
+    throw new ErrorGantt(400, "Las fechas deben estar dentro del objetivo");
+  return nombre;
+}
+
+export interface SubtareaPersona {
+  id: string;
+  nombre: string;
+  fecha_inicio: string;
+  fecha_termino: string;
+  hecha: boolean;
+  bloqueo: string | null;
+  nota: string | null;
+  nota_por_nombre: string | null;
+  de_jefatura: boolean;
+  creado_por_nombre: string;
+}
+
+export interface ObjetivoPersona {
+  id: string;
+  nombre: string;
+  fecha_inicio: string;
+  fecha_termino: string;
+  fase: "plan" | "curso" | "cerrado";
+  comenzado_en: string | null;
+  cerrado_en: string | null;
+  subtareas: SubtareaPersona[];
+}
+
+/** Días que un objetivo cerrado sigue visible para la persona. */
+const DIAS_CERRADO_VISIBLE = 7;
+
+/** Objetivos de la persona: no cerrados, más los cerrados hace como mucho 7 días; solo sus propias subtareas. */
+export function objetivosDePersona(db: DB, usuarioId: string, ahora: string): ObjetivoPersona[] {
+  const limite = new Date(Date.parse(ahora) - DIAS_CERRADO_VISIBLE * 86_400_000).toISOString();
+  const objetivos = db
+    .prepare(
+      `SELECT o.id, o.nombre, o.fecha_inicio, o.fecha_termino, op.fase, op.comenzado_en, op.cerrado_en
+       FROM objetivo_personas op JOIN objetivos o ON o.id = op.objetivo_id
+       WHERE op.usuario_id = ? AND (op.fase <> 'cerrado' OR op.cerrado_en >= ?)
+       ORDER BY o.fecha_inicio, o.fecha_termino, o.creado_en, o.id`,
+    )
+    .all(usuarioId, limite) as Omit<ObjetivoPersona, "subtareas">[];
+  const subs = db
+    .prepare(
+      `SELECT id, objetivo_id, nombre, fecha_inicio, fecha_termino, hecha_en, bloqueo, nota, nota_por_nombre, de_jefatura, creado_por_nombre
+       FROM subtareas WHERE usuario_id = ? ORDER BY fecha_inicio, fecha_termino, creado_en, id`,
+    )
+    .all(usuarioId) as (Omit<SubtareaPersona, "hecha" | "de_jefatura"> & { objetivo_id: string; hecha_en: string | null; de_jefatura: number })[];
+  const porObjetivo = new Map<string, SubtareaPersona[]>();
+  for (const { objetivo_id, hecha_en, de_jefatura, ...s } of subs) {
+    const fila = { ...s, hecha: hecha_en !== null, de_jefatura: de_jefatura === 1 };
+    const l = porObjetivo.get(objetivo_id);
+    if (l) l.push(fila);
+    else porObjetivo.set(objetivo_id, [fila]);
+  }
+  return objetivos.map((o) => ({ ...o, subtareas: porObjetivo.get(o.id) ?? [] }));
+}
+
+/** Color de la persona en la carta: su posición entre el equipo activo. */
+export function colorDeUsuario(db: DB, usuarioId: string): ColorPersona {
+  return colorDePersona(Math.max(0, equipoActivo(db).findIndex((p) => p.id === usuarioId)));
+}
+
+function asignacion(db: DB, objetivoId: string, usuarioId: string) {
+  const o = db
+    .prepare(
+      `SELECT o.fecha_inicio, o.fecha_termino, op.fase FROM objetivo_personas op JOIN objetivos o ON o.id = op.objetivo_id
+       WHERE op.objetivo_id = ? AND op.usuario_id = ?`,
+    )
+    .get(objetivoId, usuarioId) as { fecha_inicio: string; fecha_termino: string; fase: string } | undefined;
+  if (!o) throw new ErrorGantt(404, "Objetivo no encontrado");
+  if (o.fase === "cerrado") throw new ErrorGantt(409, "Este objetivo ya está cerrado");
+  return o;
+}
+
+export function crearSubtarea(db: DB, objetivoId: string, persona: { id: string; nombre: string }, e: EntradaSubtarea): string {
+  const o = asignacion(db, objetivoId, persona.id);
+  const nombre = validarSubtarea(e, o);
+  const id = randomUUID();
+  db.prepare(
+    "INSERT INTO subtareas (id, objetivo_id, usuario_id, nombre, fecha_inicio, fecha_termino, creado_por_nombre, de_jefatura) VALUES (?, ?, ?, ?, ?, ?, ?, 0)",
+  ).run(id, objetivoId, persona.id, nombre, e.fecha_inicio, e.fecha_termino, persona.nombre);
+  return id;
+}
+
+function subtareaPropia(db: DB, id: string, usuarioId: string): string {
+  const s = db.prepare("SELECT objetivo_id FROM subtareas WHERE id = ? AND usuario_id = ?").get(id, usuarioId) as { objetivo_id: string } | undefined;
+  if (!s) throw new ErrorGantt(404, "Subtarea no encontrada");
+  return s.objetivo_id;
+}
+
+export function cambiarSubtarea(db: DB, id: string, usuarioId: string, e: EntradaSubtarea): void {
+  const o = asignacion(db, subtareaPropia(db, id, usuarioId), usuarioId);
+  const nombre = validarSubtarea(e, o);
+  db.prepare("UPDATE subtareas SET nombre = ?, fecha_inicio = ?, fecha_termino = ? WHERE id = ?").run(nombre, e.fecha_inicio, e.fecha_termino, id);
+}
+
+export function borrarSubtarea(db: DB, id: string, usuarioId: string): void {
+  asignacion(db, subtareaPropia(db, id, usuarioId), usuarioId);
+  db.prepare("DELETE FROM subtareas WHERE id = ?").run(id);
+}
