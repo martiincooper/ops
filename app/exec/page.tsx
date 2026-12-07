@@ -1092,7 +1092,7 @@ export default async function Exec({ searchParams }: { searchParams: Promise<{ e
                       <span className="whitespace-nowrap font-mono text-xs font-semibold text-marca-tinta">{p.codigo}</span>{" "}
                       <span className="font-medium text-tinta">{p.nombre}</span>
                     </span>
-                    <span className="ml-auto flex items-center gap-1.5">
+                    <span className="ml-auto flex min-w-0 max-w-full flex-wrap items-center justify-end gap-1.5">
                       <span className="whitespace-nowrap text-sm font-bold tabular-nums text-tinta" title="Días de concepto a cliente">
                         {p.dias_concepto_cliente === null ? "—" : `${p.dias_concepto_cliente} d`}
                       </span>
