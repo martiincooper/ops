@@ -63,7 +63,7 @@ function SelectorSupervisores({
               aria-pressed={on}
               onClick={() => onCambio(on ? valor.filter((x) => x !== a.id) : [...valor, a.id])}
               className={cx(
-                "flex items-center gap-1 rounded-full px-3 py-1.5 text-xs font-semibold transition",
+                "flex items-center gap-1 rounded-full px-3 py-1.5 text-xs font-semibold transition max-sm:min-h-11",
                 on ? "bg-marca text-white" : "bg-superficie text-tinta-2 ring-1 ring-linea hover:ring-marca/40",
               )}
             >
@@ -126,7 +126,7 @@ function ConfirmarEliminacion({
               id={`dest-${u.id}`}
               value={destino}
               onChange={(e) => setDestino(e.target.value)}
-              className="rounded-full border-0 bg-superficie px-3 py-1.5 text-sm text-tinta"
+              className="min-h-11 rounded-full border-0 bg-superficie px-3 py-1.5 text-base text-tinta sm:text-sm"
             >
               {activos.map((a) => (
                 <option key={a.id} value={a.id}>
@@ -145,11 +145,11 @@ function ConfirmarEliminacion({
           type="button"
           disabled={ocupado}
           onClick={() => onEliminar(conRegistros ? destino : null)}
-          className="inline-flex items-center gap-1.5 rounded-full bg-error px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
+          className="inline-flex items-center gap-1.5 rounded-full bg-error px-4 py-2 text-sm font-semibold text-white disabled:opacity-50 max-sm:min-h-11"
         >
           {ocupado && <LoaderCircle size={14} className="animate-spin" />} Eliminar definitivamente
         </button>
-        <button type="button" onClick={onCancelar} className="boton-texto">Cancelar</button>
+        <button type="button" onClick={onCancelar} className="boton-texto max-sm:min-h-11">Cancelar</button>
       </div>
     </div>
   );
@@ -208,15 +208,15 @@ export default function Equipo({ empresa, yo }: { empresa: EmpresaPublica; yo: Y
         <div className="grid gap-3 md:grid-cols-[2fr_2fr_1.2fr_auto] md:items-end">
           <div>
             <label htmlFor="n-email" className="etiqueta">Email ({empresa.dominios.map((d) => "@" + d).join(", ")})</label>
-            <input id="n-email" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder={`nombre@${empresa.dominios[0]}`} className="campo text-sm" />
+            <input id="n-email" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder={`nombre@${empresa.dominios[0]}`} className="campo text-base sm:text-sm" />
           </div>
           <div>
             <label htmlFor="n-nombre" className="etiqueta">Nombre</label>
-            <input id="n-nombre" required value={nombre} onChange={(e) => setNombre(e.target.value)} placeholder="Nombre Apellido" className="campo text-sm" />
+            <input id="n-nombre" required value={nombre} onChange={(e) => setNombre(e.target.value)} placeholder="Nombre Apellido" className="campo text-base sm:text-sm" />
           </div>
           <div>
             <label htmlFor="n-rol" className="etiqueta">Rol</label>
-            <select id="n-rol" value={rol} onChange={(e) => setRol(e.target.value as Cuenta["rol"])} className="campo text-sm">
+            <select id="n-rol" value={rol} onChange={(e) => setRol(e.target.value as Cuenta["rol"])} className="campo text-base sm:text-sm">
               <option value="team">Equipo</option>
               <option value="executive">Gerencia</option>
             </select>
@@ -239,8 +239,8 @@ export default function Equipo({ empresa, yo }: { empresa: EmpresaPublica; yo: Y
       <Cargando cargando={cargando && !datos} error={error} />
 
       {usuarios.length > 0 && (
-        <div className="tarjeta overflow-x-auto">
-          <table className="tabla">
+        <div className="tarjeta relative overflow-x-auto @container">
+          <table className="tabla tabla-tarjetas md:[&_td]:px-2.5 md:[&_th]:px-2.5 [&_th]:whitespace-nowrap">
             <thead>
               <tr>
                 <th>Persona</th>
@@ -248,7 +248,7 @@ export default function Equipo({ empresa, yo }: { empresa: EmpresaPublica; yo: Y
                 <th>Supervisado por</th>
                 <th>Estado</th>
                 <th>Último acceso</th>
-                <th className="text-right">Acciones</th>
+                <th className="bg-superficie text-right md:sticky md:right-0">Acciones</th>
               </tr>
             </thead>
             <tbody>
@@ -268,11 +268,11 @@ export default function Equipo({ empresa, yo }: { empresa: EmpresaPublica; yo: Y
                             deshabilitado={ocupado !== null}
                             onGuardar={(n) => patch(u, { nombre: n }, `Nombre cambiado a ${n.trim()}.`)}
                           />
-                          <span className="block text-xs text-tinta-3">{u.email}</span>
+                          <span className="block text-xs text-tinta-3 [overflow-wrap:anywhere]">{u.email}</span>
                         </span>
                       </span>
                     </td>
-                    <td>
+                    <td data-etiqueta="Rol">
                       <select
                         aria-label={`Rol de ${u.nombre}`}
                         value={u.rol}
@@ -287,7 +287,7 @@ export default function Equipo({ empresa, yo }: { empresa: EmpresaPublica; yo: Y
                         {Object.entries(ROLES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
                       </select>
                     </td>
-                    <td>
+                    <td data-etiqueta="Supervisado por">
                       {u.rol !== "team" ? (
                         <span className="text-tinta-3">—</span>
                       ) : enEdicion ? (
@@ -300,11 +300,11 @@ export default function Equipo({ empresa, yo }: { empresa: EmpresaPublica; yo: Y
                                 const ok = await patch(u, { supervisores: editando.sup }, `Supervisión de ${u.nombre} actualizada.`);
                                 if (ok) setEditando(null);
                               }}
-                              className="rounded-full bg-marca px-3 py-1 text-xs font-semibold text-white"
+                              className="rounded-full bg-marca px-3 py-1 text-xs font-semibold text-white max-sm:min-h-11"
                             >
                               Guardar
                             </button>
-                            <button type="button" onClick={() => setEditando(null)} className="boton-texto px-2.5 py-1 text-xs">Cancelar</button>
+                            <button type="button" onClick={() => setEditando(null)} className="boton-texto px-2.5 py-1 text-xs max-sm:min-h-11">Cancelar</button>
                           </div>
                         </div>
                       ) : (
@@ -315,7 +315,7 @@ export default function Equipo({ empresa, yo }: { empresa: EmpresaPublica; yo: Y
                             limpiarAviso();
                             setEditando({ id: u.id, sup: u.supervisores.map((s) => s.id) });
                           }}
-                          className="group flex flex-wrap items-center gap-1 text-left"
+                          className="group flex flex-wrap items-center gap-1 text-left max-sm:min-h-11"
                         >
                           {u.supervisores.length === 0 ? (
                             <span className="text-alerta-tinta">Sin supervisor</span>
@@ -330,15 +330,15 @@ export default function Equipo({ empresa, yo }: { empresa: EmpresaPublica; yo: Y
                         </button>
                       )}
                     </td>
-                    <td>
+                    <td data-etiqueta="Estado">
                       <span className={cx("chip", est.clase)}>
                         {est.texto === "Bloqueada" && <Lock size={10} />}
                         {est.texto}
                       </span>
                     </td>
-                    <td className="text-tinta-3">{fechaHora(u.ultimo_acceso)}</td>
-                    <td>
-                      <div className="flex items-center justify-end gap-1">
+                    <td data-etiqueta="Último acceso" className="whitespace-nowrap text-tinta-3">{fechaHora(u.ultimo_acceso)}</td>
+                    <td className="bg-superficie md:sticky md:right-0 md:shadow-[-8px_0_8px_-8px_rgb(0_0_0/0.12)]">
+                      <div className="flex flex-wrap items-center gap-2 md:max-w-36 md:justify-end">
                         {ocupado === u.id && <LoaderCircle size={14} className="mr-1 animate-spin text-tinta-3" />}
                         {u.activo ? (
                           <>
@@ -347,7 +347,7 @@ export default function Equipo({ empresa, yo }: { empresa: EmpresaPublica; yo: Y
                               title="Volver al código inicial (cierra sus sesiones)"
                               disabled={ocupado !== null}
                               onClick={() => patch(u, { resetear_pin: true }, `Código de ${u.email} reseteado; deberá cambiarlo al ingresar.`)}
-                              className="boton-texto px-2.5 py-1 text-xs"
+                              className="boton-texto min-h-11 px-2.5 py-1 text-xs"
                             >
                               <RotateCcw size={13} /> Resetear código
                             </button>
@@ -370,7 +370,7 @@ export default function Equipo({ empresa, yo }: { empresa: EmpresaPublica; yo: Y
                             type="button"
                             disabled={ocupado !== null}
                             onClick={() => patch(u, { activo: true, resetear_pin: true }, `${u.email} reactivada con código inicial.`)}
-                            className="rounded-full px-3 py-1 text-xs font-semibold text-marca-tinta hover:bg-marca-suave"
+                            className="min-h-11 rounded-full px-3 py-1 text-xs font-semibold text-marca-tinta hover:bg-marca-suave"
                           >
                             Reactivar
                           </button>
@@ -381,7 +381,7 @@ export default function Equipo({ empresa, yo }: { empresa: EmpresaPublica; yo: Y
                           aria-expanded={confirmar === u.id}
                           onClick={() => setConfirmar(confirmar === u.id ? null : u.id)}
                           className={cx(
-                            "inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium",
+                            "inline-flex min-h-11 items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium",
                             confirmar === u.id ? "bg-error-fondo text-error-tinta" : "text-tinta-2 hover:bg-error-fondo hover:text-error-tinta",
                           )}
                         >
@@ -393,6 +393,7 @@ export default function Equipo({ empresa, yo }: { empresa: EmpresaPublica; yo: Y
                   {pendiente?.id === u.id && (
                     <tr>
                       <td colSpan={6}>
+                        <div className="md:sticky md:left-0 md:w-[calc(100cqw-1.25rem)] md:max-w-full">
                         <ConfirmarEnLinea
                           etiqueta={pendiente.tipo === "rol" ? `Cambiar a ${ROLES[pendiente.rol!]}` : "Desactivar"}
                           ocupado={ocupado === u.id}
@@ -418,12 +419,14 @@ export default function Equipo({ empresa, yo }: { empresa: EmpresaPublica; yo: Y
                             </p>
                           )}
                         </ConfirmarEnLinea>
+                        </div>
                       </td>
                     </tr>
                   )}
                   {confirmar === u.id && (
                     <tr>
                       <td colSpan={6}>
+                        <div className="md:sticky md:left-0 md:w-[calc(100cqw-1.25rem)] md:max-w-full">
                         <ConfirmarEliminacion
                           u={u}
                           admins={admins}
@@ -445,6 +448,7 @@ export default function Equipo({ empresa, yo }: { empresa: EmpresaPublica; yo: Y
                             })
                           }
                         />
+                        </div>
                       </td>
                     </tr>
                   )}
