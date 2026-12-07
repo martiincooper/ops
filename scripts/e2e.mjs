@@ -233,6 +233,20 @@ async function main() {
     assert.ok(!("equipo" in r.datos) && !("bloqueos" in r.datos) && !("plazo" in r.datos));
     assert.deepEqual(Object.keys(r.datos.metas), ["tolerancia_costo_pct"]);
   });
+  await prueba("/exec muestra el periodo anterior de 14 días, «por vencer» y las definiciones, en las dos empresas", async () => {
+    for (const gg of [ggA, ggD]) {
+      const r = await gg.cliente.pedir("/exec");
+      assert.equal(r.status, 200);
+      const html = new TextDecoder().decode(r.datos);
+      assert.match(html, /en 14 días/);
+      assert.match(html, /los 14 anteriores/);
+      assert.match(html, /(más|menos|igual) que los 14 anteriores/);
+      assert.match(html, /vence en ≤14 días/);
+      assert.match(html, /Chip de 14 días/);
+      assert.match(html, /Proyectos en pausa/);
+      assert.match(html, /Porcentajes/);
+    }
+  });
   await prueba("administrador elige la empresa del tablero de gerencia", async () => {
     assert.equal((await admin.pedir(q("/api/exec", A))).datos.empresa.clave, A);
     assert.equal((await admin.pedir(q("/api/exec", D))).datos.empresa.clave, D);
