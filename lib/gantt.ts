@@ -384,6 +384,49 @@ export function marcarSubtarea(db: DB, id: string, usuario: { id: string; nombre
   else db.prepare("UPDATE subtareas SET hecha_en = NULL, hecha_por_nombre = NULL WHERE id = ?").run(id);
 }
 
+export interface ResumenObjetivos {
+  pendientes: number;
+  listas: number;
+  total: number;
+  /** % de subtareas listas; null si no hay subtareas. */
+  pct: number | null;
+  proxima: { nombre: string; fecha: string } | null;
+  atrasadas: number;
+  desglose: { nombre: string; pendientes: number }[];
+}
+
+/** Resumen de la tarjeta «Mis objetivos»: solo cuentan los objetivos en curso. */
+export function resumenObjetivos(objetivos: ObjetivoPersona[], hoy: string): ResumenObjetivos {
+  const enCurso = objetivos.filter((o) => o.fase === "curso");
+  let listas = 0;
+  let total = 0;
+  let atrasadas = 0;
+  let proxima: { nombre: string; fecha: string } | null = null;
+  const desglose = enCurso.map((o) => {
+    let pendientes = 0;
+    for (const s of o.subtareas) {
+      total++;
+      if (s.hecha) {
+        listas++;
+        continue;
+      }
+      pendientes++;
+      if (s.fecha_termino < hoy) atrasadas++;
+      else if (!proxima || s.fecha_termino < proxima.fecha) proxima = { nombre: s.nombre, fecha: s.fecha_termino };
+    }
+    return { nombre: o.nombre, pendientes };
+  });
+  return {
+    pendientes: total - listas,
+    listas,
+    total,
+    pct: total ? Math.round((listas / total) * 100) : null,
+    proxima,
+    atrasadas,
+    desglose,
+  };
+}
+
 /** Carga de «Mis objetivos»: los objetivos de la persona, su color y los feriados del rango. */
 export function cargaMisObjetivos(db: DB, usuarioId: string) {
   const objetivos = objetivosDePersona(db, usuarioId, ahoraIso());
@@ -394,7 +437,8 @@ export function cargaMisObjetivos(db: DB, usuarioId: string) {
         objetivos.reduce((m, o) => (o.fecha_termino > m ? o.fecha_termino : m), objetivos[0].fecha_termino),
       )
     : [];
-  return { hoy: hoyLocal(), color: colorDeUsuario(db, usuarioId), feriados, objetivos };
+  const hoy = hoyLocal();
+  return { hoy, color: colorDeUsuario(db, usuarioId), feriados, objetivos, resumen: resumenObjetivos(objetivos, hoy) };
 }
 
 // ───────────────────────────── Subtareas desde el admin ─────────────────────────────

@@ -79,3 +79,9 @@ export function fechaCorta(fecha: string): string {
   const [, m, d] = fecha.split("-").map(Number);
   return `${DIAS[diaSemana(fecha)].slice(0, 3).toLowerCase()} ${d} ${MESES[m - 1].slice(0, 3)}`;
 }
+
+/** "lunes 7 de diciembre" */
+export function fechaEnPalabras(fecha: string): string {
+  const [, m, d] = fecha.split("-").map(Number);
+  return `${DIAS[diaSemana(fecha)].toLowerCase()} ${d} de ${MESES[m - 1]}`;
+}

@@ -1,18 +1,20 @@
 "use client";
 
-import { Check, ChevronDown, LoaderCircle, StickyNote } from "lucide-react";
+import { Check, ChevronDown, ListChecks, LoaderCircle, StickyNote } from "lucide-react";
 import { useEffect, useState } from "react";
 import { borradorCompleto } from "@/lib/calendario";
 import CalendarioRango from "./CalendarioRango";
 import { ErrorApi, api, cx } from "@/lib/cliente";
-import type { ColorPersona, ObjetivoPersona, SubtareaPersona } from "@/lib/gantt";
-import { diaSemana, esFinDeSemana, fechaCorta, sumarDias } from "@/lib/tiempo";
+import Anillo from "../Anillo";
+import type { ColorPersona, ObjetivoPersona, ResumenObjetivos, SubtareaPersona } from "@/lib/gantt";
+import { diaSemana, esFinDeSemana, fechaCorta, fechaEnPalabras, sumarDias } from "@/lib/tiempo";
 
 interface Datos {
   hoy: string;
   color: ColorPersona;
   feriados: { fecha: string; nombre: string }[];
   objetivos: ObjetivoPersona[];
+  resumen: ResumenObjetivos;
 }
 
 // Clases completas para que Tailwind las vea.
@@ -411,6 +413,60 @@ function Tarjeta({ o, d, abierta, onAlternar, onRecargar }: { o: ObjetivoPersona
   );
 }
 
+/** Tarjeta de resumen: subtareas pendientes, próxima entrega y avance de los objetivos en curso. */
+function Resumen({ r, hoy }: { r: ResumenObjetivos; hoy: string }) {
+  const enCurso = r.desglose.length;
+  return (
+    <div className="tarjeta p-5">
+      <div className="mb-3.5 flex flex-wrap items-baseline justify-between gap-x-3">
+        <h3 className="m-0 text-lg font-semibold text-tinta">Mis objetivos</h3>
+        <p className="m-0 text-sm text-tinta-2">{fechaEnPalabras(hoy)}</p>
+      </div>
+      <div className="grid grid-cols-2 gap-3">
+        <div className="rounded-3xl bg-pastel-lila p-4">
+          <div className="mb-2.5 flex items-center justify-between">
+            <span className="flex h-11 w-11 items-center justify-center rounded-full bg-superficie text-indigo">
+              <ListChecks size={20} aria-hidden="true" />
+            </span>
+            <span className="text-3xl font-bold text-tinta">{r.pendientes}</span>
+          </div>
+          <p className="m-0 text-sm font-bold text-tinta">{r.pendientes === 1 ? "Subtarea pendiente" : "Subtareas pendientes"}</p>
+          <p className="m-0 mt-0.5 text-xs leading-snug text-indigo-tinta">
+            {enCurso === 0 ? "Aún no comienzas ningún objetivo" : enCurso === 1 ? "en tu objetivo en curso" : `en tus ${enCurso} objetivos en curso`}
+          </p>
+          {r.proxima && (
+            <p className="m-0 mt-2.5 rounded-xl bg-superficie px-2.5 py-2 text-xs leading-snug text-tinta-2">
+              <span className="block text-[11px] font-bold text-indigo-tinta">Próxima entrega</span>
+              <span className="block text-sm font-bold text-tinta">
+                {r.proxima.fecha === hoy ? `Hoy, ${fechaCorta(r.proxima.fecha)}` : fechaCorta(r.proxima.fecha)}
+              </span>
+              <span className="block break-words">{r.proxima.nombre}</span>
+            </p>
+          )}
+          {r.atrasadas > 0 && (
+            <p className="m-0 mt-2 rounded-xl bg-error-fondo px-2.5 py-1.5 text-xs font-bold text-error-tinta">{plural(r.atrasadas, "atrasada", "atrasadas")}</p>
+          )}
+        </div>
+        <div className="flex flex-col items-center justify-center rounded-3xl bg-suave p-4 text-center">
+          <Anillo valor={r.pct ?? 0} tamano={96} grosor={12} />
+          <p className="m-0 mt-2.5 text-sm font-semibold text-tinta">{enCurso > 1 ? "Objetivos en curso" : "Objetivo en curso"}</p>
+          <p className="m-0 text-xs text-tinta-2">{r.total ? `${r.listas} de ${r.total} subtareas listas` : "sin subtareas todavía"}</p>
+        </div>
+      </div>
+      {enCurso > 1 && (
+        <ul className="m-0 mt-3 flex list-none flex-col gap-1.5 p-0">
+          {r.desglose.map((g, i) => (
+            <li key={i} className="flex items-center justify-between gap-2.5 rounded-xl bg-suave px-3 py-2 text-[13px] text-tinta">
+              <span className="min-w-0 truncate font-medium">{g.nombre}</span>
+              <span className="shrink-0 font-bold text-indigo-tinta">{g.pendientes ? plural(g.pendientes, "pendiente", "pendientes") : "Todo listo"}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
 /** «Mis objetivos»: los objetivos asignados a la persona, con sus subtareas sobre una pista de días. Las subtareas se arman y editan con un borrador en el cliente. */
 export default function MisObjetivos() {
   const [datos, setDatos] = useState<Datos | null>(null);
@@ -446,6 +502,7 @@ export default function MisObjetivos() {
         <p className="tarjeta p-5 text-sm text-tinta-2">Aún no tienes objetivos asignados.</p>
       ) : (
         <>
+          <Resumen r={datos.resumen} hoy={datos.hoy} />
           {grupo("Ahora", ahora)}
           {grupo("Lo que viene", luego)}
         </>

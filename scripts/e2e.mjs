@@ -831,7 +831,10 @@ async function main() {
     const r = await comenzar(oid);
     assert.equal(r.status, 200);
     assert.equal(r.datos.objetivos.find((x) => x.id === oid).fase, "curso");
+    assert.deepEqual((await mis()).resumen.desglose, [{ nombre: "Ciclo completo", pendientes: 2 }]);
     assert.equal((await patch(a, true)).status, 200);
+    const rs = (await mis()).resumen;
+    assert.deepEqual([rs.pendientes, rs.listas, rs.total, rs.pct], [1, 1, 2, 50]);
     assert.equal((await cerrar(oid)).status, 409);
     assert.equal((await patch(b, true)).status, 200);
     assert.equal((await mis()).objetivos.find((x) => x.id === oid).fase, "curso");
