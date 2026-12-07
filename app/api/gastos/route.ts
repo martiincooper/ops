@@ -1,11 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { contexto } from "@/lib/auth";
-import { gastosRecientes, jornadaDelDia, jornadaEnCurso } from "@/lib/dominio";
+import { gastosRecientes } from "@/lib/dominio";
 import { ESTADOS_PAGO, esquemaGasto } from "@/lib/esquemas";
 import { HttpError, leerJson, manejar } from "@/lib/http";
 import { ErrorGasto, crearGasto, necesitaTipoCambio } from "@/lib/gastos";
 import { tipoCambioHoy } from "@/lib/tipoCambio";
-import { ahoraIso, hoyLocal } from "@/lib/tiempo";
+import { ahoraIso } from "@/lib/tiempo";
 
 export const dynamic = "force-dynamic";
 
@@ -34,7 +34,7 @@ export const POST = manejar(async (req: NextRequest) => {
   try {
     id = crearGasto(db, {
       usuarioId: u.id,
-      bitacoraId: (jornadaEnCurso(db, u.id) ?? jornadaDelDia(db, u.id, hoyLocal()))?.id ?? null,
+      bitacoraId: null,
       datos: g,
       ahora: ahoraIso(),
       tipoCambio,

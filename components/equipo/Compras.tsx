@@ -32,13 +32,7 @@ export default function Compras({
       <FormGasto
         titulo="Agregar compra"
         proyectos={estado.proyectos}
-        proyectosIniciales={
-          estado.tareas.length
-            ? [...new Set(estado.tareas.flatMap((t) => t.proyectos.map((p) => p.id)))].slice(0, 1)
-            : estado.ultimo_proyecto_id
-              ? [estado.ultimo_proyecto_id]
-              : undefined
-        }
+        proyectosIniciales={estado.ultimo_proyecto_id ? [estado.ultimo_proyecto_id] : undefined}
         onCancelar={() => {
           setAgregando(false);
           window.scrollTo({ top: 0 });

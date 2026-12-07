@@ -4,7 +4,7 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   title: "Aether Ops",
-  description: "Jornadas por objetivos, disponibilidad y compras por proyecto",
+  description: "Objetivos y subtareas, disponibilidad y compras por proyecto",
   robots: { index: false, follow: false },
   appleWebApp: { capable: true, title: "Aether Ops", statusBarStyle: "default" },
 };

@@ -78,7 +78,7 @@ const sumar = (f, d) => {
 async function main() {
   const admin = new Cliente("admin");
   const anon = new Cliente("anon");
-  let adminId, admin2, admin2Id, ana, beto, dora, ggA, ggD, pA, pA2, pD, anaGastoId, gastoDobleId, manana, hoy;
+  let adminId, admin2, admin2Id, ana, beto, dora, ggA, ggD, pA, pA2, pD, anaGastoId, gastoDobleId, hoy;
 
   console.log("Autenticación");
   await prueba("health 200 (abre control + bases de ambas empresas)", async () => assert.equal((await anon.pedir("/api/health")).status, 200));
@@ -186,6 +186,7 @@ async function main() {
   console.log("Aislamiento entre empresas");
   await prueba("cada integrante ve solo los proyectos de su empresa (y ?empresa= se ignora)", async () => {
     const a = (await ana.cliente.pedir(q("/api/jornada", D))).datos;
+    hoy = a.hoy;
     assert.equal(a.empresa.clave, A);
     assert.deepEqual(a.proyectos.map((p) => p.codigo), ["AETH-GW-03", "AETH-SEN-01"]);
     const d = (await dora.cliente.pedir(q("/api/jornada", A))).datos;
@@ -209,78 +210,6 @@ async function main() {
     assert.equal((await anon.pedir("/api/jornada", { headers: { "x-user-id": ana.id } })).status, 401);
   });
 
-  console.log("Jornada: comenzar y terminar cuando la persona quiera (sin horario)");
-  await prueba("comenzar con objetivos opcionales: sin proyecto, de la otra empresa o más de 50 → 400", async () => {
-    const enviar = (tareas) => ana.cliente.pedir("/api/jornada/comenzar", { metodo: "POST", json: { tareas } });
-    const t = { proyecto_ids: [pA], descripcion: "x" };
-    assert.equal((await enviar([t, { proyecto_ids: [], descripcion: "x" }])).status, 400);
-    assert.equal((await enviar([t, { proyecto_ids: [pA, pD], descripcion: "x" }])).status, 400);
-    assert.equal((await enviar(Array(51).fill(t))).status, 400);
-  });
-  await prueba("comenzar: 3 objetivos (uno de 2 proyectos) → 201 a cualquier hora; reenvío idempotente", async () => {
-    const tareas = [
-      { proyecto_ids: [pA, pA2, pA], descripcion: "Ruteo de líneas SPI compartidas" }, // duplicado se ignora
-      { proyecto_ids: [pA], descripcion: "Pruebas deep-sleep" },
-      { proyecto_id: pA2, descripcion: "Compilar firmware FreeRTOS" }, // formato de un solo proyecto, aún aceptado
-    ];
-    const r1 = await ana.cliente.pedir("/api/jornada/comenzar", { metodo: "POST", json: { tareas } });
-    assert.equal(r1.status, 201, JSON.stringify(r1.datos));
-    assert.deepEqual(r1.datos.tareas.map((t) => t.proyectos.map((p) => p.codigo)), [["AETH-GW-03", "AETH-SEN-01"], ["AETH-SEN-01"], ["AETH-GW-03"]]);
-    assert.equal(r1.datos.fase, "en_curso");
-    assert.ok(r1.datos.jornada.checkin_manana);
-    assert.equal(r1.datos.jornada.fecha, r1.datos.hoy);
-    assert.ok(!("ventanas" in r1.datos) && !("vista" in r1.datos));
-    const r2 = await ana.cliente.pedir("/api/jornada/comenzar", { metodo: "POST", json: { tareas } });
-    assert.equal(r2.status, 200);
-    assert.equal(r2.datos.ya_existia, true);
-    assert.equal(r2.datos.tareas.length, 3);
-    manana = r1.datos;
-    hoy = r1.datos.hoy;
-  });
-  await prueba("doble envío simultáneo → una sola jornada", async () => {
-    const tareas = [{ proyecto_ids: [pA], descripcion: "A" }, { proyecto_ids: [pA], descripcion: "B" }];
-    const rs = await Promise.all([1, 2, 3].map(() => beto.cliente.pedir("/api/jornada/comenzar", { metodo: "POST", json: { tareas } })));
-    assert.deepEqual(rs.map((r) => r.status).sort(), [200, 200, 201]);
-  });
-  await prueba("otro usuario no puede terminar con objetivos ajenos", async () => {
-    const r = await beto.cliente.pedir("/api/jornada/terminar", { metodo: "POST", json: { tareas: manana.tareas.map((t) => ({ id: t.id, estado: "completado" })) } });
-    assert.equal(r.status, 400);
-  });
-  await prueba("jornada en curso: marcar objetivos logrados (solo los propios)", async () => {
-    const [a] = manana.tareas;
-    const r = await ana.cliente.pedir(`/api/jornada/objetivos/${a.id}`, { metodo: "PATCH", json: { completada: true } });
-    assert.equal(r.status, 200, JSON.stringify(r.datos));
-    assert.equal(r.datos.tareas.find((t) => t.id === a.id).estado, "completado");
-    assert.ok(!("juego" in r.datos) && !("racha" in r.datos));
-    assert.equal(r.datos.fase, "en_curso");
-    assert.equal((await beto.cliente.pedir(`/api/jornada/objetivos/${a.id}`, { metodo: "PATCH", json: { completada: true } })).status, 404);
-    const d = await ana.cliente.pedir(`/api/jornada/objetivos/${a.id}`, { metodo: "PATCH", json: { completada: false } });
-    assert.equal(d.datos.tareas.find((t) => t.id === a.id).estado, "pendiente");
-  });
-  await prueba("terminar: validaciones y balance con bloqueo; segundo término → 404; no se comienza otra hoy", async () => {
-    const [a, b, c] = manana.tareas;
-    const enviar = (json) => ana.cliente.pedir("/api/jornada/terminar", { metodo: "POST", json });
-    assert.equal((await enviar({ tareas: [{ id: a.id, estado: "completado" }, { id: b.id, estado: "completado" }, { id: c.id, estado: "pendiente" }] })).status, 400);
-    assert.equal((await enviar({ tareas: [{ id: a.id, estado: "completado" }, { id: b.id, estado: "completado" }] })).status, 400);
-    const json = {
-      tareas: [{ id: a.id, estado: "completado" }, { id: b.id, estado: "completado" }, { id: c.id, estado: "pendiente", motivo_pendiente: "Esperando componentes" }],
-      bloqueo: "Aduana retiene el envío de DigiKey",
-    };
-    const r = await enviar(json);
-    assert.equal(r.status, 200, JSON.stringify(r.datos));
-    assert.equal(r.datos.fase, "terminada");
-    assert.ok(r.datos.jornada.checkout_tarde);
-    assert.equal((await enviar(json)).status, 404); // ya no hay jornada en curso
-    // terminada sigue editable hasta comenzar la próxima
-    const ed = await ana.cliente.pedir(`/api/jornada/objetivos/${a.id}`, { metodo: "PATCH", json: { completada: false } });
-    assert.equal(ed.status, 200, JSON.stringify(ed.datos));
-    assert.equal(ed.datos.fase, "terminada");
-    assert.equal((await ana.cliente.pedir(`/api/jornada/objetivos/${a.id}`, { metodo: "PATCH", json: { completada: true } })).status, 200);
-    const otra = await ana.cliente.pedir("/api/jornada/comenzar", { metodo: "POST", json: { tareas: [{ proyecto_ids: [pA], descripcion: "x" }, { proyecto_ids: [pA], descripcion: "y" }] } });
-    assert.equal(otra.status, 409);
-    assert.match(otra.datos.error, /Ya terminaste tu jornada de hoy/);
-  });
-
   console.log("Tablero de jefatura");
   const equipoDe = async (cl, emp, alc) => (await cl.pedir(q("/api/admin/objetivos", emp, `&alcance=${alc}`))).datos.equipo.map((p) => p.nombre).sort();
   await prueba("standup: 'mis supervisados' filtra por supervisor; 'todos' muestra la empresa completa", async () => {
@@ -297,58 +226,6 @@ async function main() {
     assert.equal(r.status, 400);
   });
 
-  console.log("Jornada como eventos: objetivos editables en curso y después de terminar");
-  let ines;
-  await prueba("comenzar es un toque; los objetivos se agregan, editan y quitan después (más de 4)", async () => {
-    ines = await cuenta(admin, A, "ines@aether-tech.dev", "Inés Mora", "team", "936184");
-    let r = await ines.cliente.pedir("/api/jornada/comenzar", { metodo: "POST" });
-    assert.equal(r.status, 201, JSON.stringify(r.datos));
-    assert.deepEqual([r.datos.fase, r.datos.tareas.length], ["en_curso", 0]);
-    r = await ines.cliente.pedir("/api/jornada/terminar", { metodo: "POST", json: { tareas: [] } });
-    assert.equal(r.status, 400);
-    assert.match(r.datos.error, /al menos un objetivo/);
-    const agregar = (descripcion, proyecto_ids = [pA]) => ines.cliente.pedir("/api/jornada/objetivos", { metodo: "POST", json: { descripcion, proyecto_ids } });
-    for (const d of ["Medir ruido", "Ajustar ganancia", "Documentar", "Revisar BOM"]) assert.equal((await agregar(d)).status, 201);
-    const quinto = await agregar("Quinto"); // ya no hay tope de 4 objetivos
-    assert.equal(quinto.status, 201, JSON.stringify(quinto.datos));
-    assert.equal(quinto.datos.tareas.length, 5);
-    assert.equal((await ines.cliente.pedir(`/api/jornada/objetivos/${quinto.datos.tareas[4].id}`, { metodo: "DELETE" })).status, 200);
-    assert.equal((await agregar("Otra empresa", [pD])).status, 400);
-    let t = (await ines.cliente.pedir("/api/jornada")).datos.tareas;
-    r = await ines.cliente.pedir(`/api/jornada/objetivos/${t[0].id}`, { metodo: "PATCH", json: { descripcion: "Medir ruido en ADC", proyecto_ids: [pA, pA2] } });
-    assert.equal(r.status, 200, JSON.stringify(r.datos));
-    assert.deepEqual([r.datos.tareas[0].descripcion, r.datos.tareas[0].proyectos.length], ["Medir ruido en ADC", 2]);
-    assert.equal((await ana.cliente.pedir(`/api/jornada/objetivos/${t[0].id}`, { metodo: "PATCH", json: { completada: true } })).status, 404); // ajeno
-    assert.equal((await ana.cliente.pedir(`/api/jornada/objetivos/${t[0].id}`, { metodo: "DELETE" })).status, 404);
-    r = await ines.cliente.pedir(`/api/jornada/objetivos/${t[3].id}`, { metodo: "DELETE" });
-    assert.equal(r.datos.tareas.length, 3);
-    assert.equal((await ines.cliente.pedir("/api/jornada", { metodo: "PATCH", json: { bloqueo: "x" } })).status, 409); // en curso: se informa al terminar
-  });
-  await prueba("después de terminar: agregar, marcar, motivo y bloqueo siguen editables; el standup ve lo último", async () => {
-    let t = (await ines.cliente.pedir("/api/jornada")).datos.tareas;
-    let r = await ines.cliente.pedir("/api/jornada/terminar", {
-      metodo: "POST",
-      json: { tareas: [{ id: t[0].id, estado: "completado" }, { id: t[1].id, estado: "pendiente", motivo_pendiente: "Falta el osciloscopio" }, { id: t[2].id, estado: "completado" }] },
-    });
-    assert.equal(r.status, 200, JSON.stringify(r.datos));
-    r = await ines.cliente.pedir("/api/jornada/objetivos", { metodo: "POST", json: { descripcion: "Subir informe", proyecto_ids: [pA] } });
-    assert.equal(r.status, 201, JSON.stringify(r.datos));
-    assert.equal(r.datos.fase, "terminada");
-    t = r.datos.tareas;
-    assert.equal((await ines.cliente.pedir(`/api/jornada/objetivos/${t[3].id}`, { metodo: "PATCH", json: { completada: true } })).status, 200);
-    r = await ines.cliente.pedir(`/api/jornada/objetivos/${t[1].id}`, { metodo: "PATCH", json: { motivo_pendiente: "Llega el lunes" } });
-    assert.equal(r.datos.tareas[1].motivo_pendiente, "Llega el lunes");
-    r = await ines.cliente.pedir("/api/jornada", { metodo: "PATCH", json: { bloqueo: "Sin osciloscopio" } });
-    assert.equal(r.status, 200, JSON.stringify(r.datos));
-    r = await ines.cliente.pedir("/api/jornada");
-    assert.deepEqual([r.datos.tareas.filter((x) => x.estado === "completado").length, r.datos.tareas.length], [3, 4]);
-    assert.ok(r.datos.tareas.some((x) => x.descripcion === "Medir ruido en ADC"));
-    // una jornada terminada conserva al menos un objetivo
-    for (const x of t.slice(1)) assert.equal((await ines.cliente.pedir(`/api/jornada/objetivos/${x.id}`, { metodo: "DELETE" })).status, 200);
-    assert.equal((await ines.cliente.pedir(`/api/jornada/objetivos/${t[0].id}`, { metodo: "DELETE" })).status, 400);
-    assert.equal((await ines.cliente.pedir("/api/jornada/comenzar", { metodo: "POST" })).status, 409); // una por día
-  });
-
   console.log("Días no disponibles y disponibilidad");
   await prueba("día futuro no disponible: duplicado → 409", async () => {
     let f = sumar(hoy, 1);
@@ -357,17 +234,22 @@ async function main() {
     assert.equal((await ana.cliente.pedir("/api/no-disponible", { metodo: "POST", json: { fecha: f, dia_completo: true } })).status, 409);
     assert.equal((await ana.cliente.pedir("/api/no-disponible", { metodo: "POST", json: { fecha: sumar(hoy, -1) } })).status, 400);
   });
-  await prueba("no se marca no disponible un día con jornada; hoy no disponible bloquea comenzar hasta quitarlo", async () => {
-    assert.equal((await beto.cliente.pedir("/api/no-disponible", { metodo: "POST", json: { fecha: hoy } })).status, 409);
+  await prueba("un día se puede marcar no disponible aunque haya jornadas antiguas; quitar la marca lo libera", async () => {
     const r = await dora.cliente.pedir("/api/no-disponible", { metodo: "POST", json: { fecha: hoy, motivo: "Otro cliente" } });
     assert.equal(r.status, 201);
-    assert.equal(r.datos.fase, "no_disponible");
     assert.equal(r.datos.no_disponible_hoy.motivo, "Otro cliente");
-    const tareas = [{ proyecto_ids: [pD], descripcion: "a" }, { proyecto_ids: [pD], descripcion: "b" }];
-    assert.equal((await dora.cliente.pedir("/api/jornada/comenzar", { metodo: "POST", json: { tareas } })).status, 409);
+    assert.ok(!("fase" in r.datos) && !("jornada" in r.datos) && !("saydo_14d" in r.datos));
     const d = await dora.cliente.pedir(`/api/no-disponible/${r.datos.id}`, { metodo: "DELETE" });
-    assert.equal(d.datos.fase, "sin_iniciar");
+    assert.equal(d.datos.no_disponible_hoy, null);
     assert.equal((await beto.cliente.pedir(`/api/no-disponible/${r.datos.id}`, { metodo: "DELETE" })).status, 404); // ajeno
+  });
+  await prueba("jornada, objetivos del día y tareas: rutas retiradas → 404; GET /api/jornada devuelve el estado reducido", async () => {
+    for (const [ruta, metodo] of [["/api/jornada/comenzar", "POST"], ["/api/jornada/terminar", "POST"], ["/api/jornada/objetivos", "POST"], ["/api/jornada/objetivos/x", "PATCH"], ["/api/jornada/objetivos/x", "DELETE"], ["/api/tareas", "POST"], ["/api/tareas/x", "PATCH"], ["/api/tareas/x", "DELETE"]]) {
+      assert.equal((await ana.cliente.pedir(ruta, { metodo, json: {} })).status, 404, `${metodo} ${ruta}`);
+    }
+    assert.equal((await ana.cliente.pedir("/api/jornada", { metodo: "PATCH", json: { bloqueo: "x" } })).status, 405);
+    const e = (await ana.cliente.pedir("/api/jornada")).datos;
+    assert.deepEqual(Object.keys(e).sort(), ["empresa", "gastos_hoy", "hoy", "hoy_texto", "no_disponible", "no_disponible_hoy", "proyectos", "tz", "ultimo_proyecto_id"]);
   });
 
   console.log("Compras");
@@ -384,6 +266,12 @@ async function main() {
     assert.equal(g.descripcion, "Programador para el sensor");
     assert.deepEqual(g.proyectos, ["AETH-SEN-01"]);
     assert.ok(!("iva_clp" in g) && !("tipo_documento" in g));
+    // Sin jornada: la compra queda con bitacora_id NULL y su proyecto es la preselección siguiente.
+    const { default: Database } = await import("better-sqlite3");
+    const db = new Database(`${process.env.DATA_DIR}/empresas/${A}/app.db`, { readonly: true });
+    assert.deepEqual(db.prepare("SELECT bitacora_id FROM gastos WHERE id = ?").get(anaGastoId), { bitacora_id: null });
+    db.close();
+    assert.equal((await ana.cliente.pedir("/api/jornada")).datos.ultimo_proyecto_id, pA);
   });
   await prueba("compra con envío para 2 proyectos: total = compra + envío, repartido en partes iguales sin perder pesos", async () => {
     const r = await ana.cliente.pedir("/api/gastos", { metodo: "POST", json: compra({ item: "Osciloscopio (arriendo)", monto_clp: 85001, envio_clp: 5000, proyecto_ids: [pA, pA2] }) });
@@ -961,20 +849,14 @@ async function main() {
     assert.equal((await new Cliente("b2").login("beto@aether-tech.dev", "618273")).status, 401);
     let u = (await admin.pedir(q("/api/admin/usuarios", A))).datos.usuarios.find((x) => x.id === beto.id);
     assert.equal(u.activo, 0);
-    assert.ok(u.jornadas > 0, "conserva sus registros");
     assert.equal((await admin.pedir(q(`/api/admin/usuarios/${beto.id}`, A), { metodo: "PATCH", json: { activo: true, resetear_pin: true } })).status, 200);
     u = (await admin.pedir(q("/api/admin/usuarios", A))).datos.usuarios.find((x) => x.id === beto.id);
     assert.equal(u.activo, 1);
   });
-  await prueba("eliminar definitivamente: sus jornadas y compras pasan al administrador elegido; los costos no cambian", async () => {
+  await prueba("eliminar definitivamente: sus compras pasan al administrador elegido; los costos no cambian", async () => {
     const fer = await cuenta(admin, A, "fer@aether-tech.dev", "Fer Soto", "team", "740286", [adminId]);
     const gus = await cuenta(admin, A, "gus@aether-tech.dev", "Gus Lara", "team", "852397", [adminId]);
     for (const c of [fer, gus]) {
-      const r = await c.cliente.pedir("/api/jornada/comenzar", {
-        metodo: "POST",
-        json: { tareas: [{ proyecto_ids: [pA], descripcion: "Medir consumo" }, { proyecto_ids: [pA2], descripcion: "Revisar firmware" }] },
-      });
-      assert.equal(r.status, 201, JSON.stringify(r.datos));
       assert.equal((await c.cliente.pedir("/api/gastos", { metodo: "POST", json: { proyecto_ids: [pA], item: "Cable", monto_clp: 5000 } })).status, 201);
     }
     const costoAntes = (await ggA.cliente.pedir("/api/exec")).datos.costo.total_clp;
@@ -984,9 +866,9 @@ async function main() {
     assert.equal((await del(fer.id, `&asignar_a=${admin2Id}`)).status, 400); // administrador eliminado
     let r = await del(fer.id, `&asignar_a=${adminId}`);
     assert.equal(r.status, 200, JSON.stringify(r.datos));
-    assert.deepEqual([r.datos.accion, r.datos.jornadas, r.datos.compras], ["eliminado", 1, 1]);
+    assert.deepEqual([r.datos.accion, r.datos.jornadas, r.datos.compras], ["eliminado", 0, 1]);
     assert.ok(r.datos.asignado_a);
-    r = await del(gus.id, `&asignar_a=${adminId}`); // misma fecha que la jornada heredada de Fer: se fusionan
+    r = await del(gus.id, `&asignar_a=${adminId}`);
     assert.equal(r.status, 200, JSON.stringify(r.datos));
     assert.equal((await fer.cliente.pedir("/api/jornada")).status, 401);
     assert.equal((await new Cliente("f2").login("fer@aether-tech.dev", "740286")).status, 401);
@@ -1004,16 +886,12 @@ async function main() {
     assert.equal((await del(hugo.id)).status, 404);
   });
 
-  await prueba("eliminar proyecto: borra lo exclusivo, reparte lo compartido y libera la bitácora vacía", async () => {
+  await prueba("eliminar proyecto: borra lo exclusivo, reparte lo compartido", async () => {
     const p = { presupuesto_clp: 1000000, fecha_inicio: "2026-09-01", fecha_entrega_objetivo: "2026-12-15" };
     const x = (await admin.pedir(q("/api/admin/proyectos", A), { metodo: "POST", json: { ...p, codigo: "DEL-01", nombre: "Borrar 1" } })).datos.id;
     const y = (await admin.pedir(q("/api/admin/proyectos", A), { metodo: "POST", json: { ...p, codigo: "DEL-02", nombre: "Borrar 2" } })).datos.id;
     const eli = await cuenta(admin, A, "eli@aether-tech.dev", "Eli Paz", "team", "583014");
-    let r = await eli.cliente.pedir("/api/jornada/comenzar", {
-      metodo: "POST",
-      json: { tareas: [{ proyecto_ids: [x], descripcion: "Solo del 1" }, { proyecto_ids: [x, y], descripcion: "Compartido" }] },
-    });
-    assert.equal(r.status, 201, JSON.stringify(r.datos));
+    let r;
     assert.equal((await eli.cliente.pedir("/api/gastos", { metodo: "POST", json: { proyecto_ids: [x], item: "Solo 1", monto_clp: 1000 } })).status, 201);
     const comp = (await eli.cliente.pedir("/api/gastos", { metodo: "POST", json: { proyecto_ids: [x, y], item: "Compartida", monto_clp: 1001 } })).datos.id;
 
@@ -1021,20 +899,15 @@ async function main() {
     assert.equal((await admin.pedir(q("/api/admin/proyectos/no-existe", A), { metodo: "DELETE" })).status, 404);
     r = await admin.pedir(q(`/api/admin/proyectos/${x}`, A), { metodo: "DELETE" });
     assert.equal(r.status, 200, JSON.stringify(r.datos));
-    assert.deepEqual([r.datos.objetivos, r.datos.compras, r.datos.compras_reasignadas], [1, 1, 1]);
+    assert.deepEqual([r.datos.objetivos, r.datos.compras, r.datos.compras_reasignadas], [0, 1, 1]);
 
-    let e = (await eli.cliente.pedir("/api/jornada")).datos;
-    assert.equal(e.fase, "en_curso");
-    assert.deepEqual(e.tareas.map((t) => [t.descripcion, t.proyectos.map((p) => p.codigo)]), [["Compartido", ["DEL-02"]]]);
     const fila = (await admin.pedir(q("/api/admin/gastos", A, "&alcance=todos&estado=todos"))).datos.gastos.find((g) => g.id === comp);
     assert.ok(fila, "la compra compartida sigue");
     assert.deepEqual(fila.proyectos.map((p) => [p.codigo, p.monto_clp]), [["DEL-02", 1001]]);
     assert.equal((await eli.cliente.pedir("/api/gastos")).datos.gastos.length, 1);
 
     r = await admin.pedir(q(`/api/admin/proyectos/${y}`, A), { metodo: "DELETE" });
-    assert.deepEqual([r.datos.objetivos, r.datos.compras], [1, 1]);
-    e = (await eli.cliente.pedir("/api/jornada")).datos;
-    assert.equal(e.fase, "sin_iniciar", "la jornada abierta sin objetivos se libera");
+    assert.deepEqual([r.datos.objetivos, r.datos.compras], [0, 1]);
     assert.equal((await eli.cliente.pedir("/api/gastos")).datos.gastos.length, 0);
     const codigos = (await admin.pedir(q("/api/admin/proyectos", A))).datos.proyectos.map((p) => p.codigo);
     assert.ok(!codigos.includes("DEL-01") && !codigos.includes("DEL-02"));
@@ -1112,14 +985,13 @@ async function main() {
     }
     for (const emp of [A, D]) assert.equal((await admin.pedir(q("/api/admin/objetivos", emp, "&alcance=todos"))).status, 200);
   });
-  await prueba("tareas asignadas: la persona las agrega; quedan hasta hechas", async () => {
-    let r = await fer.cliente.pedir("/api/tareas", { metodo: "POST", json: { descripcion: "Llamar al proveedor" } });
-    assert.equal(r.status, 201, JSON.stringify(r.datos));
-    const asignada = r.datos.tareas_asignadas.find((t) => t.descripcion === "Llamar al proveedor").id;
-    assert.equal((await ana.cliente.pedir(`/api/tareas/${asignada}`, { metodo: "PATCH", json: { completada: true } })).status, 404);
-    r = await fer.cliente.pedir(`/api/tareas/${asignada}`, { metodo: "PATCH", json: { completada: true } });
+  await prueba("«Mi progreso»: GET /api/progreso devuelve entregados, compras y ausencias (sin Say-Do)", async () => {
+    const r = await fer.cliente.pedir("/api/progreso");
     assert.equal(r.status, 200);
-    assert.ok(r.datos.tareas_asignadas.find((t) => t.id === asignada).completada_en);
+    assert.deepEqual(Object.keys(r.datos).sort(), ["ausencias", "entregados", "gastos"]);
+    assert.deepEqual(r.datos.entregados, []);
+    assert.ok(r.datos.gastos.length > 0);
+    assert.equal((await ggA.cliente.pedir("/api/progreso")).status, 403);
   });
 
   // ── Portal gerencial (/gerencia): salas como chats grupales (solo texto), sin GITHUB_TOKEN

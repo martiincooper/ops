@@ -1,4 +1,4 @@
-// Pruebas de reglas puras: zona horaria, Say-Do por objetivos, tableros, migraciones, códigos. Ejecutar: npm run test:logica
+// Pruebas de reglas puras: zona horaria, tableros, migraciones, códigos. Ejecutar: npm run test:logica
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
@@ -6,15 +6,13 @@ import os from "node:os";
 import path from "node:path";
 import http from "node:http";
 import Database from "better-sqlite3";
-import { calcularProgreso } from "../lib/metricas";
 import { empresaPorEmail } from "../lib/empresas";
-import { MAX_OBJETIVOS, esquemaGasto, esquemaGastoCambio } from "../lib/esquemas";
+import { esquemaGasto, esquemaGastoCambio } from "../lib/esquemas";
 import { FOTO_MAX_BYTES } from "../lib/chat/adjuntos";
 import { ErrorGasto, crearGasto, editarGasto, eliminarGasto, necesitaTipoCambio, recalcularReparto } from "../lib/gastos";
-import { borrarTarea, crearTarea, marcarTarea, tareasAbiertas } from "../lib/tareas";
 import { AVISO_PROYECTOS_POR_ETAPA, type EstadoProyecto, leerEtapas, registrarCambioEtapa } from "../lib/etapas";
 import { borradorCompleto, mesesDelRango, tocarDia } from "../lib/calendario";
-import { ErrorGantt, anteriorPendiente, cartaStandup, cerrarObjetivo, comenzarObjetivo, marcarSubtarea, cambiarBloqueoSubtarea, borrarSubtareaAdmin, cambiarSubtareaAdmin, crearSubtareaAdmin, borrarObjetivo, cambiarObjetivo as cambiarObjetivoGantt, borrarSubtarea, cambiarSubtarea, colorDeUsuario, crearSubtarea, objetivosDePersona, resumenObjetivos, validarSubtarea, colorDePersona, crearObjetivo, diasHabilesEntre, feriadosEntre, leerObjetivos, ventana } from "../lib/gantt";
+import { ErrorGantt, objetivosEntregados, anteriorPendiente, cartaStandup, cerrarObjetivo, comenzarObjetivo, marcarSubtarea, cambiarBloqueoSubtarea, borrarSubtareaAdmin, cambiarSubtareaAdmin, crearSubtareaAdmin, borrarObjetivo, cambiarObjetivo as cambiarObjetivoGantt, borrarSubtarea, cambiarSubtarea, colorDeUsuario, crearSubtarea, objetivosDePersona, resumenObjetivos, validarSubtarea, colorDePersona, crearObjetivo, diasHabilesEntre, feriadosEntre, leerObjetivos, ventana } from "../lib/gantt";
 import { errorDeHito, leerHitos } from "../lib/hitos";
 import { esquemaHito } from "../lib/esquemas";
 import { MIGRACIONES_CONTROL, MIGRACIONES_EMPRESA } from "../lib/migraciones";
@@ -63,13 +61,13 @@ import {
   solicitudAbierta,
   vistaSala,
 } from "../lib/chat/salas";
-import { ErrorObjetivo, agregarObjetivo, bitacoraEditable, comenzarJornada, cambiarBloqueo, cambiarObjetivo, quitarObjetivo } from "../lib/objetivos";
+
 import { cuentaDeRegistros, eliminarCuenta, idsHeredados } from "../lib/registros";
 import { partesPorProyecto, repartirMonto, repartirProporcional } from "../lib/reparto";
 import { comprasPorPago, equipoActivo, gastosEmpresa, metricasExec } from "../lib/tableros";
 import { hashPin, motivoPinDebil, verificarPin } from "../lib/pin";
 import { METAS_DEFECTO, esquemaMetas, guardarMetas, leerMetas } from "../lib/metas";
-import { fechaLocal, horaLocal, sumarDias } from "../lib/tiempo";
+import { fechaLocal, horaLocal, rangoCorto, sumarDias } from "../lib/tiempo";
 
 // Salas de prueba: las pruebas de salas usan varias, todas con repositorio verificado (las crea `dbControl`)
 const SALAS_PRUEBA = ["C-Legal", "C-Controla", "C-Previene", "C-Lidera", "C-Acredita", "C-Capacita", "C-Investiga"];
@@ -99,22 +97,6 @@ function dbNueva() {
 function db2(db: Database.Database) {
   db.prepare("INSERT INTO usuarios (id, nombre, email, rol, creado_en) VALUES ('u2','Beto','beto@aether.cl','team','2026-09-01T12:00:00.000Z')").run();
   db.prepare("INSERT INTO usuarios (id, nombre, email, rol, activo, creado_en) VALUES ('u3','Cata','cata@aether.cl','team',0,'2026-09-01T12:00:00.000Z')").run();
-}
-
-let n = 0;
-/** Crea una bitácora con tareas. estados: c=completado, p=pendiente, o=postergado_ooo */
-function bitacora(db: Database.Database, fecha: string, estados: string, cierreUtc: string | null) {
-  const id = `b${++n}`;
-  db.prepare("INSERT INTO bitacoras (id, usuario_id, fecha, checkin_manana, checkout_tarde) VALUES (?, 'u1', ?, ?, ?)").run(
-    id, fecha, `${fecha}T12:00:00.000Z`, cierreUtc,
-  );
-  const mapa: Record<string, string> = { c: "completado", p: "pendiente", o: "postergado_ooo" };
-  [...estados].forEach((e, i) => {
-    db.prepare("INSERT INTO tareas_diarias (id, bitacora_id, orden, descripcion, estado) VALUES (?, ?, ?, 'x', ?)").run(
-      `${id}t${i}`, id, i, mapa[e],
-    );
-    db.prepare("INSERT INTO tarea_proyectos (tarea_id, proyecto_id) VALUES (?, 'p1')").run(`${id}t${i}`);
-  });
 }
 
 async function main() {
@@ -419,55 +401,7 @@ async function main() {
     assert.equal(cod(() => borrarSubtareaAdmin(g, s2)), 404);
   });
 
-  console.log("Say-Do por objetivos (sin horario)");
   const hoy = "2026-10-01"; // jueves
-  const db = dbNueva();
-  bitacora(db, "2026-09-24", "ppp", null); //                  jue: nunca terminada (datos antiguos) → 0/3
-  bitacora(db, "2026-09-25", "cc", "2026-09-25T22:45:00Z"); //   vie: terminada 19:45 → la hora no importa
-  bitacora(db, "2026-09-28", "cccc", "2026-09-29T04:30:00Z"); // lun: terminada 01:30 del día siguiente
-  db.prepare("INSERT INTO ausencias_ooo (id, usuario_id, fecha, dia_completo) VALUES ('o1','u1','2026-09-29',1)").run(); // mar: no disponible
-  bitacora(db, "2026-09-30", "cccp", "2026-09-30T15:00:00Z"); // mié: 3/4
-
-  await prueba("jornada en curso: no cuenta en Say-Do hasta terminarla", () => {
-    bitacora(db, hoy, "cc", null);
-    let p = calcularProgreso(db, "u1", hoy, "2026-09-01");
-    assert.equal(p.completadas_14d, 9); // (0+2+4+3)/(3+2+4+4)
-    assert.equal(p.comprometidas_14d, 13);
-    assert.equal(p.hoy.registro, "abierto");
-    db.prepare("UPDATE bitacoras SET checkout_tarde = '2026-10-01T21:00:00Z' WHERE fecha = ?").run(hoy);
-    p = calcularProgreso(db, "u1", hoy, "2026-09-01");
-    assert.equal(p.saydo_14d, 73); // 11/15
-    assert.equal(p.jornadas_14d, 5);
-    assert.equal(p.historial.find((d) => d.fecha === "2026-09-29")!.tipo, "ooo");
-    assert.equal(p.historial.find((d) => d.fecha === "2026-09-28")!.cierre_local, "01:30");
-  });
-  await prueba("la ventana es de 14 días: jornadas anteriores no cuentan", () => {
-    const d = dbNueva();
-    bitacora(d, "2026-09-17", "pppp", "2026-09-17T20:00:00Z"); // 15 días antes: fuera
-    bitacora(d, "2026-09-18", "cc", "2026-09-18T20:00:00Z"); //   14 días: dentro
-    const p = calcularProgreso(d, "u1", hoy, "2026-09-01");
-    assert.deepEqual([p.completadas_14d, p.comprometidas_14d, p.historial.length], [2, 2, 14]);
-  });
-  await prueba("la jornada en curso puede ser de ayer (pasada la medianoche) y sigue sin contar", () => {
-    const d = dbNueva();
-    bitacora(d, "2026-09-29", "cc", "2026-09-29T20:00:00Z");
-    bitacora(d, "2026-09-30", "cp", null); // comenzada ayer, aún abierta
-    const p = calcularProgreso(d, "u1", hoy, "2026-09-01");
-    assert.equal(p.comprometidas_14d, 2);
-    assert.equal(p.historial[1].registro, "abierto");
-  });
-  await prueba("postergados (datos antiguos) salen del denominador", () => {
-    const d2 = dbNueva();
-    bitacora(d2, hoy, "coo", "2026-10-01T20:00:00Z");
-    const p = calcularProgreso(d2, "u1", hoy, "2026-09-01");
-    assert.equal(p.hoy.comprometidas, 1);
-    assert.equal(p.hoy.saydo, 100);
-  });
-  await prueba("días antes de crear la cuenta no aparecen en el historial", () => {
-    const d4 = dbNueva();
-    bitacora(d4, "2026-09-30", "cc", "2026-09-30T21:00:00Z");
-    assert.equal(calcularProgreso(d4, "u1", hoy, "2026-09-30").historial.length, 2);
-  });
 
   console.log("Esquema");
   await prueba("OOO día completo duplicado es rechazado (antes: NULLs distintos en UNIQUE)", () => {
@@ -482,15 +416,6 @@ async function main() {
     assert.throws(() => d6.prepare("INSERT INTO ausencias_ooo (id, usuario_id, fecha, dia_completo) VALUES ('a','u1','2026-10-05',0)").run());
     assert.throws(() => d6.prepare("INSERT INTO ausencias_ooo (id, usuario_id, fecha, dia_completo, hora_inicio, hora_fin) VALUES ('a','u1','2026-10-05',0,'15:00','14:00')").run());
   });
-  await prueba("FK activas: objetivo con proyecto inexistente falla; borrar objetivo borra sus proyectos", () => {
-    const d7 = dbNueva();
-    bitacora(d7, hoy, "c", null);
-    const t = `b${n}t0`;
-    assert.throws(() => d7.prepare("INSERT INTO tarea_proyectos (tarea_id, proyecto_id) VALUES (?, 'nope')").run(t));
-    d7.prepare("DELETE FROM tareas_diarias WHERE id = ?").run(t);
-    assert.equal((d7.prepare("SELECT COUNT(*) AS n FROM tarea_proyectos").get() as { n: number }).n, 0);
-  });
-
   console.log("Empresas y tableros");
   await prueba("dominio del email decide la empresa", () => {
     assert.equal(empresaPorEmail("ana@aether-tech.dev")?.clave, "aether-tech");
@@ -743,26 +668,6 @@ async function main() {
     assert.equal(esquemaHito.safeParse({ titulo: "x".repeat(121), fecha: "2026-09-01", etapa: "concepto" }).success, false);
     assert.equal(esquemaHito.safeParse({ titulo: "x", fecha: "2026-09-01", etapa: "pausado" }).success, false);
     assert.equal(esquemaHito.parse({ titulo: " x ", detalle: "  ", fecha: "2026-09-01", etapa: "concepto" }).detalle, null);
-  });
-
-  console.log("Objetivos editables");
-  await prueba("solo la jornada más reciente es editable; al comenzar otra, la anterior queda fija", () => {
-    const d = dbNueva();
-    bitacora(d, "2026-09-29", "cp", "2026-09-29T20:00:00Z");
-    const ahora = "2026-09-30T12:00:00Z";
-    const ant = d.prepare("SELECT id FROM tareas_diarias ORDER BY orden LIMIT 1").get() as { id: string };
-    cambiarObjetivo(d, "u1", ant.id, { completada: false }, ahora); // la última, aunque terminada: editable
-    const nuevo = agregarObjetivo(d, "u1", { descripcion: "Extra", proyecto_ids: ["p1"] }, 4, ahora);
-    assert.ok(nuevo);
-    assert.throws(() => agregarObjetivo(d, "u1", { descripcion: "x", proyecto_ids: ["p1"] }, 3, ahora), /Máximo 3/);
-    bitacora(d, "2026-09-30", "", null); // comienza la siguiente
-    assert.throws(() => cambiarObjetivo(d, "u1", ant.id, { completada: true }, ahora), (e: unknown) => e instanceof ErrorObjetivo && e.status === 409);
-    assert.throws(() => quitarObjetivo(d, "u1", nuevo), (e: unknown) => e instanceof ErrorObjetivo && e.status === 409);
-    assert.throws(() => cambiarBloqueo(d, "u1", "x"), (e: unknown) => e instanceof ErrorObjetivo && e.status === 409); // en curso
-    const otro = agregarObjetivo(d, "u1", { descripcion: "Hoy", proyecto_ids: ["p1"] }, 4, ahora);
-    assert.equal(bitacoraEditable(d, "u1")!.checkout_tarde, null);
-    quitarObjetivo(d, "u1", otro); // en curso: puede quedar sin objetivos
-    assert.equal((d.prepare("SELECT COUNT(*) n FROM tareas_diarias WHERE id = ?").get(otro) as { n: number }).n, 0);
   });
 
   console.log("Eliminar cuentas");
@@ -1190,41 +1095,35 @@ async function main() {
     assert.deepEqual([x.total_clp, x.recurrente.por_periodo, x.recurrente.por_tipo, x.proyectos], [0, { dia: 0, mes: 0, anio: 0 }, [], []]);
   });
 
-  console.log("Objetivos sin tope de 4, objetivos de jefatura y tareas asignadas");
-  await prueba("más de 4 objetivos por jornada, hasta el tope de seguridad", () => {
-    const d = dbNueva();
-    assert.equal(comenzarJornada(d, "u1", "2026-10-01", [], "2026-10-01T12:00:00Z"), "creada");
-    for (let i = 0; i < MAX_OBJETIVOS; i++) agregarObjetivo(d, "u1", { descripcion: `o${i}`, proyecto_ids: ["p1"] }, MAX_OBJETIVOS, "2026-10-01T12:00:00Z");
-    assert.throws(() => agregarObjetivo(d, "u1", { descripcion: "x", proyecto_ids: ["p1"] }, MAX_OBJETIVOS, "2026-10-01T12:00:00Z"), new RegExp(`Máximo ${MAX_OBJETIVOS}`));
+  await prueba("objetivos entregados: solo los cerrados de la persona, el más reciente primero, con su número de subtareas", () => {
+    const g = dbNueva();
+    db2(g);
+    const adm = { id: "a1", nombre: "Adm" };
+    const ana = { id: "u1", nombre: "Ana" };
+    const a = crearObjetivo(g, { nombre: "Uno", fecha_inicio: "2026-11-23", fecha_termino: "2026-12-04", personas: ["u1", "u2"] }, adm);
+    const b = crearObjetivo(g, { nombre: "Dos", fecha_inicio: "2026-12-01", fecha_termino: "2026-12-20", personas: ["u1"] }, adm);
+    crearObjetivo(g, { nombre: "Tres", fecha_inicio: "2026-12-01", fecha_termino: "2026-12-20", personas: ["u1"] }, adm);
+    assert.deepEqual(objetivosEntregados(g, "u1"), []);
+    for (const [o, fin] of [[a, "2026-12-02T10:00:00.000Z"], [b, "2026-12-05T10:00:00.000Z"]] as const) {
+      const s = crearSubtarea(g, o, ana, { nombre: "x", fecha_inicio: "2026-12-02", fecha_termino: "2026-12-03" });
+      comenzarObjetivo(g, o, "u1", "2026-12-02", fin);
+      marcarSubtarea(g, s, ana, true, fin);
+      cerrarObjetivo(g, o, "u1", fin);
+    }
+    assert.deepEqual(
+      objetivosEntregados(g, "u1").map((o) => [o.nombre, o.subtareas, o.cerrado_en]),
+      [["Dos", 1, "2026-12-05T10:00:00.000Z"], ["Uno", 1, "2026-12-02T10:00:00.000Z"]],
+    );
+    assert.deepEqual(objetivosEntregados(g, "u2"), []);
   });
-  await prueba("comenzarJornada: idempotente, no permite dos el mismo día ni con otra abierta ni no disponible", () => {
-    const d = dbNueva();
-    assert.equal(comenzarJornada(d, "u1", "2026-10-01", [{ descripcion: "a", proyecto_ids: ["p1"] }], "2026-10-01T12:00:00Z"), "creada");
-    assert.equal(comenzarJornada(d, "u1", "2026-10-01", [], "2026-10-01T13:00:00Z"), "ya_existia");
-    assert.throws(() => comenzarJornada(d, "u1", "2026-10-02", [], "2026-10-02T12:00:00Z"), /sin terminar/);
-    d.prepare("UPDATE bitacoras SET checkout_tarde = '2026-10-01T20:00:00Z'").run();
-    assert.throws(() => comenzarJornada(d, "u1", "2026-10-01", [], "2026-10-01T21:00:00Z"), /Ya terminaste/);
-    d.prepare("INSERT INTO ausencias_ooo (id, usuario_id, fecha, dia_completo) VALUES ('x','u1','2026-10-02',1)").run();
-    assert.throws(() => comenzarJornada(d, "u1", "2026-10-02", [], "2026-10-02T12:00:00Z"), /no disponible/);
-    assert.throws(() => comenzarJornada(d, "u1", "2026-10-03", [{ descripcion: "a", proyecto_ids: ["nada"] }], "2026-10-03T12:00:00Z"), /no activo/);
+  await prueba("rangoCorto: «23 nov – 4 dic»", () => {
+    assert.equal(rangoCorto("2026-11-23", "2026-12-04"), "23 nov – 4 dic");
   });
-  await prueba("tareas asignadas: quedan hasta hechas, no cuentan para el Say-Do", () => {
+  await prueba("eliminar la cuenta borra sus tareas asignadas (datos antiguos)", () => {
     const d = dbNueva();
     d.prepare("INSERT INTO usuarios (id, nombre, email, rol) VALUES ('u2','Beto','beto@aether.cl','team')").run();
-    const propia = crearTarea(d, "u1", "Enviar paquete", { id: "u1", nombre: "Ana" }, "2026-10-01T12:00:00Z");
-    const asignada = crearTarea(d, "u1", "Pedirle a Beto la info", { id: "a1", nombre: "Jefa" }, "2026-10-01T12:05:00Z");
-    let t = tareasAbiertas(d, "u1", "2026-10-03T12:00:00Z");
-    assert.deepEqual(t.map((x) => [x.descripcion, x.asignada]), [["Enviar paquete", false], ["Pedirle a Beto la info", true]]);
-    assert.throws(() => marcarTarea(d, propia, true, "Beto", "x", "u2"), /no encontrada/); // ajena
-    marcarTarea(d, propia, true, "Ana", "2026-10-03T12:00:00Z", "u1");
-    t = tareasAbiertas(d, "u1", "2026-10-03T13:00:00Z");
-    assert.equal(t[1].completada_por_nombre, "Ana", "recién hecha: se ve tachada al final");
-    assert.equal(tareasAbiertas(d, "u1", "2026-10-04T13:00:00Z").length, 1, "después desaparece");
-    assert.equal(calcularProgreso(d, "u1", "2026-10-03", "2026-09-01").saydo_14d, null);
-    borrarTarea(d, asignada, null);
-    assert.equal(tareasAbiertas(d, "u1", "2026-10-04T13:00:00Z").length, 0);
-    crearTarea(d, "u2", "x", { id: "u2", nombre: "Beto" }, "2026-10-01T12:00:00Z");
-    eliminarCuenta(d, "u2", null); // las tareas se borran con la cuenta
+    d.prepare("INSERT INTO tareas_asignadas (id, usuario_id, descripcion, creado_por, creado_por_nombre) VALUES ('t','u2','x','u2','Beto')").run();
+    eliminarCuenta(d, "u2", null);
     assert.deepEqual(d.prepare("SELECT COUNT(*) n FROM tareas_asignadas WHERE usuario_id = 'u2'").get(), { n: 0 });
   });
 

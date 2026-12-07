@@ -24,9 +24,6 @@ export const POST = manejar(async (req: NextRequest) => {
   if (db.prepare("SELECT 1 FROM ausencias_ooo WHERE usuario_id = ? AND fecha = ? AND dia_completo = 1").get(u.id, a.fecha)) {
     throw new HttpError(409, "Ese día ya está marcado como no disponible");
   }
-  if (db.prepare("SELECT 1 FROM bitacoras WHERE usuario_id = ? AND fecha = ?").get(u.id, a.fecha)) {
-    throw new HttpError(409, "Ya tienes una jornada ese día");
-  }
 
   const id = randomUUID();
   db.transaction(() => {

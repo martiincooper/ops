@@ -31,50 +31,6 @@ const conProyectoUnico = (v: unknown) => {
   return v;
 };
 
-/** Tope de seguridad de objetivos por jornada (en la práctica, sin límite). */
-export const MAX_OBJETIVOS = 50;
-
-const objetivoNuevo = z.preprocess(
-  conProyectoUnico,
-  z.object({
-    proyecto_ids: proyectosDe(5),
-    descripcion: texto(280),
-  }),
-);
-
-/** Comenzar jornada: es solo el evento. Se aceptan objetivos opcionales; se agregan después en el tablero. */
-export const esquemaComienzo = z.object({
-  tareas: z.array(objetivoNuevo).max(MAX_OBJETIVOS, `Máximo ${MAX_OBJETIVOS} objetivos`).default([]),
-});
-
-export const esquemaObjetivoNuevo = objetivoNuevo;
-
-/** Edición de un objetivo de la jornada editable: solo cambian los campos enviados. */
-export const esquemaObjetivoCambio = z
-  .object({
-    completada: z.boolean().optional(),
-    descripcion: texto(280).optional(),
-    proyecto_ids: proyectosDe(5).optional(),
-    motivo_pendiente: z.string().trim().max(280).optional().nullable(),
-  })
-  .refine((v) => Object.values(v).some((x) => x !== undefined), "Nada que cambiar");
-
-/** Bloqueo de la última jornada terminada (editable hasta comenzar la siguiente). */
-export const esquemaBloqueo = z.object({ bloqueo: z.string().trim().max(500).nullable() });
-
-export const esquemaTermino = z.object({
-  tareas: z
-    .array(
-      z.object({
-        id: z.string().min(1),
-        estado: z.enum(["completado", "pendiente", "postergado_ooo"]),
-        motivo_pendiente: z.string().trim().max(280).optional().nullable(),
-      }),
-    )
-    .max(MAX_OBJETIVOS),
-  bloqueo: z.string().trim().max(500).optional().nullable(),
-});
-
 /** Día no disponible (día completo). Campos de versiones anteriores (dia_completo, horas) se ignoran. */
 export const esquemaNoDisponible = z.object({
   fecha,
@@ -194,10 +150,6 @@ export const esquemaAdminCambio = z.object({
   activo: z.boolean().optional(),
   resetear_pin: z.literal(true).optional(),
 });
-
-/** Tarea asignada: pendiente que no es objetivo del día; queda hasta marcarla hecha. */
-export const esquemaTareaNueva = z.object({ descripcion: texto(280) });
-export const esquemaTareaCambio = z.object({ completada: z.boolean() });
 
 export const esquemaValidacionGasto = z
   .object({

@@ -7,25 +7,21 @@ import type { EstadoDia } from "@/lib/dominio";
 import { api, cx } from "@/lib/cliente";
 import Cabecera from "./Cabecera";
 import Compras from "./Compras";
-import FormTermino from "./FormTermino";
 import Tablero from "./Tablero";
 
 const PESTANAS = [
-  { clave: "jornada", nombre: "Jornada", Icono: ListChecks },
+  { clave: "objetivos", nombre: "Objetivos", Icono: ListChecks },
   { clave: "compras", nombre: "Compras", Icono: Receipt },
 ] as const;
 type Pestana = (typeof PESTANAS)[number]["clave"];
 
 /**
- * Inicio del integrante. Sin horario: siempre ve su tablero. Comenzar y terminar la jornada son eventos (botones,
- * una por día); los objetivos se agregan y editan en el tablero, también después de terminar, hasta comenzar la
- * próxima jornada. Nada se abre solo por la hora. Abajo, dos pestañas: «Jornada» (el tablero) y «Compras» (agregar
- * una compra y ver las propias).
+ * Inicio del integrante: «Mis objetivos» es todo el tablero. Abajo, dos pestañas: «Objetivos» y «Compras» (agregar una
+ * compra y ver las propias).
  */
 export default function Jornada({ inicial, nombre }: { inicial: EstadoDia; nombre: string }) {
   const [estado, setEstado] = useState(inicial);
-  const [terminando, setTerminando] = useState(false);
-  const [pestana, setPestana] = useState<Pestana>("jornada");
+  const [pestana, setPestana] = useState<Pestana>("objetivos");
   const [modal, setModal] = useState(false);
   const [aviso, setAviso] = useState<string | null>(null);
 
@@ -50,17 +46,11 @@ export default function Jornada({ inicial, nombre }: { inicial: EstadoDia; nombr
     return () => clearTimeout(t);
   }, [aviso]);
 
-  const vista = terminando && estado.fase === "en_curso" ? "terminar" : pestana === "compras" ? "compras" : "tablero";
-
   const cerrarModal = useCallback(() => setModal(false), []);
-  const volver = () => {
-    setTerminando(false);
-    window.scrollTo({ top: 0 });
-  };
 
   return (
     <div className="mx-auto min-h-dvh max-w-lg px-4 pb-28 pt-[max(env(safe-area-inset-top),1rem)]">
-      {vista !== "terminar" && <Cabecera estado={estado} nombre={nombre} onNoDisponible={() => setModal(true)} />}
+      <Cabecera estado={estado} nombre={nombre} onNoDisponible={() => setModal(true)} />
 
       {aviso && (
         <div role="status" className="mb-4 flex animate-aparecer items-center gap-2 rounded-2xl bg-ok-fondo px-4 py-3 text-sm font-medium text-ok-tinta">
@@ -72,38 +62,11 @@ export default function Jornada({ inicial, nombre }: { inicial: EstadoDia; nombr
         </div>
       )}
 
-      {vista === "terminar" && (
-        <FormTermino
-          estado={estado}
-          onCancelar={volver}
-          onListo={(e) => {
-            setEstado(e);
-            volver();
-            const comp = e.tareas.filter((t) => t.estado === "completado").length;
-            const total = e.tareas.filter((t) => t.estado !== "postergado_ooo").length;
-            setAviso(`Jornada terminada: ${comp} de ${total} objetivos logrados.`);
-          }}
-        />
-      )}
+      {pestana === "objetivos" && <Tablero />}
 
-      {vista === "tablero" && (
-        <Tablero
-          estado={estado}
-          onCambio={setEstado}
-          onTerminar={() => {
-            setAviso(null);
-            setTerminando(true);
-            window.scrollTo({ top: 0 });
-          }}
-          onAviso={setAviso}
-          onNoDisponible={() => setModal(true)}
-        />
-      )}
+      {pestana === "compras" && <Compras estado={estado} onCambio={setEstado} onAviso={setAviso} />}
 
-      {vista === "compras" && <Compras estado={estado} onCambio={setEstado} onAviso={setAviso} />}
-
-      {vista !== "terminar" && (
-        <nav aria-label="Secciones" className="fixed inset-x-0 bottom-0 z-20 border-t border-linea bg-superficie/95 pb-[env(safe-area-inset-bottom)] backdrop-blur">
+      <nav aria-label="Secciones" className="fixed inset-x-0 bottom-0 z-20 border-t border-linea bg-superficie/95 pb-[env(safe-area-inset-bottom)] backdrop-blur">
           <div className="mx-auto flex max-w-lg">
             {PESTANAS.map(({ clave, nombre, Icono }) => (
               <button
@@ -127,7 +90,6 @@ export default function Jornada({ inicial, nombre }: { inicial: EstadoDia; nombr
             ))}
           </div>
         </nav>
-      )}
 
       {modal && <ModalNoDisponible hoy={estado.hoy} dias={estado.no_disponible} onCambio={setEstado} onCerrar={cerrarModal} />}
     </div>

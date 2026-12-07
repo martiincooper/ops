@@ -290,6 +290,28 @@ export function objetivosDePersona(db: DB, usuarioId: string, ahora: string): Ob
   return objetivos.map((o) => ({ ...o, subtareas: porObjetivo.get(o.id) ?? [], anterior_pendiente: anteriorPendiente(db, usuarioId, o.id) }));
 }
 
+export interface ObjetivoEntregado {
+  id: string;
+  nombre: string;
+  fecha_inicio: string;
+  fecha_termino: string;
+  cerrado_en: string;
+  subtareas: number;
+}
+
+/** Objetivos que la persona ya entregó (fase cerrado), el más reciente primero. */
+export function objetivosEntregados(db: DB, usuarioId: string): ObjetivoEntregado[] {
+  return db
+    .prepare(
+      `SELECT o.id, o.nombre, o.fecha_inicio, o.fecha_termino, op.cerrado_en,
+              (SELECT COUNT(*) FROM subtareas s WHERE s.objetivo_id = o.id AND s.usuario_id = op.usuario_id) AS subtareas
+       FROM objetivo_personas op JOIN objetivos o ON o.id = op.objetivo_id
+       WHERE op.usuario_id = ? AND op.fase = 'cerrado' AND op.cerrado_en IS NOT NULL
+       ORDER BY op.cerrado_en DESC, o.id`,
+    )
+    .all(usuarioId) as ObjetivoEntregado[];
+}
+
 /** Objetivo de la persona con la fecha de inicio anterior más cercana que tiene subtareas suyas y no está cerrado. */
 export function anteriorPendiente(db: DB, usuarioId: string, objetivoId: string): { nombre: string; faltan: number } | null {
   const a = db
