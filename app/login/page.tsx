@@ -14,7 +14,9 @@ export default function Login() {
   const [reinicio, setReinicio] = useState(0);
   // /login?portal=gerencia: portal gerencial · /login?portal=admin: «Acceso Administrador»
   const [portal, setPortal] = useState<"gerencia" | "admin" | null>(null);
+  const [expirada, setExpirada] = useState(false);
   useEffect(() => {
+    setExpirada(new URLSearchParams(window.location.search).get("expirada") === "1");
     const p = new URLSearchParams(window.location.search).get("portal");
     setPortal(p === "gerencia" || p === "admin" ? p : null);
   }, []);
@@ -92,6 +94,11 @@ export default function Login() {
                   className="campo"
                 />
               </div>
+              {expirada && !error && (
+                <p role="status" className="rounded-2xl bg-alerta-fondo px-4 py-2.5 text-sm text-alerta-tinta">
+                  Tu sesión expiró. Ingresa de nuevo.
+                </p>
+              )}
               {error && <p role="alert" className="rounded-2xl bg-error-fondo px-4 py-2.5 text-sm text-error-tinta">{error}</p>}
               <button type="submit" className="boton-primario">Continuar</button>
               <p className="text-center text-sm text-tinta-3">

@@ -34,7 +34,8 @@ export async function middleware(req: NextRequest) {
   const claims = await verificarSesion(req.cookies.get(COOKIE_SESION)?.value);
 
   if (PUBLICAS.some((p) => coincide(pathname, p))) {
-    if (claims && pathname === "/login") {
+    // ?expirada=1: la sesión fue invalidada; se muestra el formulario aunque el JWT aún esté firmado.
+    if (claims && pathname === "/login" && req.nextUrl.searchParams.get("expirada") !== "1") {
       // ?portal=gerencia → portal; ?portal=admin → panel del portal (administradores) o portal (el resto)
       const portal = req.nextUrl.searchParams.get("portal");
       const destino =
@@ -46,7 +47,10 @@ export async function middleware(req: NextRequest) {
 
   if (!claims) {
     const portal = pathname === "/gerencia" || pathname.startsWith("/gerencia/");
-    return NextResponse.redirect(new URL(portal ? "/login?portal=gerencia" : "/login", req.url));
+    const res = NextResponse.redirect(new URL(portal ? "/login?portal=gerencia" : "/login", req.url));
+    // Cookie que no verifica (basura o vencida): se borra para que no se reenvíe.
+    if (req.cookies.has(COOKIE_SESION)) res.cookies.set(COOKIE_SESION, "", { ...opcionesCookie(), maxAge: 0 });
+    return res;
   }
 
   if (claims.cp && !PERMITIDAS_CAMBIO_PIN.some((p) => coincide(pathname, p))) {

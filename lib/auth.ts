@@ -92,11 +92,19 @@ export async function contexto(req: NextRequest, roles?: Rol[]) {
   return { u, empresa, db: getDbEmpresa(empresa.clave) };
 }
 
+/**
+ * Sin sesión válida en una página. Si había cookie (firmada pero rechazada por la base: código cambiado, cuenta
+ * desactivada, rol cambiado) se pasa por el cierre de sesión para borrarla; si no, un /login simple.
+ */
+export function redirigirSinSesion(cookie: string | undefined): never {
+  redirect(cookie ? "/api/auth/logout?next=/login&expirada=1" : "/login");
+}
+
 /** Para server components (páginas). Redirige en vez de lanzar. */
 export async function requirePagina(roles: Rol[], op: Opciones = {}): Promise<Usuario> {
   const jar = await cookies();
   const u = await usuarioDesdeToken(jar.get(COOKIE_SESION)?.value);
-  if (!u) redirect("/login");
+  if (!u) return redirigirSinSesion(jar.get(COOKIE_SESION)?.value);
   if (u.debe_cambiar_pin === 1 && !op.permitirCambioPendiente) redirect("/cambiar-pin");
   if (!roles.includes(u.rol)) redirect(inicioPorRol(u.rol));
   return u;
