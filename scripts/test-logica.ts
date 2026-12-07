@@ -64,6 +64,7 @@ import {
   mensajes as mensajesChat,
   participantes,
   cerrarConversacion,
+  mensajes,
   solicitud,
   solicitudAbierta,
   vistaSala,
@@ -1604,7 +1605,7 @@ async function main() {
   await prueba("PDF (#62): la migración v13 conserva las fotos y la base nueva acepta PDF", () => {
     const d = new Database(":memory:");
     d.pragma("foreign_keys = ON");
-    const ultima = MIGRACIONES_CONTROL.length - 1;
+    const ultima = MIGRACIONES_CONTROL.findIndex((m) => m.includes("chat_adjuntos_nueva"));
     MIGRACIONES_CONTROL.slice(0, ultima).forEach((m) => d.exec(m));
     d.prepare("INSERT INTO chat_modulos (clave, nombre) VALUES ('c-legal', 'C-Legal')").run();
     d.prepare("INSERT INTO chat_solicitudes (id, sala, ticket) VALUES ('s1', 'c-legal', 1)").run();
@@ -2355,7 +2356,8 @@ async function main() {
         }
       });
       assert.deepEqual(resultados.map((r) => (typeof r === "string" ? "ok" : r.status)), ["ok", 409, 409]);
-      assert.match((resultados[1] as ErrorSala).message, /ya se está enviando/);
+      assert.match((resultados[1] as ErrorSala).message, /ya pulsó Terminar: el requerimiento se está enviando/);
+      assert.match((resultados[1] as ErrorSala).message, /^Otra persona ya pulsó Terminar/); // sin nombre guardado
       assert.equal(solicitud(d, id)!.estado, "terminada");
       assert.equal(vistaSala(d, "c-legal").botones, false);
       assert.equal(vistaSala(d, "c-legal").solicitudes[0].envio, "enviando");
@@ -2369,10 +2371,11 @@ async function main() {
       const d = dbControl();
       const a = asientoGuion();
       const id = await salaTerminada(d, a, dir);
-      assert.equal(reabrirEntrevista(d, "c-legal"), id);
+      assert.equal(reabrirEntrevista(d, "c-legal", new Date(), "Gina"), id);
+      assert.ok(mensajes(d, id).some((m) => m.rol === "sistema" && m.texto === "Gina reabrió la entrevista: cuéntale al asistente qué faltó"));
       const v = vistaSala(d, "c-legal");
       assert.deepEqual([v.botones, v.resumen, solicitud(d, id)!.estado, solicitud(d, id)!.terminado], [false, null, "abierta", 0]);
-      assert.throws(() => terminarSolicitud(d, "c-legal"), (e: ErrorSala) => e.status === 409); // ya no está terminado
+      assert.throws(() => terminarSolicitud(d, "c-legal"), (e: ErrorSala) => e.status === 409 && /Gina pulsó «Se me olvidó algo»: la entrevista sigue abierta/.test(e.message)); // ya no está terminado
       const turnos = a.peticiones.length;
       const m = enviarMensaje(d, "c-legal", beto, "me olvidé de algo", mas(5));
       assert.equal(m.solicitud.id, id);

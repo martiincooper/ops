@@ -82,7 +82,8 @@ export default function SalaChat({ modulo, nombre, email, esAdmin }: { modulo: M
   const [asistente, setAsistente] = useState<Vista["asistente"]>(null);
   const [resumen, setResumen] = useState<string | null>(null);
   const [botones, setBotones] = useState(false);
-  const [pulsando, setPulsando] = useState(false);
+  const [pulsando, setPulsando] = useState<"terminar" | "olvide" | null>(null);
+  const [aviso, setAviso] = useState<string | null>(null);
   const ultimoId = useRef(0);
   const entrada = useRef<HTMLTextAreaElement>(null);
   const alFinal = useRef(true);
@@ -184,17 +185,21 @@ export default function SalaChat({ modulo, nombre, email, esAdmin }: { modulo: M
   /** «Terminar» / «Se me olvidó algo»: si otra persona pulsó antes (409), muestra lo que pasó y toma el estado actual. */
   const pulsar = async (accion: "terminar" | "olvide") => {
     if (pulsando) return;
-    setPulsando(true);
+    setPulsando(accion);
     setError(null);
+    setAviso(null);
     try {
       aplicar((await api<{ vista: Vista }>(`/api/chat/salas/${modulo.clave}/${accion}`, { method: "POST" })).vista, false);
+      if (accion === "olvide") setTimeout(() => entrada.current?.focus(), 0);
     } catch (e) {
       const err = e as ErrorApi;
-      setError(err.message);
+      // un 409 no es un fallo: otra persona actuó antes y la intención se cumplió o la entrevista sigue abierta
+      if (err.status === 409) setAviso(err.message);
+      else setError(err.message);
       const vista = err.datos?.vista as Vista | undefined;
       if (vista) aplicar(vista, false);
     } finally {
-      setPulsando(false);
+      setPulsando(null);
     }
   };
 
@@ -282,7 +287,7 @@ export default function SalaChat({ modulo, nombre, email, esAdmin }: { modulo: M
                   )}
                   {m.rol === "sistema" ? (
                     <p className="flex justify-center">
-                      <span className="chip bg-suave text-tinta-3">{m.texto}</span>
+                      <span className="chip max-w-full whitespace-normal bg-suave text-tinta-3 [overflow-wrap:anywhere]">{m.texto}</span>
                     </p>
                   ) : (
                     <div className={cx("flex items-end gap-2 animate-aparecer", propio && "flex-row-reverse")} data-propio={propio}>
@@ -349,11 +354,11 @@ export default function SalaChat({ modulo, nombre, email, esAdmin }: { modulo: M
                     <p className="flex flex-col items-center gap-1 pt-1" data-testid="envio" data-envio={s.envio ?? ""}>
                       {s.envio === "enviado" ? (
                         <span className="chip bg-ok-fondo text-ok-tinta">
-                          <Check size={14} aria-hidden /> Guardado y enviado a revisión ✓
+                          <Check size={14} aria-hidden /> Guardado y enviado a revisión
                         </span>
                       ) : s.envio === "guardado" ? (
                         <span className="chip bg-ok-fondo text-ok-tinta">
-                          <Check size={14} aria-hidden /> Guardado ✓ — se enviará cuando el módulo se active
+                          <Check size={14} aria-hidden /> Guardado — se enviará cuando el módulo se active
                         </span>
                       ) : (
                         <span role="status" className="chip bg-suave text-tinta-2">
@@ -381,10 +386,10 @@ export default function SalaChat({ modulo, nombre, email, esAdmin }: { modulo: M
             <p className="whitespace-pre-wrap break-words [overflow-wrap:anywhere] text-[15px] leading-relaxed text-tinta-2" data-testid="resumen-texto">{resumen}</p>
             {botones && (
               <div className="flex flex-wrap gap-2">
-                <button type="button" onClick={() => pulsar("terminar")} disabled={pulsando} className="boton min-h-11" data-testid="terminar">
-                  Terminar
+                <button type="button" onClick={() => pulsar("terminar")} disabled={!!pulsando} className="boton min-h-11" data-testid="terminar">
+                  {pulsando === "terminar" ? "Terminando…" : "Terminar"}
                 </button>
-                <button type="button" onClick={() => pulsar("olvide")} disabled={pulsando} className="boton-suave min-h-11" data-testid="olvide">
+                <button type="button" onClick={() => pulsar("olvide")} disabled={!!pulsando} className="boton-suave min-h-11" data-testid="olvide">
                   Se me olvidó algo
                 </button>
               </div>
@@ -397,6 +402,14 @@ export default function SalaChat({ modulo, nombre, email, esAdmin }: { modulo: M
             <p role="alert" className="mb-3 rounded-2xl bg-error-fondo px-4 py-2.5 text-sm text-error-tinta [overflow-wrap:anywhere]">
               {errorConexion}
             </p>
+          )}
+          {aviso && !error && (
+            <div role="status" className="mb-3 flex items-start gap-2 rounded-2xl bg-suave py-1 pl-4 pr-1 text-sm text-tinta-2" data-testid="aviso">
+              <span className="min-w-0 flex-1 py-2 [overflow-wrap:anywhere]">{aviso}</span>
+              <button type="button" onClick={() => setAviso(null)} aria-label="Cerrar aviso" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full">
+                <X size={16} aria-hidden />
+              </button>
+            </div>
           )}
           {error && (
             <div role="alert" className="mb-3 flex items-start gap-2 rounded-2xl bg-error-fondo py-1 pl-4 pr-1 text-sm text-error-tinta">
