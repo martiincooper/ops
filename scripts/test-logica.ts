@@ -173,6 +173,8 @@ async function main() {
     assert.equal(textoDeMonto(150000, "CLP"), "150.000");
     assert.equal(textoDeMonto(123456, "USD"), "1.234,56");
     assert.equal(textoDeMonto(12050, "USD"), "120,50");
+    assert.equal(textoDeMonto(1550, "USD"), "15,50");
+    assert.equal(textoDeMonto(6030, "USD"), "60,30");
   });
 
   console.log("Carta Gantt: objetivos, personas y días hábiles");

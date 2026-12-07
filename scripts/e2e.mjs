@@ -367,6 +367,14 @@ async function main() {
     assert.equal(partes["AETH-SEN-01"] + partes["AETH-GW-03"], 90001);
     assert.ok(Math.abs(partes["AETH-SEN-01"] - partes["AETH-GW-03"]) <= 1);
   });
+  await prueba("reparto igual con proyectos enviados fuera de orden de código: el peso que sobra va al primero por código", async () => {
+    const r = await ana.cliente.pedir("/api/gastos", { metodo: "POST", json: compra({ item: "Osciloscopio orden", monto_clp: 90001, envio_clp: null, proyecto_ids: [pA2, pA] }) });
+    assert.equal(r.status, 201, JSON.stringify(r.datos));
+    const fila = (await admin.pedir(q("/api/admin/gastos", A, "&alcance=todos"))).datos.gastos.find((x) => x.id === r.datos.id);
+    const partes = Object.fromEntries(fila.proyectos.map((p) => [p.codigo, p.monto_clp]));
+    assert.deepEqual(partes, { "AETH-GW-03": 45001, "AETH-SEN-01": 45000 });
+    await admin.pedir(q(`/api/admin/gastos/${r.datos.id}`, A), { metodo: "DELETE" });
+  });
   await prueba("descripción y envío opcionales (envío null = sin envío)", async () => {
     const r = await ana.cliente.pedir("/api/gastos", { metodo: "POST", json: compra({ item: "Cables dupont", monto_clp: 11900, descripcion: null, envio_clp: null }) });
     assert.equal(r.status, 201, JSON.stringify(r.datos));

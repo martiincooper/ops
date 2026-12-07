@@ -271,7 +271,7 @@ function EditorReparto({
               role="radio"
               aria-checked={modo === m}
               onClick={() => onModo(m)}
-              className={cx("segmento min-h-11 px-3 py-1 text-xs", modo === m && "bg-marca text-white shadow-sm hover:text-white")}
+              className={cx("segmento min-h-11 px-3 py-1 text-xs sm:min-h-0", modo === m && "bg-marca text-white shadow-sm hover:text-white")}
             >
               {m === "igual" ? "Partes iguales" : "Por montos"}
             </button>
