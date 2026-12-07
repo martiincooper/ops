@@ -3,7 +3,7 @@
 import { AlertTriangle, Flag, History, LoaderCircle, Pencil, Trash2 } from "lucide-react";
 import { Fragment, useState } from "react";
 import { api, clp, cx, miles } from "@/lib/cliente";
-import { Aviso, Cargando, conEmpresa, useAccion, useDatos, type EmpresaPublica } from "./comun";
+import { Aviso, AvisoFila, Cargando, conEmpresa, useAccion, useDatos, type EmpresaPublica } from "./comun";
 
 interface Etapa {
   id: number;
@@ -46,12 +46,13 @@ const NOMBRE: Record<Proyecto["estado"], string> = {
 };
 
 /** Historial de etapas: corrige la fecha en que el proyecto entró a cada etapa (p. ej. la entrega real). */
-function EditorEtapas({ p, empresa, hoy, onGuardado, onCerrar }: { p: Proyecto; empresa: string; hoy: string; onGuardado: (texto: string) => void; onCerrar: () => void }) {
+function EditorEtapas({ p, empresa, hoy, onGuardado, onEnviar, onCerrar }: { p: Proyecto; empresa: string; hoy: string; onGuardado: (texto: string) => void; onEnviar: () => void; onCerrar: () => void }) {
   const [fechas, setFechas] = useState(p.etapas.map((e) => e.desde));
   const [ocupado, setOcupado] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   async function guardar() {
+    onEnviar();
     setError(null);
     setOcupado(true);
     try {
@@ -109,7 +110,7 @@ function EditorEtapas({ p, empresa, hoy, onGuardado, onCerrar }: { p: Proyecto; 
 }
 
 /** Hitos del proyecto: lo ya logrado en cada etapa, agrupado por etapa (el más reciente primero). */
-function EditorHitos({ p, empresa, hoy, onCambio, onCerrar }: { p: Proyecto; empresa: string; hoy: string; onCambio: () => Promise<void>; onCerrar: () => void }) {
+function EditorHitos({ p, empresa, hoy, onCambio, onEnviar, onCerrar }: { p: Proyecto; empresa: string; hoy: string; onCambio: () => Promise<void>; onEnviar: () => void; onCerrar: () => void }) {
   const etapaActual = (ETAPAS_HITO as string[]).includes(p.estado) ? (p.estado as EtapaHito) : "";
   const [editando, setEditando] = useState<number | null>(null);
   const [titulo, setTitulo] = useState("");
@@ -138,6 +139,7 @@ function EditorHitos({ p, empresa, hoy, onCambio, onCerrar }: { p: Proyecto; emp
   }
 
   async function llamar(accion: () => Promise<unknown>) {
+    onEnviar();
     setError(null);
     setOcupado(true);
     try {
@@ -257,7 +259,7 @@ function EditorHitos({ p, empresa, hoy, onCambio, onCerrar }: { p: Proyecto; emp
 }
 
 /** Edición de los datos del proyecto. Solo se envían los campos que cambiaron. */
-function EditorProyecto({ p, empresa, onGuardado, onCerrar }: { p: Proyecto; empresa: string; onGuardado: (texto: string) => void; onCerrar: () => void }) {
+function EditorProyecto({ p, empresa, onGuardado, onEnviar, onCerrar }: { p: Proyecto; empresa: string; onGuardado: (texto: string) => void; onEnviar: () => void; onCerrar: () => void }) {
   const [codigo, setCodigo] = useState(p.codigo);
   const [nombre, setNombre] = useState(p.nombre);
   const [presupuesto, setPresupuesto] = useState(String(p.presupuesto_clp));
@@ -278,6 +280,7 @@ function EditorProyecto({ p, empresa, onGuardado, onCerrar }: { p: Proyecto; emp
   async function guardar(e: React.FormEvent) {
     e.preventDefault();
     if (!hayCambios) return onCerrar();
+    onEnviar();
     setError(null);
     setOcupado(true);
     try {
@@ -335,10 +338,13 @@ function EditorProyecto({ p, empresa, onGuardado, onCerrar }: { p: Proyecto; emp
 
 export default function Proyectos({ empresa, hoy }: { empresa: EmpresaPublica; hoy: string }) {
   const { datos, error, cargando, recargar } = useDatos<{ proyectos: Proyecto[] }>(conEmpresa("/api/admin/proyectos", empresa.clave));
-  const { ocupado, aviso, ejecutar } = useAccion();
+  const { ocupado, aviso, limpiarAviso, ejecutar, toast, cerrarToast } = useAccion({ filasEnToast: true });
   const [confirmar, setConfirmar] = useState<string | null>(null);
   const [abierto, setAbierto] = useState<{ id: string; modo: "editar" | "etapas" | "hitos" } | null>(null);
-  const alternar = (id: string, modo: "editar" | "etapas" | "hitos") => setAbierto(abierto?.id === id && abierto.modo === modo ? null : { id, modo });
+  const alternar = (id: string, modo: "editar" | "etapas" | "hitos") => {
+    limpiarAviso();
+    setAbierto(abierto?.id === id && abierto.modo === modo ? null : { id, modo });
+  };
   const [codigo, setCodigo] = useState("");
   const [nombre, setNombre] = useState("");
   const [presupuesto, setPresupuesto] = useState("");
@@ -370,6 +376,7 @@ export default function Proyectos({ empresa, hoy }: { empresa: EmpresaPublica; h
             return `Proyecto creado en ${empresa.nombre}.`;
           });
         }}
+        onInvalidCapture={limpiarAviso}
         className="tarjeta mb-6 grid gap-3 p-5 md:grid-cols-3 xl:grid-cols-[1.2fr_2fr_1.2fr_1fr_1fr_auto] xl:items-end"
       >
         <div>
@@ -523,6 +530,7 @@ export default function Proyectos({ empresa, hoy }: { empresa: EmpresaPublica; h
                           p={p}
                           empresa={empresa.clave}
                           hoy={hoy}
+                          onEnviar={limpiarAviso}
                           onCerrar={() => setAbierto(null)}
                           onGuardado={async (texto) => {
                             await ejecutar(p.id, async () => {
@@ -532,11 +540,12 @@ export default function Proyectos({ empresa, hoy }: { empresa: EmpresaPublica; h
                           }}
                         />
                       ) : abierto.modo === "hitos" ? (
-                        <EditorHitos p={p} empresa={empresa.clave} hoy={hoy} onCambio={recargar} onCerrar={() => setAbierto(null)} />
+                        <EditorHitos p={p} empresa={empresa.clave} hoy={hoy} onCambio={recargar} onEnviar={limpiarAviso} onCerrar={() => setAbierto(null)} />
                       ) : (
                         <EditorProyecto
                           p={p}
                           empresa={empresa.clave}
+                          onEnviar={limpiarAviso}
                           onCerrar={() => setAbierto(null)}
                           onGuardado={async (texto) => {
                             setAbierto(null);
@@ -556,6 +565,7 @@ export default function Proyectos({ empresa, hoy }: { empresa: EmpresaPublica; h
           </table>
         </div>
       )}
+      <AvisoFila toast={toast} onCerrar={cerrarToast} />
     </div>
   );
 }
