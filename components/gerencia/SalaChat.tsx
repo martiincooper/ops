@@ -4,8 +4,7 @@ import { ArrowLeft, Bot, Check, FileText, ImagePlus, LoaderCircle, SendHorizonta
 import Link from "next/link";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Avatar } from "@/components/ui";
-import { FOTOS_MAX_POR_SOLICITUD } from "@/lib/chat/adjuntos";
-import { archivoDelError, planificarAdjuntos, textoQuedan } from "@/lib/chat/cupo";
+import { FOTOS_MAX_POR_SOLICITUD, archivoDelError, planificarAdjuntos, textoQuedan } from "@/lib/chat/cupo";
 import { type Modulo, codigoTicket } from "@/lib/chat/modulos";
 import { ErrorApi, api, cx, horaDe } from "@/lib/cliente";
 import { CabeceraPortal, IconoModulo } from "./comun";

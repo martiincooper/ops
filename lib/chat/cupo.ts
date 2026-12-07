@@ -1,6 +1,7 @@
 // Cupo de archivos de una solicitud (en el navegador y en las pruebas): cuántos caben todavía y qué hacer con un lote.
 // Sin "server-only" ni acceso a disco; el servidor sigue validando por contenido y por límite.
-import { FOTOS_MAX_POR_SOLICITUD } from "./adjuntos";
+/** Archivos que admite una solicitud (el servidor lo reimporta de aquí). */
+export const FOTOS_MAX_POR_SOLICITUD = 6;
 
 export interface PlanAdjuntos<T> {
   /** Archivos del lote que caben, en el orden elegido. */
