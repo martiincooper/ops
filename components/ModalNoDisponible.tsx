@@ -72,9 +72,13 @@ export default function ModalNoDisponible({ hoy, dias, feriados, onCambio, onCer
   async function marcar(e: React.FormEvent) {
     e.preventDefault();
     if (ocupado) return;
+    setOk(null);
+    // Mismos mensajes que el servidor (que sigue validando); sin la burbuja nativa del navegador.
+    if (!fecha) return setError("Elige un día");
+    if (fecha < hoy) return setError("La fecha no puede ser pasada");
+    if (fecha > sumarDias(hoy, 365)) return setError("Máximo un año hacia adelante");
     setOcupado("nuevo");
     setError(null);
-    setOk(null);
     try {
       onCambio(await crear(fecha, motivo.trim() || null));
       setMotivo("");
@@ -114,7 +118,7 @@ export default function ModalNoDisponible({ hoy, dias, feriados, onCambio, onCer
     <div
       data-nd-portal
       className="fixed inset-0 z-50 flex items-end justify-center bg-tinta/30 backdrop-blur-sm sm:items-center sm:p-4"
-      onClick={onCerrar}
+      onClick={(e) => e.target === e.currentTarget && onCerrar()}
       role="dialog"
       aria-modal="true"
       aria-labelledby="titulo-nd"
@@ -122,6 +126,7 @@ export default function ModalNoDisponible({ hoy, dias, feriados, onCambio, onCer
       <form
         ref={hoja}
         onSubmit={marcar}
+        noValidate
         onClick={(e) => e.stopPropagation()}
         className="max-h-[92dvh] w-full max-w-md animate-subir space-y-4 overflow-y-auto rounded-t-[2rem] bg-superficie p-6 pb-[max(env(safe-area-inset-bottom),1.5rem)] shadow-tarjeta sm:rounded-[2rem]"
       >

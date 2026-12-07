@@ -263,7 +263,7 @@ async function main() {
     }
     assert.equal((await ana.cliente.pedir("/api/jornada", { metodo: "PATCH", json: { bloqueo: "x" } })).status, 405);
     const e = (await ana.cliente.pedir("/api/jornada")).datos;
-    assert.deepEqual(Object.keys(e).sort(), ["empresa", "gastos_hoy", "hoy", "hoy_texto", "no_disponible", "no_disponible_hoy", "proyectos", "tz", "ultimo_proyecto_id"]);
+    assert.deepEqual(Object.keys(e).sort(), ["empresa", "feriados", "gastos_hoy", "hoy", "hoy_texto", "no_disponible", "no_disponible_hoy", "proyectos", "tz", "ultimo_proyecto_id"]);
   });
 
   console.log("Compras");
