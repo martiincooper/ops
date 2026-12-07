@@ -286,7 +286,8 @@ Capturas: [ingreso](docs/capturas/v09-21-portal-ingreso.png) ·
 | Ingreso con email + código de 6 dígitos (inicial `000000`, cambio obligatorio, bloqueo por intentos) | Editor de feriados (vienen cargados los de Chile 2026) |
 | `/checkin`: «Mis objetivos» (objetivos y subtareas) y compras, sin horario | |
 | Cuentas: desactivar, reactivar y eliminar (los registros pasan a un administrador) | |
-| Objetivos (2 a 4 por día) y compras con uno o más proyectos | |
+| Objetivos (nombre, fechas de inicio y término y personas a las que afecta; sin límite por día ni proyecto) | |
+| Compras con uno o más proyectos | |
 | Días no disponibles (días completos) para la planificación | |
 | `/mi-progreso`: objetivos logrados en 14 días, historial, mis compras, cambio de código | |
 | `/admin`: standup (carta Gantt: objetivos, subtareas, indicadores y filtro por persona), validación de compras, equipo con supervisores, proyectos (crear, editar, eliminar), administradores | |
@@ -548,7 +549,6 @@ cada base de empresa se migra sola:
 
 - Compras: el monto pasa a ser el total pagado (ítem + envío + IVA). Tipo de documento, folio, RUT y envío
   quedan escritos en la descripción. Cada compra queda asociada a su proyecto de antes.
-- Objetivos: cada objetivo queda asociado a su proyecto de antes.
 - La carpeta `comprobantes/` de cada empresa ya no se usa. Respáldala si quieres conservar las fotos y luego
   bórrala.
 

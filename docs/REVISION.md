@@ -113,16 +113,14 @@ split (M2, M3) and receipt upload/serving (B3, B4, C10, D2) were removed, with t
 `gastos.monto_clp` is the total paid. Validation (approve / reject with reason) and the exec budget view remain;
 the exec IVA card is gone.
 
-**Several projects per objective and per purchase.** Join tables `tarea_proyectos` and `gasto_proyectos`
-(cascade on delete). A purchase's amount is split equally across its projects and the share is stored per row
+**Several projects per purchase.** Join table `gasto_proyectos` (cascade on delete). A purchase's amount is split equally across its projects and the share is stored per row
 (`gasto_proyectos.monto_clp`, remainder pesos to the first ones), so per-project sums always add up to the
-total. Objectives count once for Say-Do regardless of how many projects they touch. The API still accepts the
+total. The API still accepts the
 old single `proyecto_id` field. Every project must be active and belong to the caller's company (different
 company → 400).
 
 **Migration (schema v2, automatic on start).** Existing purchases: amount = item + shipping + IVA; type, folio,
-RUT and shipping are written into the description; the old project becomes its only project. Existing
-objectives keep their project. Tables are rebuilt through temporary copies so `DROP TABLE` doesn't cascade.
+RUT and shipping are written into the description; the old project becomes its only project. Tables are rebuilt through temporary copies so `DROP TABLE` doesn't cascade.
 Covered by a test that migrates a v1 database with data and checks `foreign_key_check`.
 
 **Time-aware home** *(replaced in pass 4 — no time windows)*. A survey is mandatory only inside its
@@ -134,9 +132,8 @@ switches at 08:30 / 17:00 without reloading. Verified with a simulated clock at 
 13:00, 17:40 and 21:00.
 
 **Project deletion** (added directly on the Mac copy after v0.2; ported to the new tables). Deletes the
-project and the objectives/purchases that belong only to it; shared ones lose the project and the purchase
-amount is re-split among the remaining projects; an open log left with no objectives is removed so the person
-can log again. Irreversible and it erases financial records — prefer the `entregado` state for real projects.
+project and the purchases that belong only to it; shared ones lose the project and the purchase
+amount is re-split among the remaining projects. Irreversible and it erases financial records — prefer the `entregado` state for real projects.
 Admin only; covered by an e2e test.
 
 **Gamification.** XP: objective done +10, objectives logged in the morning window +3, close within the
