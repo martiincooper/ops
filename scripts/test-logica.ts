@@ -13,6 +13,7 @@ import { esquemaGasto, esquemaGastoCambio } from "../lib/esquemas";
 import { campoDeErrorCompra, errorMontoNoPositivo } from "../lib/errores-compra";
 import { mensajeZod } from "../lib/errores-zod";
 import { z } from "zod";
+import { etiquetasEje } from "../lib/eje-tiempo";
 import { FOTO_MAX_BYTES } from "../lib/chat/adjuntos";
 import { archivoDelError, planificarAdjuntos, textoQuedan } from "../lib/chat/cupo";
 import { ErrorGasto, crearGasto, editarGasto, eliminarGasto, necesitaTipoCambio, recalcularReparto } from "../lib/gastos";
@@ -2908,6 +2909,23 @@ async function main() {
     assert.equal(textoQuedan(1), "Puedes adjuntar 1 archivo más en este requerimiento");
     assert.equal(archivoDelError("Solo se aceptan fotos JPG, PNG o WEBP y documentos PDF («texto-falso.png»)"), "texto-falso.png");
     assert.equal(archivoDelError("Escribe un mensaje"), null);
+  });
+
+  await prueba("eje de la línea de tiempo: año en la primera etiqueta y en cada enero, parte del mes de la primera barra y no pierde meses", async () => {
+    const e = etiquetasEje("2026-09-15", 200, 12); // 15 sep 2026 → ~2 abr 2027
+    assert.deepEqual(e.map((x) => x.etiqueta), ["sep 2026", "oct", "nov", "dic", "ene 2027", "feb", "mar", "abr"]);
+    assert.equal(e[0].f, "2026-09-01");
+    const poco = etiquetasEje("2026-09-15", 200, 4);
+    assert.equal(poco[0].etiqueta, "sep 2026");
+    assert.ok(poco.some((x) => x.etiqueta === "ene 2027"));
+    assert.ok(poco.length < 8);
+    for (const x of poco) assert.ok(!/ \d\d$/.test(x.etiqueta));
+    // un rango largo con paso 2 no se salta enero
+    const largo = etiquetasEje("2026-02-10", 700, 6);
+    assert.ok(largo.filter((x) => x.f.endsWith("-01-01")).every((x) => x.etiqueta.endsWith(x.f.slice(0, 4))));
+    assert.equal(largo.filter((x) => x.f.endsWith("-01-01")).length, 2);
+    // «Hoy» no quita nada: sin parámetro de hoy, el resultado es el mismo
+    assert.equal(etiquetasEje("2026-09-15", 200, 12).length, 8);
   });
 
   await prueba("escala de Costo vs BOM: max(100 + tolerancia, porcentajes) con tope de 200 %", async () => {
