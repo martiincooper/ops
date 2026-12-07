@@ -9,7 +9,7 @@ import Toast, { type AvisoToast } from "../Toast";
 import Anillo from "../Anillo";
 import { ConfirmarEnLinea } from "../ConfirmarEnLinea";
 import type { ColorPersona, SubtareaBorrada, ObjetivoPersona, ResumenObjetivos, SubtareaPersona } from "@/lib/gantt";
-import { diaSemana, esFinDeSemana, fechaCorta, fechaEnPalabras, sumarDias } from "@/lib/tiempo";
+import { diaSemana, diasEntre, esFinDeSemana, fechaCorta, fechaEnPalabras, sumarDias } from "@/lib/tiempo";
 
 interface Datos {
   hoy: string;
@@ -259,6 +259,8 @@ function Tarjeta({ o, d, abierta, onAlternar, onRecargar, onBorrada }: { o: Obje
   const [aviso, setAviso] = useState<string | null>(null);
   const [ocupado, setOcupado] = useState(false);
   const [confirmando, setConfirmando] = useState<"comenzar" | "cerrar" | null>(null);
+  // Marcar lista una subtarea bloqueada quita el aviso: se avisa antes.
+  const [confirmandoMarca, setConfirmandoMarca] = useState<string | null>(null);
   const botonPrincipal = useRef<HTMLButtonElement>(null);
   // Cerrar la tarjeta (o abrir otra) descarta el borrador.
   useEffect(() => {
@@ -278,7 +280,10 @@ function Tarjeta({ o, d, abierta, onAlternar, onRecargar, onBorrada }: { o: Obje
     }
     setOcupado(false);
   }
-  const marcar = (s: SubtareaPersona) => accion(() => api(`/api/subtareas/${s.id}`, { method: "PATCH", json: { hecha: !s.hecha } }));
+  const marcar = (s: SubtareaPersona) => {
+    setConfirmandoMarca(null);
+    return accion(() => api(`/api/subtareas/${s.id}`, { method: "PATCH", json: { hecha: !s.hecha } }));
+  };
   const comenzar = () => {
     setConfirmando(null);
     return accion(() => api(`/api/objetivos/${o.id}/comenzar`, { method: "POST" }));
@@ -295,6 +300,7 @@ function Tarjeta({ o, d, abierta, onAlternar, onRecargar, onBorrada }: { o: Obje
   const total = o.subtareas.length;
   const enCurso = o.fase === "curso";
   const faltan = total - listas;
+  const atrasadas = o.subtareas.filter((s) => !s.hecha && s.fecha_termino < d.hoy).length;
   // Botón principal al pie de la tarjeta abierta.
   const principal =
     o.fase === "plan"
@@ -321,7 +327,7 @@ function Tarjeta({ o, d, abierta, onAlternar, onRecargar, onBorrada }: { o: Obje
   const tercera = cerrado
     ? { titulo: "Estado", valor: "Listo" }
     : atrasado
-      ? { titulo: "Atraso", valor: `Atraso ${plural(habilesEntre(o.fecha_termino, d.hoy, feriados), "día hábil", "días hábiles")}` }
+      ? { titulo: "Atraso", valor: plural(habilesEntre(o.fecha_termino, d.hoy, feriados), "día hábil", "días hábiles") }
       : futuro
         ? { titulo: "Inicia", valor: `Parte en ${plural(diasInclusive(d.hoy, o.fecha_inicio) - 1, "día", "días")}` }
         : { titulo: "Plazo", valor: `Quedan ${plural(diasInclusive(d.hoy, o.fecha_termino), "día", "días")}` };
@@ -341,6 +347,9 @@ function Tarjeta({ o, d, abierta, onAlternar, onRecargar, onBorrada }: { o: Obje
           <span className="min-w-0">
             <span className={cx("mb-1.5 inline-block rounded-full px-2.5 py-0.5 text-xs font-semibold", estado.clase)}>{estado.texto}</span>
             <span className="block break-words text-base font-semibold text-tinta">{o.nombre}</span>
+            {o.compartido_con.length > 0 && (
+              <span className="mt-0.5 block break-words text-xs text-tinta-2">Compartido con {o.compartido_con.join(", ")}</span>
+            )}
           </span>
           <ChevronDown size={20} className={cx("mt-1 shrink-0 text-tinta-3 transition-transform", abierta && "rotate-180")} />
         </span>
@@ -357,7 +366,7 @@ function Tarjeta({ o, d, abierta, onAlternar, onRecargar, onBorrada }: { o: Obje
           ))}
         </span>
         <span>
-          <span className="mb-1 block text-xs text-tinta-2">{o.fase === "plan" ? plural(total, "subtarea", "subtareas") : `${listas} de ${total} listas`}</span>
+          <span className="mb-1 block text-xs text-tinta-2">{o.fase === "plan" ? plural(total, "subtarea", "subtareas") : `${listas} de ${total} listas`}{!cerrado && atrasadas > 0 && ` · ${plural(atrasadas, "atrasada", "atrasadas")}`}</span>
           <span className="block h-2 overflow-hidden rounded-full bg-suave">
             <span className={cx("block h-full rounded-full", atrasado ? "bg-atraso" : "bg-marca")} style={{ width: `${pct}%` }} />
           </span>
@@ -408,13 +417,16 @@ function Tarjeta({ o, d, abierta, onAlternar, onRecargar, onBorrada }: { o: Obje
                         {fechaCorta(s.fecha_inicio)} al {fechaCorta(s.fecha_termino)} · {plural(diasInclusive(s.fecha_inicio, s.fecha_termino), "día", "días")}
                         {s.de_jefatura && ` · Agregada por ${s.creado_por_nombre}`}
                       </span>
+                      {!s.hecha && s.fecha_termino < d.hoy && (
+                        <span className="mt-0.5 block text-xs font-bold text-error-tinta">Atrasada · {plural(diasEntre(s.fecha_termino, d.hoy), "día", "días")}</span>
+                      )}
                       {s.bloqueo && !s.hecha && <span className="mt-1 block break-words text-xs font-semibold text-tinta">No puedes avanzar: {s.bloqueo}</span>}
                     </button>
                   </div>
                   {enCurso ? (
                     <button
                       type="button"
-                      onClick={() => marcar(s)}
+                      onClick={() => (!s.hecha && s.bloqueo ? setConfirmandoMarca(s.id) : marcar(s))}
                       disabled={ocupado}
                       aria-pressed={s.hecha}
                       aria-label={s.hecha ? `Desmarcar «${s.nombre}»` : `Marcar «${s.nombre}» como lista`}
@@ -453,6 +465,11 @@ function Tarjeta({ o, d, abierta, onAlternar, onRecargar, onBorrada }: { o: Obje
                         <span className="flex items-center gap-1 font-semibold"><StickyNote size={14} aria-hidden="true" />Nota de {s.nota_por_nombre}</span>
                         {s.nota}
                       </p>
+                    )}
+                    {confirmandoMarca === s.id && (
+                      <ConfirmarEnLinea etiqueta="Marcar como lista" ocupado={ocupado} onConfirmar={() => marcar(s)} onCancelar={() => setConfirmandoMarca(null)}>
+                        <p className="m-0">Al marcarla lista se quita el aviso de bloqueo.</p>
+                      </ConfirmarEnLinea>
                     )}
                     {borrador?.id === s.id && (
                       <EditorSubtarea key={s.id} o={o} d={d} b={borrador} bloqueo={s.bloqueo} onBorrador={setBorrador} onRecargar={onRecargar} onCerrar={() => setBorrador(null)} onBorrada={onBorrada} />
@@ -528,10 +545,10 @@ function Resumen({ r, hoy }: { r: ResumenObjetivos; hoy: string }) {
   return (
     <div className="tarjeta p-5">
       <div className="mb-3.5 flex flex-wrap items-baseline justify-between gap-x-3">
-        <h3 className="m-0 text-lg font-semibold text-tinta">Mis objetivos</h3>
+        <h3 className="m-0 text-lg font-semibold text-tinta">Resumen</h3>
         <p className="m-0 text-sm text-tinta-2">{fechaEnPalabras(hoy)}</p>
       </div>
-      <div className="grid grid-cols-2 gap-3">
+      <div className={cx("grid gap-3", enCurso > 0 ? "grid-cols-2" : "grid-cols-1")}>
         <div className="rounded-3xl bg-marca-suave p-4">
           <div className="mb-2.5 flex items-center justify-between">
             <span className="flex h-11 w-11 items-center justify-center rounded-full bg-superficie text-marca">
@@ -540,15 +557,18 @@ function Resumen({ r, hoy }: { r: ResumenObjetivos; hoy: string }) {
             <span className="text-3xl font-bold text-tinta">{r.pendientes}</span>
           </div>
           <p className="m-0 text-sm font-bold text-tinta">{r.pendientes === 1 ? "Subtarea pendiente" : "Subtareas pendientes"}</p>
-          <p className="m-0 mt-0.5 text-xs leading-snug text-marca-tinta">
-            {enCurso === 0 ? "Aún no comienzas ningún objetivo" : enCurso === 1 ? "en tu objetivo en curso" : `en tus ${enCurso} objetivos en curso`}
-          </p>
+          {r.descripcion.map((t) => (
+            <p key={t} className="m-0 mt-0.5 text-xs leading-snug text-marca-tinta">{t}</p>
+          ))}
           {r.proxima && (
             <p className="m-0 mt-2.5 rounded-xl bg-superficie px-2.5 py-2 text-xs leading-snug text-tinta-2">
               <span className="block text-[11px] font-bold text-marca-tinta">Próxima entrega</span>
-              <span className="block text-sm font-bold text-tinta">
-                {r.proxima.fecha === hoy ? `Hoy, ${fechaCorta(r.proxima.fecha)}` : fechaCorta(r.proxima.fecha)}
+              <span className={cx("block text-sm font-bold", r.proxima.atrasada ? "text-error-tinta" : "text-tinta")}>
+                {r.proxima.atrasada
+                  ? `Atrasada · ${plural(diasEntre(r.proxima.fecha, hoy), "día", "días")}`
+                  : r.proxima.fecha === hoy ? `Hoy, ${fechaCorta(r.proxima.fecha)}` : fechaCorta(r.proxima.fecha)}
               </span>
+              {r.proxima.bloqueada && <span className="block font-semibold text-tinta">Bloqueada: no puedes avanzar</span>}
               <span className="block break-words">{r.proxima.nombre}</span>
             </p>
           )}
@@ -556,11 +576,13 @@ function Resumen({ r, hoy }: { r: ResumenObjetivos; hoy: string }) {
             <p className="m-0 mt-2 rounded-xl bg-error-fondo px-2.5 py-1.5 text-xs font-bold text-error-tinta">{plural(r.atrasadas, "atrasada", "atrasadas")}</p>
           )}
         </div>
+        {enCurso > 0 && (
         <div className="flex flex-col items-center justify-center rounded-3xl bg-suave p-4 text-center">
           <Anillo valor={r.pct ?? 0} tamano={96} grosor={12} />
           <p className="m-0 mt-2.5 text-sm font-semibold text-tinta">{enCurso > 1 ? "Objetivos en curso" : "Objetivo en curso"}</p>
           <p className="m-0 text-xs text-tinta-2">{r.total ? `${r.listas} de ${r.total} subtareas listas` : "sin subtareas todavía"}</p>
         </div>
+        )}
       </div>
       {enCurso > 1 && (
         <ul className="m-0 mt-3 flex list-none flex-col gap-1.5 p-0">

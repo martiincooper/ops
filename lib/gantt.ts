@@ -333,6 +333,8 @@ export interface ObjetivoPersona {
   comenzado_en: string | null;
   cerrado_en: string | null;
   subtareas: SubtareaPersona[];
+  /** Nombres de las otras personas de la empresa asignadas al mismo objetivo. */
+  compartido_con: string[];
   /** El objetivo anterior de la persona que sigue sin cerrarse y con cuántas subtareas pendientes; null si no hay. */
   anterior_pendiente: { nombre: string; faltan: number } | null;
 }
@@ -350,7 +352,7 @@ export function objetivosDePersona(db: DB, usuarioId: string, ahora: string): Ob
        WHERE op.usuario_id = ? AND (op.fase <> 'cerrado' OR op.cerrado_en >= ?)
        ORDER BY o.fecha_inicio, o.fecha_termino, o.creado_en, o.id`,
     )
-    .all(usuarioId, limite) as Omit<ObjetivoPersona, "subtareas" | "anterior_pendiente">[];
+    .all(usuarioId, limite) as Omit<ObjetivoPersona, "subtareas" | "anterior_pendiente" | "compartido_con">[];
   const subs = db
     .prepare(
       `SELECT id, objetivo_id, nombre, fecha_inicio, fecha_termino, hecha_en, bloqueo, nota, nota_por_nombre, de_jefatura, creado_por_nombre
@@ -364,7 +366,16 @@ export function objetivosDePersona(db: DB, usuarioId: string, ahora: string): Ob
     if (l) l.push(fila);
     else porObjetivo.set(objetivo_id, [fila]);
   }
-  return objetivos.map((o) => ({ ...o, subtareas: porObjetivo.get(o.id) ?? [], anterior_pendiente: anteriorPendiente(db, usuarioId, o.id) }));
+  const otros = db
+    .prepare(
+      `SELECT op.objetivo_id, u.nombre FROM objetivo_personas op JOIN usuarios u ON u.id = op.usuario_id
+       WHERE op.usuario_id <> ? AND op.objetivo_id IN (SELECT objetivo_id FROM objetivo_personas WHERE usuario_id = ?)
+       ORDER BY u.nombre COLLATE NOCASE, u.id`,
+    )
+    .all(usuarioId, usuarioId) as { objetivo_id: string; nombre: string }[];
+  const conQuien = new Map<string, string[]>();
+  for (const { objetivo_id, nombre } of otros) conQuien.set(objetivo_id, [...(conQuien.get(objetivo_id) ?? []), nombre]);
+  return objetivos.map((o) => ({ ...o, subtareas: porObjetivo.get(o.id) ?? [], compartido_con: conQuien.get(o.id) ?? [], anterior_pendiente: anteriorPendiente(db, usuarioId, o.id) }));
 }
 
 export interface ObjetivoEntregado {
@@ -512,18 +523,28 @@ export interface ResumenObjetivos {
   total: number;
   /** % de subtareas listas; null si no hay subtareas. */
   pct: number | null;
-  proxima: { nombre: string; fecha: string } | null;
+  /** Primero la subtarea atrasada más antigua; si no hay, la que vence antes. */
+  proxima: { nombre: string; fecha: string; atrasada: boolean; bloqueada: boolean } | null;
   atrasadas: number;
+  /** Subtareas pendientes con aviso de bloqueo (en objetivos en curso). */
+  bloqueadas: number;
+  /** Objetivos en fase «Arma tu plan». */
+  porPlanificar: number;
+  /** Objetivos entregados que la persona aún ve. */
+  entregados: number;
   desglose: { nombre: string; pendientes: number }[];
+  /** Frases que describen el estado real de la persona bajo el número de pendientes. */
+  descripcion: string[];
 }
 
-/** Resumen de la tarjeta «Mis objetivos»: solo cuentan los objetivos en curso. */
+/** Resumen de la tarjeta «Resumen»: subtareas y avance de los objetivos en curso, más lo que está por planificar y lo entregado. */
 export function resumenObjetivos(objetivos: ObjetivoPersona[], hoy: string): ResumenObjetivos {
   const enCurso = objetivos.filter((o) => o.fase === "curso");
   let listas = 0;
   let total = 0;
   let atrasadas = 0;
-  let proxima: { nombre: string; fecha: string } | null = null;
+  let bloqueadas = 0;
+  let proxima: ResumenObjetivos["proxima"] = null;
   const desglose = enCurso.map((o) => {
     let pendientes = 0;
     for (const s of o.subtareas) {
@@ -533,11 +554,22 @@ export function resumenObjetivos(objetivos: ObjetivoPersona[], hoy: string): Res
         continue;
       }
       pendientes++;
-      if (s.fecha_termino < hoy) atrasadas++;
-      else if (!proxima || s.fecha_termino < proxima.fecha) proxima = { nombre: s.nombre, fecha: s.fecha_termino };
+      const atrasada = s.fecha_termino < hoy;
+      const bloqueada = s.bloqueo !== null;
+      if (atrasada) atrasadas++;
+      if (bloqueada) bloqueadas++;
+      if (!proxima || (atrasada && !proxima.atrasada) || (atrasada === proxima.atrasada && s.fecha_termino < proxima.fecha))
+        proxima = { nombre: s.nombre, fecha: s.fecha_termino, atrasada, bloqueada };
     }
     return { nombre: o.nombre, pendientes };
   });
+  const porPlanificar = objetivos.filter((o) => o.fase === "plan").length;
+  const entregados = objetivos.filter((o) => o.fase === "cerrado").length;
+  const descripcion: string[] = [];
+  if (enCurso.length === 0) descripcion.push(porPlanificar > 0 ? `Sin objetivo en curso · ${porPlanificar} por planificar` : "Sin objetivo en curso");
+  else descripcion.push(enCurso.length === 1 ? "en tu objetivo en curso" : `en tus ${enCurso.length} objetivos en curso`);
+  if (entregados > 0) descripcion.push(entregados === 1 ? "Entregaste 1 objetivo" : `Entregaste ${entregados} objetivos`);
+  if (bloqueadas > 0) descripcion.push(bloqueadas === 1 ? "1 bloqueada" : `${bloqueadas} bloqueadas`);
   return {
     pendientes: total - listas,
     listas,
@@ -545,7 +577,11 @@ export function resumenObjetivos(objetivos: ObjetivoPersona[], hoy: string): Res
     pct: total ? Math.round((listas / total) * 100) : null,
     proxima,
     atrasadas,
+    bloqueadas,
+    porPlanificar,
+    entregados,
     desglose,
+    descripcion,
   };
 }
 

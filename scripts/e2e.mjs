@@ -814,6 +814,12 @@ async function main() {
     assert.deepEqual(mis.objetivos.map((o) => [o.nombre, o.fase, o.subtareas.length]), [["Solo Ana", "plan", 0]]);
     assert.ok(mis.feriados.some((f) => f.fecha === "2026-12-08"));
     assert.deepEqual((await beto.cliente.pedir("/api/objetivos")).datos.objetivos, []);
+    assert.deepEqual(mis.objetivos[0].compartido_con, []);
+    const comp = await admin.pedir(q("/api/admin/objetivos", A), { metodo: "POST", json: { nombre: "Compartido", fecha_inicio: "2026-12-01", fecha_termino: "2026-12-20", personas: [idDe("Ana"), idDe("Beto")] } });
+    assert.equal(comp.status, 201);
+    const deAna = (await ana.cliente.pedir("/api/objetivos")).datos.objetivos.find((o) => o.nombre === "Compartido");
+    assert.deepEqual(deAna.compartido_con, [eq.find((p) => p.id === idDe("Beto")).nombre]);
+    assert.equal((await admin.pedir(q(`/api/admin/objetivos/${comp.datos.id}`, A), { metodo: "DELETE" })).status, 200);
     const post = (cl, id, json) => cl.pedir(`/api/objetivos/${id}/subtareas`, { metodo: "POST", json });
     const ok = { nombre: "Cablear", fecha_inicio: "2026-12-02", fecha_termino: "2026-12-04" };
     assert.equal((await post(beto.cliente, oid, ok)).status, 404);

@@ -2814,12 +2814,19 @@ async function main() {
     assert.equal(a.cierres.length, 0);
   });
   await prueba("resumenObjetivos (#73): solo objetivos en curso, próxima, atrasadas y desglose", async () => {
-    const sub = (nombre: string, fin: string, hecha: boolean) => ({ id: nombre, nombre, fecha_inicio: "2026-12-01", fecha_termino: fin, hecha, bloqueo: null, nota: null, nota_por_nombre: null, de_jefatura: false, creado_por_nombre: "x" });
+    const sub = (nombre: string, fin: string, hecha: boolean) => ({ id: nombre, nombre, fecha_inicio: "2026-12-01", fecha_termino: fin, hecha, bloqueo: null as string | null, nota: null, nota_por_nombre: null, de_jefatura: false, creado_por_nombre: "x" });
     const obj = (nombre: string, fase: "plan" | "curso" | "cerrado", subtareas: ReturnType<typeof sub>[]) =>
-      ({ id: nombre, nombre, fecha_inicio: "2026-12-01", fecha_termino: "2026-12-31", fase, comenzado_en: null, cerrado_en: null, subtareas, anterior_pendiente: null });
+      ({ id: nombre, nombre, fecha_inicio: "2026-12-01", fecha_termino: "2026-12-31", fase, comenzado_en: null, cerrado_en: null, subtareas, anterior_pendiente: null, compartido_con: [] });
     const hoy = "2026-12-07";
     const vacio = resumenObjetivos([obj("P", "plan", [sub("a", "2026-12-08", false)])], hoy);
     assert.deepEqual([vacio.pendientes, vacio.total, vacio.pct, vacio.proxima, vacio.atrasadas, vacio.desglose.length], [0, 0, null, null, 0, 0]);
+    assert.deepEqual(vacio.descripcion, ["Sin objetivo en curso · 1 por planificar"]);
+    const entregado = resumenObjetivos([obj("D", "cerrado", [sub("y", "2026-12-08", true)])], hoy);
+    assert.deepEqual(entregado.descripcion, ["Sin objetivo en curso", "Entregaste 1 objetivo"]);
+    assert.deepEqual(resumenObjetivos([obj("D", "cerrado", []), obj("E", "cerrado", []), obj("P", "plan", [])], hoy).descripcion, ["Sin objetivo en curso · 1 por planificar", "Entregaste 2 objetivos"]);
+    const bloq = resumenObjetivos([obj("A", "curso", [{ ...sub("b", "2026-12-20", false), bloqueo: "falta el módulo" }, sub("c", "2026-12-25", false)])], hoy);
+    assert.deepEqual(bloq.descripcion, ["en tu objetivo en curso", "1 bloqueada"]);
+    assert.deepEqual(bloq.proxima, { nombre: "b", fecha: "2026-12-20", atrasada: false, bloqueada: true });
     const r = resumenObjetivos(
       [
         obj("A", "curso", [sub("vieja", "2026-12-03", false), sub("hoy", "2026-12-07", false), sub("lista", "2026-12-02", true)]),
@@ -2830,7 +2837,7 @@ async function main() {
       hoy,
     );
     assert.deepEqual([r.pendientes, r.listas, r.total, r.pct, r.atrasadas], [4, 1, 5, 20, 1]);
-    assert.deepEqual(r.proxima, { nombre: "hoy", fecha: "2026-12-07" });
+    assert.deepEqual(r.proxima, { nombre: "vieja", fecha: "2026-12-03", atrasada: true, bloqueada: false });
     assert.deepEqual(r.desglose, [{ nombre: "A", pendientes: 2 }, { nombre: "B", pendientes: 2 }]);
     const t = resumenObjetivos([obj("A", "curso", [sub("l", "2026-12-01", true)])], hoy);
     assert.deepEqual([t.pendientes, t.pct, t.proxima], [0, 100, null]);
