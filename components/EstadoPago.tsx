@@ -61,7 +61,7 @@ export function SelectPago({
         disabled={disabled}
         onChange={(e) => onCambio(e.target.value as EstadoPago)}
         title={ESTADO_PAGO[valor].ayuda}
-        className={cx("cursor-pointer rounded-full border-0 py-1 pl-2.5 pr-7 text-xs font-semibold disabled:opacity-50", ESTADO_PAGO[valor].clase)}
+        className={cx("cursor-pointer rounded-full border-0 py-1 pl-2.5 pr-7 text-base font-semibold sm:text-xs disabled:opacity-50", ESTADO_PAGO[valor].clase)}
       >
         {ESTADOS_PAGO.map((e) => (
           <option key={e} value={e}>{ESTADO_PAGO[e].nombre}</option>
