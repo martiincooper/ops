@@ -14,7 +14,7 @@ import { ErrorGasto, crearGasto, editarGasto, eliminarGasto, necesitaTipoCambio,
 import { borrarTarea, crearTarea, marcarTarea, tareasAbiertas } from "../lib/tareas";
 import { AVISO_PROYECTOS_POR_ETAPA, type EstadoProyecto, leerEtapas, registrarCambioEtapa } from "../lib/etapas";
 import { borradorCompleto, mesesDelRango, tocarDia } from "../lib/calendario";
-import { ErrorGantt, anteriorPendiente, cerrarObjetivo, comenzarObjetivo, marcarSubtarea, borrarSubtareaAdmin, cambiarSubtareaAdmin, crearSubtareaAdmin, borrarObjetivo, cambiarObjetivo as cambiarObjetivoGantt, borrarSubtarea, cambiarSubtarea, colorDeUsuario, crearSubtarea, objetivosDePersona, validarSubtarea, colorDePersona, crearObjetivo, diasHabilesEntre, feriadosEntre, leerObjetivos, ventana } from "../lib/gantt";
+import { ErrorGantt, anteriorPendiente, cerrarObjetivo, comenzarObjetivo, marcarSubtarea, borrarSubtareaAdmin, cambiarSubtareaAdmin, crearSubtareaAdmin, borrarObjetivo, cambiarObjetivo as cambiarObjetivoGantt, borrarSubtarea, cambiarSubtarea, colorDeUsuario, crearSubtarea, objetivosDePersona, resumenObjetivos, validarSubtarea, colorDePersona, crearObjetivo, diasHabilesEntre, feriadosEntre, leerObjetivos, ventana } from "../lib/gantt";
 import { errorDeHito, leerHitos } from "../lib/hitos";
 import { esquemaHito } from "../lib/esquemas";
 import { MIGRACIONES_CONTROL, MIGRACIONES_EMPRESA } from "../lib/migraciones";
@@ -2663,6 +2663,28 @@ async function main() {
     assert.deepEqual(mias("ANA@datasheq.com"), [y, x]);
     assert.deepEqual(mias("beto@datasheq.com"), [y]);
     assert.equal(a.cierres.length, 0);
+  });
+  await prueba("resumenObjetivos (#73): solo objetivos en curso, próxima, atrasadas y desglose", async () => {
+    const sub = (nombre: string, fin: string, hecha: boolean) => ({ id: nombre, nombre, fecha_inicio: "2026-12-01", fecha_termino: fin, hecha, bloqueo: null, nota: null, nota_por_nombre: null, de_jefatura: false, creado_por_nombre: "x" });
+    const obj = (nombre: string, fase: "plan" | "curso" | "cerrado", subtareas: ReturnType<typeof sub>[]) =>
+      ({ id: nombre, nombre, fecha_inicio: "2026-12-01", fecha_termino: "2026-12-31", fase, comenzado_en: null, cerrado_en: null, subtareas, anterior_pendiente: null });
+    const hoy = "2026-12-07";
+    const vacio = resumenObjetivos([obj("P", "plan", [sub("a", "2026-12-08", false)])], hoy);
+    assert.deepEqual([vacio.pendientes, vacio.total, vacio.pct, vacio.proxima, vacio.atrasadas, vacio.desglose.length], [0, 0, null, null, 0, 0]);
+    const r = resumenObjetivos(
+      [
+        obj("A", "curso", [sub("vieja", "2026-12-03", false), sub("hoy", "2026-12-07", false), sub("lista", "2026-12-02", true)]),
+        obj("B", "curso", [sub("lejos", "2026-12-20", false), sub("cerca", "2026-12-09", false)]),
+        obj("C", "plan", [sub("x", "2026-12-08", false)]),
+        obj("D", "cerrado", [sub("y", "2026-12-08", true)]),
+      ],
+      hoy,
+    );
+    assert.deepEqual([r.pendientes, r.listas, r.total, r.pct, r.atrasadas], [4, 1, 5, 20, 1]);
+    assert.deepEqual(r.proxima, { nombre: "hoy", fecha: "2026-12-07" });
+    assert.deepEqual(r.desglose, [{ nombre: "A", pendientes: 2 }, { nombre: "B", pendientes: 2 }]);
+    const t = resumenObjetivos([obj("A", "curso", [sub("l", "2026-12-01", true)])], hoy);
+    assert.deepEqual([t.pendientes, t.pct, t.proxima], [0, 100, null]);
   });
   falso.close();
 
