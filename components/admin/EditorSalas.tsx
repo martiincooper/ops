@@ -1,16 +1,19 @@
 "use client";
 
 import { Archive, ArchiveRestore, MessageSquareOff, Pencil, Plus, RefreshCw, X } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { ConfirmarEnLinea } from "@/components/ConfirmarEnLinea";
 import { slugSala } from "@/lib/chat/catalogo";
 import type { Autonomia, Modulo } from "@/lib/chat/modulos";
 import type { EstadoSala } from "@/lib/chat/salas";
-import { api } from "@/lib/cliente";
+import { ErrorApi, api } from "@/lib/cliente";
 import { Aviso, fechaHora, useAccion } from "./comun";
 
 interface Borrador {
   /** null: sala nueva. */
   clave: string | null;
+  /** Nombre de la sala al abrir el editor (el encabezado no cambia mientras se escribe). */
+  titulo: string;
   nombre: string;
   area: string;
   descripcion: string;
@@ -20,10 +23,11 @@ interface Borrador {
   autonomia: Autonomia;
 }
 
-const NUEVA: Borrador = { clave: null, nombre: "", area: "", descripcion: "", color: "#5b4fd6", orden: "", repo: "", autonomia: "revisar" };
+const NUEVA: Borrador = { clave: null, titulo: "", nombre: "", area: "", descripcion: "", color: "#5b4fd6", orden: "", repo: "", autonomia: "revisar" };
 
 const deSala = (s: EstadoSala | Modulo): Borrador => ({
   clave: s.clave,
+  titulo: s.nombre,
   nombre: s.nombre,
   area: s.area,
   descripcion: s.descripcion,
@@ -46,7 +50,28 @@ export default function EditorSalas({
   const { ocupado, aviso, ejecutar } = useAccion();
   const [b, setB] = useState<Borrador | null>(null);
   const [errorRepo, setErrorRepo] = useState<string | null>(null);
+  const [errorColor, setErrorColor] = useState<string | null>(null);
+  /** Error de una acción de fila (archivar, cerrar), mostrado junto a su fila. */
+  const [errorFila, setErrorFila] = useState<{ clave: string; texto: string } | null>(null);
+  const [cerrando, setCerrando] = useState<string | null>(null);
+  const [vez, setVez] = useState(0);
+  const formulario = useRef<HTMLFormElement>(null);
+  const botonCerrar = useRef<HTMLButtonElement>(null);
   const poner = (c: Partial<Borrador>) => setB((x) => (x ? { ...x, ...c } : x));
+
+  const abrir = (nuevo: Borrador) => {
+    setErrorRepo(null);
+    setErrorColor(null);
+    setB(nuevo);
+    setVez((v) => v + 1);
+  };
+
+  // al abrir el editor (sobre todo «Editar» en una sala de más abajo) la vista va al formulario y el foco entra en él
+  useEffect(() => {
+    if (!vez) return;
+    formulario.current?.scrollIntoView({ block: "start", behavior: "smooth" });
+    formulario.current?.focus({ preventScroll: true });
+  }, [vez]);
 
   const guardar = async () => {
     if (!b) return;
@@ -60,18 +85,31 @@ export default function EditorSalas({
       ...(b.orden.trim() !== "" ? { orden: Number(b.orden) } : {}),
     };
     setErrorRepo(null);
+    setErrorColor(null);
     let fallo: string | null = null;
+    let enCampo = false;
     const ok = await ejecutar("guardar", async () => {
-      const r = b.clave
-        ? await api<{ error_repo?: string }>(`/api/admin/chat/salas/${b.clave}`, { method: "PATCH", json: cuerpo })
-        : await api<{ error_repo?: string }>("/api/admin/chat/salas", { method: "POST", json: cuerpo });
+      let r: { error_repo?: string };
+      try {
+        r = b.clave
+          ? await api<{ error_repo?: string }>(`/api/admin/chat/salas/${b.clave}`, { method: "PATCH", json: cuerpo })
+          : await api<{ error_repo?: string }>("/api/admin/chat/salas", { method: "POST", json: cuerpo });
+      } catch (e) {
+        // los errores de color y de repositorio se muestran junto a su campo, no en el aviso de arriba
+        const texto = (e as ErrorApi).message ?? "";
+        if (/color/i.test(texto)) setErrorColor(texto);
+        else if (/repositorio|conversaci/i.test(texto)) setErrorRepo(texto);
+        else throw e;
+        enCampo = true;
+        return;
+      }
       await recargar();
       fallo = r.error_repo ?? null;
       const nombre = b.nombre.trim();
       if (fallo) return `Sala «${nombre}» guardada, pero sin verificar: sigue gris`;
       return b.clave ? `Sala «${nombre}» guardada` : `Sala «${nombre}» creada`;
     });
-    if (!ok) return;
+    if (!ok || enCampo) return;
     if (fallo) {
       // la sala ya existe: el editor sigue abierto sobre ella para corregir el repositorio
       setErrorRepo(fallo);
@@ -79,9 +117,24 @@ export default function EditorSalas({
     } else setB(null);
   };
 
+  /** Acción de fila: su error aparece bajo la fila y no arriba de la página. */
+  const deFila = async (clave: string, fn: () => Promise<string>) => {
+    setErrorFila(null);
+    let texto: string | null = null;
+    const ok = await ejecutar(clave, async () => {
+      try {
+        return await fn();
+      } catch (e) {
+        texto = (e as ErrorApi).message;
+      }
+    });
+    if (ok && texto) setErrorFila({ clave, texto });
+  };
+
   const cerrarConversacion = (clave: string, nombre: string) =>
-    ejecutar(clave, async () => {
+    deFila(clave, async () => {
       await api(`/api/admin/chat/salas/${clave}/cerrar`, { method: "POST" });
+      setCerrando(null);
       await recargar();
       return `Conversación de «${nombre}» cerrada sin enviar`;
     });
@@ -94,7 +147,7 @@ export default function EditorSalas({
     });
 
   const archivar = (clave: string, nombre: string, archivar: boolean) =>
-    ejecutar(clave, async () => {
+    deFila(clave, async () => {
       await api(`/api/admin/chat/salas/${clave}/archivo`, { method: "POST", json: { archivar } });
       await recargar();
       return archivar ? `Sala «${nombre}» archivada` : `Sala «${nombre}» restaurada`;
@@ -104,7 +157,7 @@ export default function EditorSalas({
     <section aria-labelledby="titulo-salas" data-editor-salas>
       <div className="mb-3 flex items-center justify-between gap-3">
         <h2 id="titulo-salas" className="titulo-seccion">Salas</h2>
-        <button type="button" onClick={() => setB({ ...NUEVA })} className="boton">
+        <button type="button" onClick={() => abrir({ ...NUEVA })} className="boton min-h-11">
           <Plus size={15} aria-hidden /> Nueva sala
         </button>
       </div>
@@ -112,46 +165,64 @@ export default function EditorSalas({
 
       {b && (
         <form
-          className="tarjeta mb-4 grid gap-3 p-4 sm:grid-cols-2"
+          ref={formulario}
+          tabIndex={-1}
+          aria-labelledby="titulo-editor-sala"
+          className="tarjeta mb-4 grid scroll-mt-4 gap-3 p-4 outline-none sm:grid-cols-2"
           onSubmit={(e) => {
             e.preventDefault();
             guardar();
           }}
         >
           <div className="flex items-center justify-between sm:col-span-2">
-            <h3 className="font-semibold text-tinta">{b.clave ? `Editar «${b.clave}»` : "Nueva sala"}</h3>
-            <button type="button" onClick={() => setB(null)} className="boton-texto" aria-label="Cancelar">
+            <h3 id="titulo-editor-sala" className="font-semibold text-tinta">{b.clave ? `Editar «${b.titulo || b.nombre}»` : "Nueva sala"}</h3>
+            <button type="button" onClick={() => setB(null)} className="boton-texto min-h-11" aria-label="Cancelar">
               <X size={15} aria-hidden /> Cancelar
             </button>
           </div>
           <label className="etiqueta">
             Nombre
-            <input className="campo" value={b.nombre} maxLength={60} required onChange={(e) => poner({ nombre: e.target.value })} />
+            <input className="campo text-base sm:text-sm" value={b.nombre} maxLength={60} required onChange={(e) => poner({ nombre: e.target.value })} />
           </label>
           <label className="etiqueta">
             Área
-            <input className="campo" value={b.area} maxLength={80} onChange={(e) => poner({ area: e.target.value })} />
+            <input className="campo text-base sm:text-sm" value={b.area} maxLength={80} onChange={(e) => poner({ area: e.target.value })} />
           </label>
           <label className="etiqueta sm:col-span-2">
             Descripción
-            <textarea className="campo" rows={2} value={b.descripcion} maxLength={500} onChange={(e) => poner({ descripcion: e.target.value })} />
+            <textarea className="campo text-base sm:text-sm" rows={2} value={b.descripcion} maxLength={500} onChange={(e) => poner({ descripcion: e.target.value })} />
           </label>
           <label className="etiqueta">
             Color (hex)
-            <input className="campo" value={b.color} placeholder="#5b4fd6" onChange={(e) => poner({ color: e.target.value })} />
+            <input
+              className="campo text-base sm:text-sm"
+              value={b.color}
+              placeholder="#5b4fd6"
+              aria-invalid={!!errorColor}
+              aria-describedby={errorColor ? "error-color" : undefined}
+              onChange={(e) => {
+                poner({ color: e.target.value });
+                setErrorColor(null);
+              }}
+            />
+            {errorColor && (
+              <span id="error-color" role="alert" data-error-color className="mt-1 block text-sm font-medium text-alerta-tinta">
+                {errorColor}
+              </span>
+            )}
           </label>
           <label className="etiqueta">
             Orden
-            <input className="campo" type="number" min={0} max={9999} value={b.orden} placeholder="Al final" onChange={(e) => poner({ orden: e.target.value })} />
+            <input className="campo text-base sm:text-sm" type="number" min={0} max={9999} value={b.orden} placeholder="Al final" onChange={(e) => poner({ orden: e.target.value })} />
           </label>
           <label className="etiqueta sm:col-span-2">
             Repositorio de GitHub
             <input
-              className="campo"
+              className="campo text-base sm:text-sm"
               value={b.repo}
               placeholder="https://github.com/dueno/repo o dueno/repo"
               aria-invalid={!!errorRepo}
-              aria-describedby="error-repo"
+              aria-describedby={errorRepo ? "error-repo" : undefined}
               onChange={(e) => {
                 poner({ repo: e.target.value });
                 setErrorRepo(null);
@@ -168,7 +239,7 @@ export default function EditorSalas({
           </label>
           <label className="etiqueta">
             Autonomía
-            <select className="campo" value={b.autonomia} onChange={(e) => poner({ autonomia: e.target.value as Autonomia })}>
+            <select className="campo text-base sm:text-sm" value={b.autonomia} onChange={(e) => poner({ autonomia: e.target.value as Autonomia })}>
               <option value="revisar">Revisar</option>
               <option value="automatico">Automático</option>
             </select>
@@ -179,7 +250,7 @@ export default function EditorSalas({
             {b.clave ? " (no se puede cambiar)" : " (se genera del nombre y no se podrá cambiar)"}
           </p>
           <div className="sm:col-span-2">
-            <button type="submit" disabled={ocupado === "guardar"} className="boton">
+            <button type="submit" disabled={ocupado === "guardar"} className="boton min-h-11">
               {b.clave ? "Guardar cambios" : "Crear sala"}
             </button>
           </div>
@@ -205,7 +276,7 @@ export default function EditorSalas({
                 </p>
                 <p className="truncate text-xs text-tinta-3">{s.area || "Sin área"} · autonomía {s.autonomia === "automatico" ? "automático" : "revisar"}</p>
               </div>
-              <button type="button" onClick={() => setB(deSala(s))} className="boton-suave" aria-label={`Editar ${s.nombre}`}>
+              <button type="button" onClick={() => abrir(deSala(s))} className="boton-suave min-h-11" aria-label={`Editar ${s.nombre}`}>
                 <Pencil size={13} aria-hidden /> Editar
               </button>
               {s.asistente && s.asistente.estado !== "idle" && (
@@ -216,18 +287,44 @@ export default function EditorSalas({
                 </span>
               )}
               {s.asistente && s.asistente.estado !== "idle" && (
-                <button type="button" disabled={ocupado === s.clave} onClick={() => reintentarTurno(s.clave, s.nombre)} className="boton-suave" aria-label={`Reintentar el turno del asistente de ${s.nombre}`}>
+                <button type="button" disabled={ocupado === s.clave} onClick={() => reintentarTurno(s.clave, s.nombre)} className="boton-suave min-h-11" aria-label={`Reintentar el turno del asistente de ${s.nombre}`}>
                   <RefreshCw size={13} aria-hidden /> Reintentar
                 </button>
               )}
               {s.abierta && (
-                <button type="button" disabled={ocupado === s.clave} onClick={() => cerrarConversacion(s.clave, s.nombre)} className="boton-texto" aria-label={`Cerrar conversación de ${s.nombre}`}>
+                <button
+                  ref={cerrando === s.clave ? botonCerrar : undefined}
+                  type="button"
+                  disabled={ocupado === s.clave}
+                  onClick={() => setCerrando(cerrando === s.clave ? null : s.clave)}
+                  aria-expanded={cerrando === s.clave}
+                  className="boton-texto min-h-11"
+                  aria-label={`Cerrar conversación de ${s.nombre}`}
+                >
                   <MessageSquareOff size={13} aria-hidden /> Cerrar conversación
                 </button>
               )}
-              <button type="button" disabled={ocupado === s.clave} onClick={() => archivar(s.clave, s.nombre, true)} className="boton-texto" aria-label={`Archivar ${s.nombre}`}>
+              <button type="button" disabled={ocupado === s.clave} onClick={() => archivar(s.clave, s.nombre, true)} className="boton-texto min-h-11" aria-label={`Archivar ${s.nombre}`}>
                 <Archive size={13} aria-hidden /> Archivar
               </button>
+              {cerrando === s.clave && (
+                <div className="w-full">
+                  <ConfirmarEnLinea
+                    etiqueta="Cerrar conversación"
+                    ocupado={ocupado === s.clave}
+                    disparador={botonCerrar}
+                    onConfirmar={() => cerrarConversacion(s.clave, s.nombre)}
+                    onCancelar={() => setCerrando(null)}
+                  >
+                    <p className="m-0">La conversación de «{s.nombre}» se cerrará sin enviarse a GitHub. No se puede deshacer.</p>
+                  </ConfirmarEnLinea>
+                </div>
+              )}
+              {errorFila?.clave === s.clave && (
+                <p role="alert" data-error-fila className="w-full text-sm font-medium text-alerta-tinta">
+                  {errorFila.texto}
+                </p>
+              )}
             </li>
           ))}
         </ul>
@@ -245,9 +342,14 @@ export default function EditorSalas({
                   {m.nombre} <span className="font-normal text-tinta-3">· {m.clave}</span>
                 </p>
               </div>
-              <button type="button" disabled={ocupado === m.clave} onClick={() => archivar(m.clave, m.nombre, false)} className="boton-suave" aria-label={`Restaurar ${m.nombre}`}>
+              <button type="button" disabled={ocupado === m.clave} onClick={() => archivar(m.clave, m.nombre, false)} className="boton-suave min-h-11" aria-label={`Restaurar ${m.nombre}`}>
                 <ArchiveRestore size={13} aria-hidden /> Restaurar
               </button>
+              {errorFila?.clave === m.clave && (
+                <p role="alert" data-error-fila className="w-full text-sm font-medium text-alerta-tinta">
+                  {errorFila.texto}
+                </p>
+              )}
             </li>
           ))}
         </ul>
