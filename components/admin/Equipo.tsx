@@ -107,6 +107,7 @@ function ConfirmarEliminacion({
   const activos = admins.filter((a) => a.activo);
   const supervisor = u.supervisores.find((s) => activos.some((a) => a.id === s.id));
   const [destino, setDestino] = useState(supervisor?.id ?? yo.id);
+  const lista = listaDeRegistros(u);
   const conRegistros = u.objetivos + u.subtareas + u.compras + u.con_jornadas > 0;
   return (
     <div className="flex flex-wrap items-center gap-3 rounded-2xl bg-error-fondo/70 p-4 text-sm">
@@ -116,7 +117,7 @@ function ConfirmarEliminacion({
         {conRegistros ? (
           <span className="mt-1 flex flex-wrap items-center gap-2 text-tinta-2">
             <label htmlFor={`dest-${u.id}`}>
-              {listaDeRegistros(u).texto} {listaDeRegistros(u).uno ? "pasa" : "pasan"} a
+              {lista.texto} {lista.uno ? "pasa" : "pasan"} a
             </label>
             <select
               id={`dest-${u.id}`}
