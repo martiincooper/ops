@@ -6,17 +6,52 @@ import type Database from "better-sqlite3";
 type DB = Database.Database;
 
 export interface Resumen {
-  jornadas: number;
+  objetivos: number;
+  subtareas: number;
   compras: number;
 }
 
+/** Lo que pasa a un administrador al eliminar la cuenta (las jornadas antiguas viajan con él, pero ya no se cuentan). */
 export function registrosDe(db: DB, usuarioId: string): Resumen {
   return db
     .prepare(
-      `SELECT (SELECT COUNT(*) FROM bitacoras WHERE usuario_id = ?) AS jornadas,
+      `SELECT (SELECT COUNT(*) FROM objetivo_personas WHERE usuario_id = ?) AS objetivos,
+              (SELECT COUNT(*) FROM subtareas WHERE usuario_id = ?) AS subtareas,
               (SELECT COUNT(*) FROM gastos WHERE usuario_id = ?) AS compras`,
     )
-    .get(usuarioId, usuarioId) as Resumen;
+    .get(usuarioId, usuarioId, usuarioId) as Resumen;
+}
+
+/** Hay algo que entregar: objetivos, subtareas, compras o jornadas antiguas. */
+export function tieneRegistros(db: DB, usuarioId: string): boolean {
+  const r = registrosDe(db, usuarioId);
+  return r.objetivos + r.subtareas + r.compras > 0 || !!db.prepare("SELECT 1 FROM bitacoras WHERE usuario_id = ?").get(usuarioId);
+}
+
+/** Pasa las asignaciones de objetivos y sus subtareas a la fila `destino`; si ya participa en el objetivo, se juntan. */
+function pasarObjetivos(db: DB, usuarioId: string, destino: string): void {
+  const ops = db.prepare("SELECT objetivo_id, fase, comenzado_en, cerrado_en FROM objetivo_personas WHERE usuario_id = ?").all(usuarioId) as {
+    objetivo_id: string;
+    fase: string;
+    comenzado_en: string | null;
+    cerrado_en: string | null;
+  }[];
+  for (const o of ops) {
+    const ya = db.prepare("SELECT fase FROM objetivo_personas WHERE objetivo_id = ? AND usuario_id = ?").get(o.objetivo_id, destino) as
+      | { fase: string }
+      | undefined;
+    if (!ya) {
+      db.prepare("INSERT INTO objetivo_personas (objetivo_id, usuario_id, fase, comenzado_en, cerrado_en) VALUES (?, ?, ?, ?, ?)").run(
+        o.objetivo_id, destino, o.fase, o.comenzado_en, o.cerrado_en,
+      );
+    } else if (ya.fase === "cerrado" && o.fase !== "cerrado") {
+      db.prepare("UPDATE objetivo_personas SET fase = ?, comenzado_en = ?, cerrado_en = NULL WHERE objetivo_id = ? AND usuario_id = ?").run(
+        o.fase, o.comenzado_en, o.objetivo_id, destino,
+      );
+    }
+    db.prepare("UPDATE subtareas SET usuario_id = ? WHERE objetivo_id = ? AND usuario_id = ?").run(destino, o.objetivo_id, usuarioId);
+    db.prepare("DELETE FROM objetivo_personas WHERE objetivo_id = ? AND usuario_id = ?").run(o.objetivo_id, usuarioId);
+  }
 }
 
 /**
@@ -43,16 +78,17 @@ export function idsHeredados(db: DB, adminId: string): string[] {
 }
 
 /**
- * Elimina la cuenta. Si tiene jornadas o compras, primero pasan al administrador indicado (los proyectos conservan su
+ * Elimina la cuenta. Si tiene objetivos, subtareas, compras o jornadas antiguas, primero pasan al administrador indicado (los proyectos conservan su
  * costo). Una jornada del mismo día que otra ya heredada por ese administrador se fusiona con ella (objetivos y
  * compras se juntan; los bloqueos se concatenan). Los días no disponibles de la persona se borran con ella.
  */
 export function eliminarCuenta(db: DB, usuarioId: string, admin: { id: string; nombre: string } | null): Resumen {
   return db.transaction(() => {
     const r = registrosDe(db, usuarioId);
-    if (r.jornadas + r.compras > 0) {
+    if (tieneRegistros(db, usuarioId)) {
       if (!admin) throw new Error("Falta el administrador que recibe los registros");
       const destino = cuentaDeRegistros(db, admin);
+      pasarObjetivos(db, usuarioId, destino);
       const propias = db.prepare("SELECT id, fecha FROM bitacoras WHERE usuario_id = ?").all(usuarioId) as { id: string; fecha: string }[];
       const existente = db.prepare("SELECT id FROM bitacoras WHERE usuario_id = ? AND fecha = ?");
       for (const b of propias) {

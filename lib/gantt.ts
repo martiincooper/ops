@@ -2,7 +2,7 @@
 // Sin "server-only" para poder probarlo con tsx.
 import { randomUUID } from "node:crypto";
 import type Database from "better-sqlite3";
-import { equipoActivo } from "./tableros";
+import { equipoActivo, type Persona } from "./tableros";
 import { ahoraIso, diaSemana, esFechaValida, esFinDeSemana, fechaCorta, hoyLocal, sumarDias } from "./tiempo";
 
 type DB = Database.Database;
@@ -620,7 +620,14 @@ export interface KpisGantt {
  * El color es la posición en todo el equipo activo; contadores y KPIs no se limitan a la ventana.
  */
 export function cartaStandup(db: DB, hoy: string, v: { desde: string; hasta: string }, ids: Set<string> | null) {
-  const activos = equipoActivo(db);
+  // Las asignaciones que heredó un administrador (cuenta eliminada) también son personas de la carta, tras el equipo.
+  const heredadas = db
+    .prepare(
+      `SELECT DISTINCT u.id, u.nombre, u.email, u.creado_en FROM usuarios u
+       JOIN objetivo_personas op ON op.usuario_id = u.id WHERE u.admin_id IS NOT NULL ORDER BY u.nombre COLLATE NOCASE`,
+    )
+    .all() as Persona[];
+  const activos = [...equipoActivo(db), ...heredadas.map((h) => ({ ...h, nombre: `${h.nombre} (heredada)` }))];
   const enAlcance = (id: string) => !ids || ids.has(id);
   const nombres = new Map(activos.map((p) => [p.id, p.nombre]));
   const restringir = (os: Objetivo[]): Objetivo[] =>

@@ -67,7 +67,7 @@ import {
   vistaSala,
 } from "../lib/chat/salas";
 
-import { cuentaDeRegistros, eliminarCuenta, idsHeredados } from "../lib/registros";
+import { cuentaDeRegistros, eliminarCuenta, idsHeredados, registrosDe } from "../lib/registros";
 import { partesPorProyecto, repartirMonto, repartirProporcional } from "../lib/reparto";
 import { comprasPorPago, equipoActivo, gastosEmpresa, metricasExec } from "../lib/tableros";
 import { hashPin, motivoPinDebil, verificarPin } from "../lib/pin";
@@ -724,8 +724,8 @@ async function main() {
     d.prepare("INSERT INTO ausencias_ooo (id, usuario_id, fecha, dia_completo) VALUES ('o1','u3','2026-10-05',1)").run();
     const admin = { id: "a1", nombre: "Martin" };
     assert.throws(() => eliminarCuenta(d, "u2", null));
-    assert.deepEqual(eliminarCuenta(d, "u2", admin), { jornadas: 1, compras: 0 });
-    assert.deepEqual(eliminarCuenta(d, "u3", admin), { jornadas: 2, compras: 1 });
+    assert.deepEqual(eliminarCuenta(d, "u2", admin), { objetivos: 0, subtareas: 0, compras: 0 });
+    assert.deepEqual(eliminarCuenta(d, "u3", admin), { objetivos: 0, subtareas: 0, compras: 1 });
     const fila = d.prepare("SELECT id, nombre, activo, admin_id FROM usuarios WHERE admin_id = 'a1'").get() as { id: string; nombre: string; activo: number };
     assert.deepEqual([fila.nombre, fila.activo], ["Martin", 0]);
     assert.deepEqual(idsHeredados(d, "a1"), [fila.id]);
@@ -740,7 +740,35 @@ async function main() {
     assert.equal((d.prepare("SELECT COUNT(*) n FROM ausencias_ooo").get() as { n: number }).n, 0);
     assert.equal((d.prepare("SELECT COUNT(*) n FROM usuarios WHERE id IN ('u2','u3')").get() as { n: number }).n, 0);
     assert.ok(!equipoActivo(d).some((p) => p.id === fila.id), "la fila de registros heredados no es parte del equipo");
-    assert.deepEqual(eliminarCuenta(d, "u1", null), { jornadas: 0, compras: 0 }); // sin registros
+    assert.deepEqual(eliminarCuenta(d, "u1", null), { objetivos: 0, subtareas: 0, compras: 0 }); // sin registros
+    assert.deepEqual(d.prepare("PRAGMA foreign_key_check").all(), []);
+  });
+
+  await prueba("eliminar cuenta: objetivos y subtareas pasan al administrador; si ya participa, se juntan", () => {
+    const d = dbNueva();
+    const usr = d.prepare("INSERT INTO usuarios (id, nombre, email, rol) VALUES (?, ?, ?, 'team')");
+    usr.run("u2", "Beto", "beto@aether.cl");
+    usr.run("u3", "Carla", "carla@aether.cl");
+    const obj = d.prepare("INSERT INTO objetivos (id, nombre, fecha_inicio, fecha_termino, creado_por, creado_por_nombre) VALUES (?, 'O', '2026-11-23', '2026-12-18', 'x', 'x')");
+    obj.run("o1"); obj.run("o2");
+    const op = d.prepare("INSERT INTO objetivo_personas (objetivo_id, usuario_id, fase) VALUES (?, ?, ?)");
+    op.run("o1", "u2", "curso"); op.run("o1", "u3", "plan"); op.run("o2", "u3", "plan");
+    const sub = d.prepare("INSERT INTO subtareas (id, objetivo_id, usuario_id, nombre, fecha_inicio, fecha_termino, creado_por_nombre) VALUES (?, ?, ?, 's', '2026-11-24', '2026-11-25', 'x')");
+    sub.run("s1", "o1", "u2"); sub.run("s2", "o1", "u3");
+    assert.deepEqual(registrosDe(d, "u2"), { objetivos: 1, subtareas: 1, compras: 0 });
+    assert.deepEqual(registrosDe(d, "u3"), { objetivos: 2, subtareas: 1, compras: 0 });
+    const admin = { id: "a1", nombre: "Martin" };
+    eliminarCuenta(d, "u2", admin);
+    eliminarCuenta(d, "u3", admin);
+    const [fila] = idsHeredados(d, "a1");
+    assert.deepEqual(d.prepare("SELECT objetivo_id, usuario_id FROM objetivo_personas ORDER BY objetivo_id").all(), [
+      { objetivo_id: "o1", usuario_id: fila },
+      { objetivo_id: "o2", usuario_id: fila },
+    ]);
+    assert.deepEqual(d.prepare("SELECT id, usuario_id FROM subtareas ORDER BY id").all(), [
+      { id: "s1", usuario_id: fila },
+      { id: "s2", usuario_id: fila },
+    ]);
     assert.deepEqual(d.prepare("PRAGMA foreign_key_check").all(), []);
   });
 
