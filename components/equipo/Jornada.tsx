@@ -79,10 +79,10 @@ export default function Jornada({ inicial, nombre }: { inicial: EstadoDia; nombr
                 }}
                 className={cx(
                   "flex flex-1 flex-col items-center gap-0.5 py-2.5 text-xs font-semibold transition",
-                  pestana === clave ? "text-indigo-tinta" : "text-tinta-3 hover:text-tinta",
+                  pestana === clave ? "text-marca-tinta" : "text-tinta-3 hover:text-tinta",
                 )}
               >
-                <span className={cx("flex h-8 w-14 items-center justify-center rounded-full transition", pestana === clave && "bg-indigo-suave")}>
+                <span className={cx("flex h-8 w-14 items-center justify-center rounded-full transition", pestana === clave && "bg-marca-suave")}>
                   <Icono size={20} aria-hidden />
                 </span>
                 {nombre}

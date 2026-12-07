@@ -78,7 +78,7 @@ export default function ListaCompras({
           </li>
         ) : (
           <li key={g.id} className="flex items-start gap-3 rounded-2xl bg-suave p-3">
-            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-superficie text-indigo">
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-superficie text-marca">
               <Receipt size={18} />
             </span>
             <div className="min-w-0 flex-1">
@@ -92,7 +92,7 @@ export default function ListaCompras({
               )}
               {!conFecha && !g.propia && <p className="text-xs text-tinta-3">{g.persona}</p>}
               {g.tipo_costo !== "unico" && (
-                <p className="mt-1 flex items-center gap-1 text-xs font-medium text-indigo-tinta">
+                <p className="mt-1 flex items-center gap-1 text-xs font-medium text-marca-tinta">
                   <Repeat size={12} /> {NOMBRE_TIPO_COSTO[g.tipo_costo]}
                 </p>
               )}
@@ -105,7 +105,7 @@ export default function ListaCompras({
                 <p className="mt-1.5 text-xs text-tinta-3" aria-label="Lo que le toca a cada proyecto">
                   {g.proyecto_refs.map((p, i) => (
                     <span key={p.id} className="mr-1 inline-block whitespace-nowrap">
-                      <span className="font-mono text-indigo-tinta">{p.codigo}</span> <span className="tabular-nums text-tinta-2">{clp(p.monto_clp)}</span>
+                      <span className="font-mono text-marca-tinta">{p.codigo}</span> <span className="tabular-nums text-tinta-2">{clp(p.monto_clp)}</span>
                       {i < g.proyecto_refs.length - 1 ? " ·" : ""}
                     </span>
                   ))}
@@ -146,7 +146,7 @@ export default function ListaCompras({
                   type="button"
                   onClick={() => setEditando(g.id)}
                   aria-label={`Editar compra: ${g.item}`}
-                  className="inline-flex items-center gap-1 rounded-full px-2 py-1 text-xs font-semibold text-indigo-tinta hover:bg-superficie"
+                  className="inline-flex items-center gap-1 rounded-full px-2 py-1 text-xs font-semibold text-marca-tinta hover:bg-superficie"
                 >
                   <Pencil size={12} /> Editar
                 </button>

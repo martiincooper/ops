@@ -149,11 +149,11 @@ export default function Standup({ empresa, alcance }: { empresa: string; alcance
       {datos && !sinSupervisados && <Kpis k={datos.kpis} />}
 
       <ul className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-tinta-2" aria-label="Leyenda">
-        <li className="flex items-center gap-1.5"><span aria-hidden="true" className="h-3 w-5 rounded-md bg-indigo" />Objetivo</li>
+        <li className="flex items-center gap-1.5"><span aria-hidden="true" className="h-3 w-5 rounded-md bg-marca" />Objetivo</li>
         <li className="flex items-center gap-1.5"><span aria-hidden="true" className="h-3 w-5 rounded-full border-2 border-persona-cielo bg-persona-cielo-fondo" />Planificada</li>
         <li className="flex items-center gap-1.5"><span aria-hidden="true" className="h-3 w-5 rounded-full bg-persona-cielo" />Entregada</li>
         <li className="flex items-center gap-1.5"><span aria-hidden="true" className="h-3 w-5 rounded-full bg-atraso" />Días de atraso</li>
-        <li className="flex items-center gap-1.5"><span aria-hidden="true" className="h-3 w-5 rounded-sm border border-linea bg-[#f0eef9]" />Fin de semana</li>
+        <li className="flex items-center gap-1.5"><span aria-hidden="true" className="h-3 w-5 rounded-sm border border-linea bg-[#eef6f1]" />Fin de semana</li>
         <li className="flex items-center gap-1.5"><span aria-hidden="true" className="h-3 w-5 rounded-sm border border-linea bg-[#ffe9c2]" />Feriado</li>
       </ul>
 
@@ -270,7 +270,7 @@ const TARJETA_KPI: { clave: keyof Kpis; nombre: string; clases: string }[] = [
   { clave: "ausentes", nombre: "Ausentes hoy", clases: "bg-persona-cielo-fondo text-[#075985]" },
   { clave: "subtareas_atrasadas", nombre: "Subtareas atrasadas", clases: "bg-persona-rosa-fondo text-[#a3175a]" },
   { clave: "con_bloqueo", nombre: "Con bloqueo", clases: "bg-persona-mango-fondo text-[#8a4b00]" },
-  { clave: "objetivos_atrasados", nombre: "Objetivos atrasados", clases: "bg-indigo-suave text-[#4440c9]" },
+  { clave: "objetivos_atrasados", nombre: "Objetivos atrasados", clases: "bg-pastel-lila text-pastel-lila-tinta" },
 ];
 
 function detalleKpi(k: Kpis, clave: keyof Kpis): string {
@@ -305,7 +305,7 @@ function Filtro({
   onElegir: (id: string | null) => void;
 }) {
   const base = "min-h-11 rounded-2xl border-2 px-3 py-2 text-left transition";
-  const estilo = (activo: boolean) => cx(base, activo ? "border-indigo bg-indigo-suave" : "border-linea bg-superficie hover:bg-suave");
+  const estilo = (activo: boolean) => cx(base, activo ? "border-marca bg-marca-suave" : "border-linea bg-superficie hover:bg-suave");
   return (
     <div className="flex flex-wrap gap-2 border-b border-linea p-3" role="group" aria-label="Filtrar por persona">
       <button type="button" aria-pressed={elegida === null} onClick={() => onElegir(null)} className={estilo(elegida === null)}>
@@ -351,7 +351,7 @@ function Pista({ datos, centrada, children }: { datos: Datos; centrada?: boolean
     <div
       className={cx("relative min-w-0 flex-1 border-l border-linea", centrada && "flex items-center")}
       style={{
-        backgroundImage: "linear-gradient(to right,#c9c8e0 1px,transparent 1px),linear-gradient(to right,#e7e5f4 1px,transparent 1px)",
+        backgroundImage: "linear-gradient(to right,#bcd6c8 1px,transparent 1px),linear-gradient(to right,#d8eee2 1px,transparent 1px)",
         backgroundSize: `${ANCHO_DIA * 7}% 100%,${ANCHO_DIA}% 100%`,
       }}
     >
@@ -363,14 +363,14 @@ function Pista({ datos, centrada, children }: { datos: Datos; centrada?: boolean
             key={f}
             aria-hidden="true"
             className="absolute bottom-0 top-0"
-            style={{ left: `${i * ANCHO_DIA}%`, width: `${ANCHO_DIA}%`, background: fer ? "#ffe9c2" : "#f0eef9" }}
+            style={{ left: `${i * ANCHO_DIA}%`, width: `${ANCHO_DIA}%`, background: fer ? "#ffe9c2" : "#eef6f1" }}
           />
         ) : null;
       })}
       {dias.includes(datos.hoy) && (
         <div
           aria-hidden="true"
-          className="absolute bottom-0 top-0 box-border border-x-2 border-indigo bg-indigo/10"
+          className="absolute bottom-0 top-0 box-border border-x-2 border-marca bg-marca/10"
           style={{ left: `${dias.indexOf(datos.hoy) * ANCHO_DIA}%`, width: `${ANCHO_DIA}%` }}
         />
       )}
@@ -413,7 +413,7 @@ function Cabecera({ datos }: { datos: Datos }) {
               title={nombre ? `Feriado: ${nombre}` : undefined}
               className={cx(
                 "flex flex-col py-1.5 text-center text-[11px] leading-tight",
-                f === datos.hoy ? "font-bold text-indigo-tinta" : nombre ? "font-semibold text-[#8a4b00]" : finde ? "font-medium text-[#6b6e86]" : "font-semibold text-tinta-2",
+                f === datos.hoy ? "font-bold text-marca-tinta" : nombre ? "font-semibold text-[#8a4b00]" : finde ? "font-medium text-[#5b7368]" : "font-semibold text-tinta-2",
               )}
             >
               <span>{INICIALES[diaSemana(f)]}</span>
@@ -439,7 +439,7 @@ function Barra({ o, datos }: { o: Objetivo; datos: Datos }) {
     <div
       role="img"
       aria-label={`${o.nombre}: ${rango(o)}`}
-      className={cx("h-[18px] bg-indigo", recIzq ? "rounded-l-none" : "rounded-l-md", recDer ? "rounded-r-none" : "rounded-r-md")}
+      className={cx("h-[18px] bg-marca", recIzq ? "rounded-l-none" : "rounded-l-md", recDer ? "rounded-r-none" : "rounded-r-md")}
       style={{ marginLeft: `${ini * ANCHO_DIA}%`, width: `${(fin - ini + 1) * ANCHO_DIA}%` }}
     />
   );
@@ -574,7 +574,7 @@ function FilaSubtarea({
               {x.bloqueo && !x.hecha && <span className="block text-xs text-error-tinta">Bloqueo: {x.bloqueo}</span>}
             </span>
             {x.nota && (
-              <span className="flex shrink-0 items-center gap-1 text-xs font-semibold text-indigo-tinta">
+              <span className="flex shrink-0 items-center gap-1 text-xs font-semibold text-marca-tinta">
                 <MessageSquare size={14} aria-hidden="true" />
                 Nota
               </span>
@@ -718,7 +718,7 @@ function DialogoSubtarea({
                   onClick={() => setPersona(p.id)}
                   className={cx(
                     "flex min-h-11 items-center gap-2 rounded-full border-2 px-4 text-sm font-semibold text-tinta",
-                    persona === p.id ? "border-indigo bg-indigo-suave" : "border-linea bg-superficie",
+                    persona === p.id ? "border-marca bg-marca-suave" : "border-linea bg-superficie",
                   )}
                 >
                   <Punto color={p.color} />
@@ -840,7 +840,7 @@ function DialogoObjetivo({
         className="max-h-[92dvh] w-full max-w-lg animate-subir space-y-4 overflow-y-auto rounded-t-[2rem] bg-superficie p-6 shadow-tarjeta sm:rounded-[2rem]"
       >
         <div className="flex items-center gap-3">
-          <span className="flex h-12 w-12 items-center justify-center rounded-full bg-pastel-azul text-indigo">
+          <span className="flex h-12 w-12 items-center justify-center rounded-full bg-pastel-azul text-[#1d5f99]">
             <Target size={22} />
           </span>
           <h3 id="titulo-objetivo" className="flex-1 text-lg font-semibold text-tinta">
@@ -877,7 +877,7 @@ function DialogoObjetivo({
                 onClick={() => alternar(p.id)}
                 className={cx(
                   "flex min-h-11 items-center gap-2 rounded-full border-2 px-4 text-sm font-semibold text-tinta",
-                  personas.has(p.id) ? "border-indigo bg-indigo-suave" : "border-linea bg-superficie",
+                  personas.has(p.id) ? "border-marca bg-marca-suave" : "border-linea bg-superficie",
                 )}
               >
                 <Punto color={p.color} />

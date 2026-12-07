@@ -47,7 +47,7 @@ export default function HistorialCompras({ proyectos, alcance = "mias" }: { proy
                 type="button"
                 aria-pressed={pago === e}
                 onClick={() => setPago(e)}
-                className={cx("segmento whitespace-nowrap", pago === e && "segmento-activo bg-superficie text-indigo-tinta shadow-sm")}
+                className={cx("segmento whitespace-nowrap", pago === e && "segmento-activo bg-superficie text-marca-tinta shadow-sm")}
               >
                 {Icono && <Icono size={13} aria-hidden className="mr-1 inline" />}
                 {e === "todos" ? "Cualquier pago" : ESTADO_PAGO[e].corto}

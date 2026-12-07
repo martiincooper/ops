@@ -63,9 +63,9 @@ const KPI_COSTO: Record<SituacionCosto, EstadoKpi> = { dentro: "en_meta", en_rie
 // Etapas: rampa ordinal de un solo tono (concepto claro → pruebas oscuro), validada contra la superficie.
 // La pausa no es avance: gris con trama.
 const ETAPA_COLOR: Record<keyof DiasPorEtapa, string> = {
-  concepto: "#9a98f5",
-  prototipado: "#615ef0",
-  pruebas: "#3a36b8",
+  concepto: "#0bc075",
+  prototipado: "#007c4e",
+  pruebas: "#045036",
   pausado: "repeating-linear-gradient(135deg, #a9acbe 0 3px, #dcdde7 3px 6px)",
 };
 const ORDEN_ETAPAS: (keyof DiasPorEtapa)[] = ["concepto", "prototipado", "pruebas", "pausado"];
@@ -73,10 +73,10 @@ const ORDEN_ETAPAS: (keyof DiasPorEtapa)[] = ["concepto", "prototipado", "prueba
 const FILA = "grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 sm:grid-cols-[14rem_minmax(0,1fr)_6.5rem]";
 const colorDe = (e: string) => (e in ETAPA_COLOR ? ETAPA_COLOR[e as keyof DiasPorEtapa] : "#a9acbe");
 
-// Tipo de costo: único (indigo) y recurrente (cian, siempre con el ícono ↻). Par validado para daltonismo y separado
+// Tipo de costo: único (marca, esmeralda) y recurrente (índigo, siempre con el ícono ↻). Par validado para daltonismo y separado
 // de los colores de estado (ok / alerta / error), que quedan reservados para el Costo vs BOM.
 type TipoCostoVista = "unico" | "recurrente";
-const COLOR_COSTO: Record<TipoCostoVista, string> = { unico: "bg-indigo", recurrente: "bg-recurrente" };
+const COLOR_COSTO: Record<TipoCostoVista, string> = { unico: "bg-marca", recurrente: "bg-recurrente" };
 const NOMBRE_COSTO: Record<TipoCostoVista, string> = { unico: "Único / fijo", recurrente: "Recurrente" };
 const PERIODO: Record<PeriodoCosto, { nombre: string; sufijo: string }> = {
   dia: { nombre: "Día", sufijo: "/ día" },
@@ -147,7 +147,7 @@ function Muestra({ etapa }: { etapa: keyof DiasPorEtapa | "plan" }) {
   return (
     <span
       aria-hidden
-      className={cx("inline-block h-2.5 w-2.5 shrink-0 rounded-[3px]", etapa === "plan" && "bg-indigo-suave ring-1 ring-indigo/25")}
+      className={cx("inline-block h-2.5 w-2.5 shrink-0 rounded-[3px]", etapa === "plan" && "bg-marca-suave ring-1 ring-marca/25")}
       style={etapa === "plan" ? undefined : { background: ETAPA_COLOR[etapa] }}
     />
   );
@@ -180,7 +180,7 @@ function HitosEtapa({ hitos, fecha }: { hitos: HitoExec[]; fecha: (f: string) =>
       </ul>
       {resto.length > 0 && (
         <details className="mt-1 print:open">
-          <summary className="cursor-pointer text-xs font-semibold text-indigo-tinta">+{resto.length} más</summary>
+          <summary className="cursor-pointer text-xs font-semibold text-marca-tinta">+{resto.length} más</summary>
           <ul className="mt-1 space-y-1">
             {resto.map((h) => (
               <HitoItem key={h.id} h={h} fecha={fecha} />
@@ -230,7 +230,7 @@ function BarraEtapas({ d, alto = "h-3" }: { d: DiasPorEtapa; alto?: string }) {
       {visibles.map((k) => (
         <div key={k} title={`${NOMBRE_ESTADO[k]}: ${d[k]} días`} style={{ flexGrow: d[k], flexBasis: 0, background: ETAPA_COLOR[k] }} />
       ))}
-      {visibles.length === 0 && <div className="flex-1 bg-indigo-suave" />}
+      {visibles.length === 0 && <div className="flex-1 bg-marca-suave" />}
     </div>
   );
 }
@@ -393,7 +393,7 @@ export default async function Exec({ searchParams }: { searchParams: Promise<{ e
                   key={e.clave}
                   href={hrefExec({ empresa: e.clave })}
                   aria-current={e.clave === empresa.clave ? "page" : undefined}
-                  className={cx("segmento", e.clave === empresa.clave && "bg-indigo text-white shadow-sm hover:text-white")}
+                  className={cx("segmento", e.clave === empresa.clave && "bg-marca text-white shadow-sm hover:text-white")}
                 >
                   {e.nombre}
                 </Link>
@@ -472,7 +472,7 @@ export default async function Exec({ searchParams }: { searchParams: Promise<{ e
           <Tile
             href="#plazo"
             icono={Clock}
-            tono="bg-pastel-azul text-indigo"
+            tono="bg-pastel-azul text-[#1d5f99]"
             chip={<Chip e={tiempo.estado} />}
             valor={tiempo.en_desarrollo ? `${tiempo.en_plazo}/${tiempo.en_desarrollo}` : "—"}
             etiqueta="a tiempo para su entrega"
@@ -480,7 +480,7 @@ export default async function Exec({ searchParams }: { searchParams: Promise<{ e
           <Tile
             href="#pipeline"
             icono={Workflow}
-            tono="bg-pastel-lila text-indigo-tinta"
+            tono="bg-pastel-lila text-pastel-lila-tinta"
             chip={cargadas.length > 0 ? <Chip e="en_riesgo" texto="Cargado" /> : <span className="chip bg-suave text-tinta-3">Normal</span>}
             valor={`${pipeline.en_desarrollo}`}
             etiqueta="en desarrollo"
@@ -522,7 +522,7 @@ export default async function Exec({ searchParams }: { searchParams: Promise<{ e
                   <li key={p.id} className="min-w-0">
                     <div className="mb-1.5 flex items-baseline justify-between gap-2 text-sm">
                       <span className="min-w-0 truncate" title={p.nombre}>
-                        <span className="whitespace-nowrap font-mono text-xs font-semibold text-indigo-tinta">{p.codigo}</span>{" "}
+                        <span className="whitespace-nowrap font-mono text-xs font-semibold text-marca-tinta">{p.codigo}</span>{" "}
                         <span className="text-tinta-2">{p.nombre}</span>
                       </span>
                       <span className="shrink-0 tabular-nums">
@@ -680,7 +680,7 @@ export default async function Exec({ searchParams }: { searchParams: Promise<{ e
                     <li key={p.id} className={FILA_COSTO}>
                       <span className="flex min-w-0 items-center gap-1.5 text-sm" title={p.nombre}>
                         <span className="min-w-0 truncate">
-                          <span className="whitespace-nowrap font-mono text-xs font-semibold text-indigo-tinta">{p.codigo}</span>{" "}
+                          <span className="whitespace-nowrap font-mono text-xs font-semibold text-marca-tinta">{p.codigo}</span>{" "}
                           <span className="text-tinta-2">{p.nombre}</span>
                         </span>
                         {p.estado === "entregado" && <PackageCheck size={14} className="shrink-0 text-ok-tinta" aria-label="Entregado" />}
@@ -721,7 +721,7 @@ export default async function Exec({ searchParams }: { searchParams: Promise<{ e
                               {c.proyectos.map((p, j) => (
                                 <span key={p.codigo}>
                                   {j > 0 && " · "}
-                                  <span className="whitespace-nowrap font-mono font-semibold text-indigo-tinta" title={p.nombre}>
+                                  <span className="whitespace-nowrap font-mono font-semibold text-marca-tinta" title={p.nombre}>
                                     {p.codigo}
                                   </span>
                                 </span>
@@ -791,7 +791,7 @@ export default async function Exec({ searchParams }: { searchParams: Promise<{ e
                               {c.proyectos.map((p, j) => (
                                 <span key={p.codigo}>
                                   {j > 0 && " · "}
-                                  <span className="whitespace-nowrap font-mono font-semibold text-indigo-tinta" title={p.nombre}>
+                                  <span className="whitespace-nowrap font-mono font-semibold text-marca-tinta" title={p.nombre}>
                                     {p.codigo}
                                   </span>
                                 </span>
@@ -815,7 +815,7 @@ export default async function Exec({ searchParams }: { searchParams: Promise<{ e
         </Seccion>
 
         {/* ── 3. Concepto → cliente: línea de tiempo */}
-        <Seccion id="plazo" icono={Clock} tono="bg-pastel-azul text-indigo" titulo="Concepto → cliente" chip={<Chip e={tiempo.estado} />}>
+        <Seccion id="plazo" icono={Clock} tono="bg-pastel-azul text-[#1d5f99]" titulo="Concepto → cliente" chip={<Chip e={tiempo.estado} />}>
           {proyectosT.length === 0 ? (
             <p className="text-sm text-tinta-3">Sin proyectos en desarrollo.</p>
           ) : (
@@ -840,7 +840,7 @@ export default async function Exec({ searchParams }: { searchParams: Promise<{ e
                 {proyectosT.map((p) => (
                   <li key={p.id} className={FILA}>
                     <span className="min-w-0 truncate text-sm" title={p.nombre}>
-                      <span className="whitespace-nowrap font-mono text-xs font-semibold text-indigo-tinta">{p.codigo}</span>
+                      <span className="whitespace-nowrap font-mono text-xs font-semibold text-marca-tinta">{p.codigo}</span>
                       <span className="ml-1.5 hidden text-tinta-2 sm:inline">{p.nombre}</span>
                     </span>
                     <div
@@ -853,7 +853,7 @@ export default async function Exec({ searchParams }: { searchParams: Promise<{ e
                       ))}
                       {/* plan: inicio → entrega estimada */}
                       <span
-                        className="absolute inset-y-[5px] rounded-full bg-indigo-suave ring-1 ring-inset ring-indigo/15"
+                        className="absolute inset-y-[5px] rounded-full bg-marca-suave ring-1 ring-inset ring-marca/15"
                         style={{ left: `${pos(p.fecha_inicio)}%`, width: `${pos(p.fecha_entrega_estimada) - pos(p.fecha_inicio)}%` }}
                         title={`Plan: ${fecha(p.fecha_inicio)} → ${fecha(p.fecha_entrega_estimada)} (${p.dias_estimados} días)`}
                       />
@@ -910,7 +910,7 @@ export default async function Exec({ searchParams }: { searchParams: Promise<{ e
         <Seccion
           id="pipeline"
           icono={Workflow}
-          tono="bg-pastel-lila text-indigo-tinta"
+          tono="bg-pastel-lila text-pastel-lila-tinta"
           titulo="Pipeline"
           chip={cargadas.length > 0 ? <Chip e="en_riesgo" texto="Cargado" /> : <span className="chip bg-suave text-tinta-3">Normal</span>}
         >
@@ -932,7 +932,7 @@ export default async function Exec({ searchParams }: { searchParams: Promise<{ e
                     <li key={p.id} className="rounded-2xl bg-superficie px-3 py-2.5" title={`${p.nombre} · ${p.dias_en_etapa} días en ${e.nombre.toLowerCase()}`}>
                       <div className="flex items-center gap-2">
                         <span className="min-w-0 flex-1 truncate text-sm">
-                          <span className="whitespace-nowrap font-mono text-xs font-semibold text-indigo-tinta">{p.codigo}</span>{" "}
+                          <span className="whitespace-nowrap font-mono text-xs font-semibold text-marca-tinta">{p.codigo}</span>{" "}
                           <span className="text-tinta-2">{p.nombre}</span>
                         </span>
                         {p.situacion === "atrasado" && <CircleX size={15} className="shrink-0 text-error" aria-label="Atrasado" />}
@@ -952,7 +952,7 @@ export default async function Exec({ searchParams }: { searchParams: Promise<{ e
               <span className="flex flex-wrap items-center gap-1.5">
                 <PauseCircle size={14} aria-hidden /> En pausa:
                 {pipeline.pausados.map((p) => (
-                  <span key={p.id} title={p.nombre} className="rounded-full bg-suave px-2 py-0.5 font-mono font-semibold text-indigo-tinta">
+                  <span key={p.id} title={p.nombre} className="rounded-full bg-suave px-2 py-0.5 font-mono font-semibold text-marca-tinta">
                     {p.codigo}
                   </span>
                 ))}
@@ -971,7 +971,7 @@ export default async function Exec({ searchParams }: { searchParams: Promise<{ e
                 <details key={p.id} className="group rounded-2xl bg-suave">
                   <summary className="flex cursor-pointer list-none flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3 [&::-webkit-details-marker]:hidden">
                     <span className="w-full min-w-0 truncate text-sm sm:w-auto sm:flex-1" title={p.nombre}>
-                      <span className="whitespace-nowrap font-mono text-xs font-semibold text-indigo-tinta">{p.codigo}</span>{" "}
+                      <span className="whitespace-nowrap font-mono text-xs font-semibold text-marca-tinta">{p.codigo}</span>{" "}
                       <span className="font-medium text-tinta">{p.nombre}</span>
                     </span>
                     <span className="ml-auto flex items-center gap-1.5">

@@ -46,7 +46,7 @@ function Conversacion({ mensajes }: { mensajes: Mensaje[] }) {
     <ol className="space-y-2 py-2">
       {mensajes.map((m) => (
         <li key={m.id} className="text-sm">
-          <span className={cx("font-semibold", m.rol === "asistente" ? "text-indigo-tinta" : m.rol === "sistema" ? "text-tinta-3" : "text-tinta")}>
+          <span className={cx("font-semibold", m.rol === "asistente" ? "text-marca-tinta" : m.rol === "sistema" ? "text-tinta-3" : "text-tinta")}>
             {m.rol === "asistente" ? "Asistente" : m.rol === "sistema" ? "Sistema" : m.autor_nombre}
           </span>{" "}
           <span className="text-xs text-tinta-3">{fechaHora(m.creado_en)}</span>
@@ -55,7 +55,7 @@ function Conversacion({ mensajes }: { mensajes: Mensaje[] }) {
             <div className="mt-1 flex flex-wrap gap-2">
               {m.adjuntos.map((a) =>
                 a.tipo === "application/pdf" ? (
-                  <a key={a.id} href={`/api/chat/adjuntos/${a.id}`} target="_blank" rel="noreferrer" className="inline-flex max-w-full items-center gap-1.5 rounded-xl bg-fondo px-3 py-2 text-xs text-indigo-tinta">
+                  <a key={a.id} href={`/api/chat/adjuntos/${a.id}`} target="_blank" rel="noreferrer" className="inline-flex max-w-full items-center gap-1.5 rounded-xl bg-fondo px-3 py-2 text-xs text-marca-tinta">
                     <FileText size={14} className="shrink-0" aria-hidden />
                     <span className="truncate">{a.nombre}</span>
                   </a>
@@ -82,7 +82,7 @@ function Fotos({ mensajes }: { mensajes: Mensaje[] }) {
   return (
     <div className="flex flex-wrap gap-2" data-fotos>
       {pdfs.map((a) => (
-        <a key={a.id} href={`/api/chat/adjuntos/${a.id}`} target="_blank" rel="noreferrer" title={a.nombre} className="inline-flex max-w-full items-center gap-1.5 rounded-xl bg-fondo px-3 py-2 text-xs text-indigo-tinta">
+        <a key={a.id} href={`/api/chat/adjuntos/${a.id}`} target="_blank" rel="noreferrer" title={a.nombre} className="inline-flex max-w-full items-center gap-1.5 rounded-xl bg-fondo px-3 py-2 text-xs text-marca-tinta">
           <FileText size={14} className="shrink-0" aria-hidden />
           <span className="truncate">{a.nombre}</span>
         </a>
@@ -181,7 +181,7 @@ function Activado({ clave, nombre, envios: inicial, docs, volver }: { clave: str
                   <a href={e.issue_url} target="_blank" rel="noreferrer" className="boton-texto">
                     <ExternalLink size={13} aria-hidden /> Issue
                   </a>
-                  <span className="chip bg-indigo-suave text-indigo-tinta">{e.issue_estado === "closed" ? "Cerrado" : "Abierto"}</span>
+                  <span className="chip bg-marca-suave text-marca-tinta">{e.issue_estado === "closed" ? "Cerrado" : "Abierto"}</span>
                 </>
               ) : (
                 <>
@@ -270,7 +270,7 @@ function DetallePropuesto({ clave, volver, irASalas }: { clave: string; volver: 
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
             <h2 className="text-xl font-semibold text-tinta">
-              {m.nombre} <span className="chip bg-pastel-azul align-middle text-indigo-tinta">Propuesto</span>
+              {m.nombre} <span className="chip bg-pastel-azul align-middle text-marca-tinta">Propuesto</span>
             </h2>
             <p className="text-sm text-tinta-2">{m.descripcion || "Sin descripción"}</p>
             <p className="text-xs text-tinta-3">
@@ -345,7 +345,7 @@ function DetallePropuesto({ clave, volver, irASalas }: { clave: string; volver: 
                 <Markdown html={s.html} />
                 <Fotos mensajes={s.mensajes} />
                 <details>
-                  <summary className="cursor-pointer text-sm font-semibold text-indigo-tinta">Transcripción ({s.mensajes.length} mensajes)</summary>
+                  <summary className="cursor-pointer text-sm font-semibold text-marca-tinta">Transcripción ({s.mensajes.length} mensajes)</summary>
                   <Conversacion mensajes={s.mensajes} />
                 </details>
               </div>
@@ -410,7 +410,7 @@ export default function ModulosPropuestos({ irASalas }: { irASalas: () => void }
         <li key={p.clave} className="tarjeta flex flex-col gap-2 p-4" data-propuesto={p.clave}>
           <div className="flex items-start justify-between gap-2">
             <p className="font-semibold text-tinta">{p.nombre}</p>
-            {p.abierta && <span className="chip bg-indigo-suave text-indigo-tinta">Solicitud abierta</span>}
+            {p.abierta && <span className="chip bg-marca-suave text-marca-tinta">Solicitud abierta</span>}
           </div>
           <p className="line-clamp-3 text-sm text-tinta-2">{p.descripcion || "Sin descripción"}</p>
           <p className="text-xs text-tinta-3">

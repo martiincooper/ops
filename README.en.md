@@ -62,7 +62,7 @@ ones just lose it and the purchase amount is re-split. Irreversible.
 
 ## Design
 
-Light lavender + indigo theme, rounded cards, Inter typeface (self-hosted via `@fontsource-variable/inter`, no
+Light emerald theme, rounded cards, Inter typeface (self-hosted via `@fontsource-variable/inter`, no
 Google Fonts). Team screens are phone-first; admin has a desktop sidebar and tabs on phones; the executive view
 works on both. Status is always icon + text, never color alone.
 
@@ -96,7 +96,7 @@ vs its BOM estimate.
 
 **Cost breakdown** ("Desglose de costos", below Costo vs BOM, plus a fourth headline number, total cost): every
 approved and pending purchase of **all** projects, delivered and paused included. Total cost split into one-off
-(indigo) and recurring (cyan, always with the ↻ icon); the current recurring cost **per day, month or year**
+(emerald) and recurring (indigo, always with the ↻ icon); the current recurring cost **per day, month or year**
 (Día · Mes · Año switch, default month, `?periodo=dia|mes|anio`): daily × 365 and monthly × 12 give the yearly
 amount, month = year ÷ 12, day = year ÷ 365, shown per cost type in its own unit ("$1.200 / día") and converted to
 the chosen period; one bar per project on a common scale (total cost, split one-off / recurring) with its recurring

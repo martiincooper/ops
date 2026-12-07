@@ -55,7 +55,7 @@ interface Detalle {
 
 // Estado de la solicitud; distinto del estado del Issue en GitHub (columna aparte, #14)
 const SOLICITUD: Record<Fila["estado"], { texto: string; clase: string }> = {
-  abierta: { texto: "Abierta", clase: "bg-indigo-suave text-indigo-tinta" },
+  abierta: { texto: "Abierta", clase: "bg-marca-suave text-marca-tinta" },
   terminada: { texto: "Terminada", clase: "bg-ok-fondo text-ok-tinta" },
   cerrada: { texto: "Cerrada", clase: "bg-suave text-tinta-2" },
 };
@@ -74,7 +74,7 @@ function Transcripcion({ id }: { id: string }) {
       <ol className="space-y-2">
         {datos.mensajes.map((m) => (
           <li key={m.id} className="text-sm">
-            <span className={cx("font-semibold", m.rol === "asistente" ? "text-indigo-tinta" : m.rol === "sistema" ? "text-tinta-3" : "text-tinta")}>
+            <span className={cx("font-semibold", m.rol === "asistente" ? "text-marca-tinta" : m.rol === "sistema" ? "text-tinta-3" : "text-tinta")}>
               {m.rol === "asistente" ? "Asistente" : m.rol === "sistema" ? "Sistema" : m.autor_nombre}
             </span>{" "}
             <span className="text-xs text-tinta-3">{fechaHora(m.creado_en)}</span>
@@ -185,11 +185,11 @@ export default function ChatGerencia() {
                     <p className="truncate text-xs text-tinta-3">{s.area}</p>
                   </div>
                   {s.estado_modulo === "propuesto" ? (
-                    <span className="chip bg-pastel-azul text-indigo-tinta">Propuesto</span>
+                    <span className="chip bg-pastel-azul text-marca-tinta">Propuesto</span>
                   ) : !s.disponible ? (
                     <span className="chip bg-suave text-tinta-3">Próximamente</span>
                   ) : s.abierta ? (
-                    <span className="chip bg-indigo-suave text-indigo-tinta">
+                    <span className="chip bg-marca-suave text-marca-tinta">
                       <MessagesSquare size={12} aria-hidden /> Abierta
                     </span>
                   ) : (
@@ -296,7 +296,7 @@ export default function ChatGerencia() {
                       <td className="whitespace-nowrap text-tinta-3">{fechaHora(f.iniciada_en)}</td>
                       <td>
                         {f.issue_url ? (
-                          <a href={f.issue_url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-semibold text-indigo-tinta hover:underline">
+                          <a href={f.issue_url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-semibold text-marca-tinta hover:underline">
                             {f.issue_repo ? `${f.issue_repo}#` : "#"}
                             {f.issue_numero} <ExternalLink size={13} aria-hidden />
                           </a>

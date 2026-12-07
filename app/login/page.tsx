@@ -99,7 +99,7 @@ export default function Login() {
               </p>
               {portal && (
                 <p className="text-center text-sm">
-                  <a href={portal === "admin" ? "/login?portal=gerencia" : "/login?portal=admin"} className="font-semibold text-indigo-tinta hover:underline">
+                  <a href={portal === "admin" ? "/login?portal=gerencia" : "/login?portal=admin"} className="font-semibold text-marca-tinta hover:underline">
                     {portal === "admin" ? "Volver al ingreso del portal gerencial" : "Acceso Administrador"}
                   </a>
                 </p>

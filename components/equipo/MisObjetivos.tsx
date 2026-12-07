@@ -54,7 +54,7 @@ function habilesEntre(desde: string, hasta: string, feriados: Set<string>): numb
   return n;
 }
 
-const COLORES_CONFETI = ["bg-persona-cielo", "bg-persona-mango", "bg-persona-rosa", "bg-persona-menta", "bg-indigo"];
+const COLORES_CONFETI = ["bg-persona-cielo", "bg-persona-mango", "bg-persona-rosa", "bg-persona-menta", "bg-marca"];
 const PIEZAS = 32;
 
 /** Ráfaga de confeti: piezas que salen del centro de la tarjeta; decorativa, sin eventos y sin movimiento si se pidió reducirlo. */
@@ -326,7 +326,7 @@ function Tarjeta({ o, d, abierta, onAlternar, onRecargar }: { o: ObjetivoPersona
       : futuro
         ? { texto: "Próximo", clase: "bg-suave text-tinta-2" }
         : o.fase === "plan"
-          ? { texto: "Arma tu plan", clase: "bg-indigo-suave text-indigo-tinta" }
+          ? { texto: "Arma tu plan", clase: "bg-marca-suave text-marca-tinta" }
           : { texto: "En curso", clase: "bg-pastel-menta text-ok-tinta" };
   const tercera = cerrado
     ? { titulo: "Estado", valor: "Listo" }
@@ -370,7 +370,7 @@ function Tarjeta({ o, d, abierta, onAlternar, onRecargar }: { o: ObjetivoPersona
         <span>
           <span className="mb-1 block text-xs text-tinta-2">{o.fase === "plan" ? plural(total, "subtarea", "subtareas") : `${listas} de ${total} listas`}</span>
           <span className="block h-2 overflow-hidden rounded-full bg-suave">
-            <span className={cx("block h-full rounded-full", atrasado ? "bg-atraso" : "bg-indigo")} style={{ width: `${pct}%` }} />
+            <span className={cx("block h-full rounded-full", atrasado ? "bg-atraso" : "bg-marca")} style={{ width: `${pct}%` }} />
           </span>
         </span>
       </button>
@@ -387,8 +387,8 @@ function Tarjeta({ o, d, abierta, onAlternar, onRecargar }: { o: ObjetivoPersona
       {abierta && !cerrado && (
         <div className="space-y-4 border-t border-linea p-4">
           <div className="flex flex-wrap gap-2 text-xs font-semibold">
-            <span className={cx("rounded-full px-3 py-1", o.fase === "plan" ? "bg-indigo text-white" : "bg-suave text-tinta-2")}>1 Arma tu plan</span>
-            <span className={cx("rounded-full px-3 py-1", o.fase === "curso" ? "bg-indigo text-white" : "bg-suave text-tinta-2")}>2 Marca lo listo</span>
+            <span className={cx("rounded-full px-3 py-1", o.fase === "plan" ? "bg-marca text-white" : "bg-suave text-tinta-2")}>1 Arma tu plan</span>
+            <span className={cx("rounded-full px-3 py-1", o.fase === "curso" ? "bg-marca text-white" : "bg-suave text-tinta-2")}>2 Marca lo listo</span>
           </div>
 
           <div className="grid text-center text-[10px] font-semibold text-tinta-3" style={columnas} aria-hidden="true">
@@ -412,13 +412,13 @@ function Tarjeta({ o, d, abierta, onAlternar, onRecargar }: { o: ObjetivoPersona
                       aria-label={s.hecha ? `Desmarcar «${s.nombre}»` : `Marcar «${s.nombre}» como lista`}
                       className={cx(
                         "flex h-11 w-11 shrink-0 items-center justify-center rounded-full border-2 disabled:opacity-60",
-                        s.hecha ? "border-ok bg-ok text-white" : "border-indigo bg-superficie text-transparent",
+                        s.hecha ? "border-ok bg-ok text-white" : "border-marca bg-superficie text-transparent",
                       )}
                     >
                       <Check size={20} aria-hidden="true" />
                     </button>
                   ) : (
-                    <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-indigo-suave text-xs font-bold text-indigo-tinta">{i + 1}</span>
+                    <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-marca-suave text-xs font-bold text-marca-tinta">{i + 1}</span>
                   )}
                   <div className={cx("min-w-0 flex-1", s.bloqueo && !s.hecha && "rounded-2xl border border-persona-mango bg-persona-mango-fondo p-2")}>
                     <button
@@ -438,7 +438,7 @@ function Tarjeta({ o, d, abierta, onAlternar, onRecargar }: { o: ObjetivoPersona
                       {s.bloqueo && !s.hecha && <span className="mb-1.5 block break-words text-xs font-semibold text-tinta">No puedes avanzar: {s.bloqueo}</span>}
                       <span className="relative grid h-6 overflow-hidden rounded-lg" style={columnas} aria-hidden="true">
                         {dias.map((f) => (
-                          <span key={f} className={cx(fondoDia(f, feriados), f === d.hoy && "rounded-sm outline outline-2 -outline-offset-2 outline-indigo")} />
+                          <span key={f} className={cx(fondoDia(f, feriados), f === d.hoy && "rounded-sm outline outline-2 -outline-offset-2 outline-marca")} />
                         ))}
                         <span
                           className={cx("absolute inset-y-1 rounded-md border", s.hecha ? SOLIDA[d.color] : BARRA[d.color])}
@@ -450,7 +450,7 @@ function Tarjeta({ o, d, abierta, onAlternar, onRecargar }: { o: ObjetivoPersona
                       </span>
                     </button>
                     {s.nota && (
-                      <p className="m-0 mt-1 rounded-2xl bg-pastel-lila px-3 py-2 text-xs text-indigo-tinta">
+                      <p className="m-0 mt-1 rounded-2xl bg-marca-suave px-3 py-2 text-xs text-marca-tinta">
                         <span className="flex items-center gap-1 font-semibold"><StickyNote size={14} aria-hidden="true" />Nota de {s.nota_por_nombre}</span>
                         {s.nota}
                       </p>
@@ -475,7 +475,7 @@ function Tarjeta({ o, d, abierta, onAlternar, onRecargar }: { o: ObjetivoPersona
             <button
               type="button"
               onClick={() => setBorrador({ id: null, nombre: "", inicio: null, fin: null })}
-              className="min-h-12 w-full rounded-2xl border-2 border-dashed border-[#b9b7ee] text-[15px] font-semibold text-indigo-tinta"
+              className="min-h-12 w-full rounded-2xl border-2 border-dashed border-emerald-300 text-[15px] font-semibold text-marca-tinta"
             >
               + Agregar subtarea
             </button>
@@ -523,20 +523,20 @@ function Resumen({ r, hoy }: { r: ResumenObjetivos; hoy: string }) {
         <p className="m-0 text-sm text-tinta-2">{fechaEnPalabras(hoy)}</p>
       </div>
       <div className="grid grid-cols-2 gap-3">
-        <div className="rounded-3xl bg-pastel-lila p-4">
+        <div className="rounded-3xl bg-marca-suave p-4">
           <div className="mb-2.5 flex items-center justify-between">
-            <span className="flex h-11 w-11 items-center justify-center rounded-full bg-superficie text-indigo">
+            <span className="flex h-11 w-11 items-center justify-center rounded-full bg-superficie text-marca">
               <ListChecks size={20} aria-hidden="true" />
             </span>
             <span className="text-3xl font-bold text-tinta">{r.pendientes}</span>
           </div>
           <p className="m-0 text-sm font-bold text-tinta">{r.pendientes === 1 ? "Subtarea pendiente" : "Subtareas pendientes"}</p>
-          <p className="m-0 mt-0.5 text-xs leading-snug text-indigo-tinta">
+          <p className="m-0 mt-0.5 text-xs leading-snug text-marca-tinta">
             {enCurso === 0 ? "Aún no comienzas ningún objetivo" : enCurso === 1 ? "en tu objetivo en curso" : `en tus ${enCurso} objetivos en curso`}
           </p>
           {r.proxima && (
             <p className="m-0 mt-2.5 rounded-xl bg-superficie px-2.5 py-2 text-xs leading-snug text-tinta-2">
-              <span className="block text-[11px] font-bold text-indigo-tinta">Próxima entrega</span>
+              <span className="block text-[11px] font-bold text-marca-tinta">Próxima entrega</span>
               <span className="block text-sm font-bold text-tinta">
                 {r.proxima.fecha === hoy ? `Hoy, ${fechaCorta(r.proxima.fecha)}` : fechaCorta(r.proxima.fecha)}
               </span>
@@ -558,7 +558,7 @@ function Resumen({ r, hoy }: { r: ResumenObjetivos; hoy: string }) {
           {r.desglose.map((g, i) => (
             <li key={i} className="flex items-center justify-between gap-2.5 rounded-xl bg-suave px-3 py-2 text-[13px] text-tinta">
               <span className="min-w-0 truncate font-medium">{g.nombre}</span>
-              <span className="shrink-0 font-bold text-indigo-tinta">{g.pendientes ? plural(g.pendientes, "pendiente", "pendientes") : "Todo listo"}</span>
+              <span className="shrink-0 font-bold text-marca-tinta">{g.pendientes ? plural(g.pendientes, "pendiente", "pendientes") : "Todo listo"}</span>
             </li>
           ))}
         </ul>

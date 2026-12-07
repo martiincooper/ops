@@ -1,4 +1,4 @@
-/** Anillo de progreso (% de objetivos logrados). Arco índigo sobre pista lavanda; sin juicio de color. */
+/** Anillo de progreso (% de objetivos logrados). Arco esmeralda sobre pista menta; sin juicio de color. */
 export default function Anillo({
   valor,
   tamano = 120,
@@ -21,14 +21,14 @@ export default function Anillo({
       aria-label={valor === null ? "Sin datos" : `${valor}% logrado`}
     >
       <svg width={tamano} height={tamano} className="-rotate-90" aria-hidden>
-        <circle cx={tamano / 2} cy={tamano / 2} r={r} fill="none" stroke="var(--color-indigo-suave)" strokeWidth={grosor} />
+        <circle cx={tamano / 2} cy={tamano / 2} r={r} fill="none" stroke="var(--color-marca-suave)" strokeWidth={grosor} />
         {valor !== null && v > 0 && (
           <circle
             cx={tamano / 2}
             cy={tamano / 2}
             r={r}
             fill="none"
-            stroke="var(--color-indigo)"
+            stroke="var(--color-marca)"
             strokeWidth={grosor}
             strokeLinecap="round"
             strokeDasharray={c}

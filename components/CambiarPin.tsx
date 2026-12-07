@@ -85,7 +85,7 @@ export default function CambiarPin({ obligatorio, nombre }: { obligatorio: boole
         )}
         <div className="tarjeta px-6 py-8">
           <div className="mb-6 text-center">
-            <span className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-indigo-suave text-indigo-tinta">
+            <span className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-marca-suave text-marca-tinta">
               <KeyRound size={22} />
             </span>
             {obligatorio ? (

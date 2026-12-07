@@ -53,7 +53,7 @@ export default async function MiProgreso() {
       {ausencias.length > 0 && (
         <section className="tarjeta p-5">
           <h2 className="titulo-seccion mb-3 flex items-center gap-2">
-            <CalendarOff size={18} className="text-indigo" /> Próximos días no disponibles
+            <CalendarOff size={18} className="text-marca" /> Próximos días no disponibles
           </h2>
           <ul className="space-y-2">
             {ausencias.map((a) => (
@@ -72,7 +72,7 @@ export default async function MiProgreso() {
       </section>
 
       <Link href="/cambiar-pin" className="tarjeta flex items-center gap-3 px-5 py-4 text-sm font-semibold text-tinta hover:bg-suave">
-        <span className="flex h-10 w-10 items-center justify-center rounded-full bg-indigo-suave text-indigo-tinta">
+        <span className="flex h-10 w-10 items-center justify-center rounded-full bg-marca-suave text-marca-tinta">
           <KeyRound size={18} />
         </span>
         Cambiar mi código de acceso

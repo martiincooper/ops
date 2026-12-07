@@ -258,7 +258,7 @@ export default function SalaChat({ modulo, nombre, email, esAdmin }: { modulo: M
                   ) : (
                     <div className={cx("flex items-end gap-2 animate-aparecer", propio && "flex-row-reverse")} data-propio={propio}>
                       {propio ? null : m.rol === "asistente" ? (
-                        <span aria-hidden className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-indigo text-white">
+                        <span aria-hidden className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-marca text-white">
                           <Bot size={16} />
                         </span>
                       ) : (
@@ -269,7 +269,7 @@ export default function SalaChat({ modulo, nombre, email, esAdmin }: { modulo: M
                         <div
                           className={cx(
                             "whitespace-pre-wrap break-words rounded-3xl px-4 py-2.5 text-[15px] leading-relaxed",
-                            propio ? "rounded-br-md bg-indigo text-white" : "rounded-bl-md bg-superficie text-tinta shadow-tarjeta",
+                            propio ? "rounded-br-md bg-marca text-white" : "rounded-bl-md bg-superficie text-tinta shadow-tarjeta",
                           )}
                         >
                           <span className="sr-only">{propio ? "Tú" : m.autor_nombre}: </span>
@@ -445,7 +445,7 @@ export default function SalaChat({ modulo, nombre, email, esAdmin }: { modulo: M
               disabled={enviando || (!texto.trim() && !fotos.length)}
               aria-label="Enviar"
               title="Enviar"
-              className="boton-icono h-11 w-11 shrink-0 bg-indigo text-white hover:bg-indigo-hondo hover:text-white disabled:opacity-50 sm:h-[3.25rem] sm:w-[3.25rem]"
+              className="boton-icono h-11 w-11 shrink-0 bg-marca text-white hover:bg-marca-hondo hover:text-white disabled:opacity-50 sm:h-[3.25rem] sm:w-[3.25rem]"
             >
               <SendHorizontal size={20} />
             </button>

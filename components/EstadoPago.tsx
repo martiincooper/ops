@@ -9,7 +9,7 @@ export const ESTADO_PAGO: Record<EstadoPago, { nombre: string; corto: string; ay
     nombre: "Por enviar a pago",
     corto: "Por enviar",
     ayuda: "Se enviará a procesar el pago más adelante",
-    clase: "bg-pastel-lila text-indigo-tinta",
+    clase: "bg-pastel-lila text-pastel-lila-tinta",
     Icono: Send,
   },
   esperando_pago: {
@@ -89,7 +89,7 @@ export function SelectorPago({ id, valor, onCambio }: { id: string; valor: Estad
               onClick={() => onCambio(e)}
               className={cx(
                 "inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold transition",
-                valor === e ? "bg-indigo text-white shadow-sm" : "bg-superficie text-tinta-2 ring-1 ring-linea hover:ring-indigo/40",
+                valor === e ? "bg-marca text-white shadow-sm" : "bg-superficie text-tinta-2 ring-1 ring-linea hover:ring-marca/40",
               )}
             >
               <Icono size={13} aria-hidden /> {nombre}

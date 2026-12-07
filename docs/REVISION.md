@@ -199,8 +199,8 @@ called the gamification irrelevant to the work. Changes:
   `GET /api/jornada` and `/mi-progreso` no longer return `racha`/`juego`; the standup row no longer has a
   streak. The remaining personal measure is Say-Do (objectives achieved ÷ committed), the same number
   management sees. No schema change.
-- **Design system** in `app/globals.css` (Tailwind v4 `@theme` tokens): light lavender background, white
-  rounded cards, indigo primary, pastel tiles for objectives, Inter (self-hosted, `@fontsource-variable/inter`).
+- **Design system** in `app/globals.css` (Tailwind v4 `@theme` tokens): light emerald background, white
+  rounded cards, emerald primary, pastel tiles for objectives, Inter (self-hosted, `@fontsource-variable/inter`).
   Shared pieces in `components/ui.tsx` (avatar with initials, status badge).
 - **Layouts**: team screens are phone-first (summary tiles + donut, objective cards with check circles, week
   strip); admin has an icon sidebar on desktop and a compact header + section tabs on phones; executive view

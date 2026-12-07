@@ -424,7 +424,7 @@ export default function Proyectos({ empresa, hoy }: { empresa: EmpresaPublica; h
               {proyectos.map((p) => (
                 <Fragment key={p.id}>
                 <tr>
-                  <td className="font-mono font-semibold text-indigo-tinta">{p.codigo}</td>
+                  <td className="font-mono font-semibold text-marca-tinta">{p.codigo}</td>
                   <td className="font-medium text-tinta">{p.nombre}</td>
                   <td className="text-right text-tinta-2">{clp(p.presupuesto_clp)}</td>
                   <td className="text-tinta-3">{p.fecha_inicio}</td>
@@ -474,7 +474,7 @@ export default function Proyectos({ empresa, hoy }: { empresa: EmpresaPublica; h
                           onClick={() => alternar(p.id, modo)}
                           className={cx(
                             "mr-1 inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium",
-                            activo ? "bg-indigo-suave text-indigo-tinta" : "text-tinta-2 hover:bg-suave",
+                            activo ? "bg-marca-suave text-marca-tinta" : "text-tinta-2 hover:bg-suave",
                           )}
                         >
                           <Icono size={13} /> {nombre}{modo === "hitos" && p.hitos.length > 0 && ` (${p.hitos.length})`}

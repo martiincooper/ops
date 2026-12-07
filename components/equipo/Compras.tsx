@@ -70,7 +70,7 @@ export default function Compras({
                 type="button"
                 aria-pressed={vista === v}
                 onClick={() => setVista(v)}
-                className={cx("segmento", vista === v && "segmento-activo bg-superficie text-indigo-tinta shadow-sm")}
+                className={cx("segmento", vista === v && "segmento-activo bg-superficie text-marca-tinta shadow-sm")}
               >
                 {v === "todas" ? "Del equipo" : "Mías"}
               </button>

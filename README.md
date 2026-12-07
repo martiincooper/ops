@@ -51,7 +51,7 @@ de término** y sin alertas por días sin registro.
 
 ## Diseño
 
-Tema claro lavanda e índigo, tarjetas redondeadas y tipografía Inter (incluida en la aplicación, sin
+Tema claro esmeralda, tarjetas redondeadas y tipografía Inter (incluida en la aplicación, sin
 depender de Google Fonts). El equipo usa la app desde el celular (`/checkin`, `/mi-progreso`); jefatura tiene
 una barra lateral en escritorio y pestañas en el celular; gerencia, un tablero que funciona en ambos. Los
 estados siempre llevan ícono y texto, no solo color.
@@ -114,7 +114,7 @@ Las definiciones quedan en «¿Cómo se calcula?», al final.
 **Desglose de costos** (debajo de Costo vs BOM; cuarto número arriba, «costo total»): todas las compras aprobadas y
 por validar de **todos** los proyectos, también entregados y en pausa.
 
-- **Costo total**, separado en **único / fijo** (indigo) y **recurrente** (cian, siempre con el ícono ↻): lo ya
+- **Costo total**, separado en **único / fijo** (esmeralda) y **recurrente** (índigo, siempre con el ícono ↻): lo ya
   pagado en compras de cada tipo, con su porcentaje.
 - **Costo recurrente** vigente **por día, por mes o por año** (selector Día · Mes · Año; por defecto Mes; en la URL
   `?periodo=dia|mes|anio`). Cada costo se lleva a su equivalente: diario × 365 y mensual × 12 dan el anual; mes = año

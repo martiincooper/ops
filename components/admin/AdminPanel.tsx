@@ -77,7 +77,7 @@ export default function AdminPanel({
               title={v.titulo}
               className={cx(
                 "flex w-20 flex-col items-center gap-1 rounded-2xl py-2.5 text-[11px] font-semibold transition",
-                vista === v.clave ? "bg-indigo-suave text-indigo-tinta" : "text-tinta-3 hover:bg-suave hover:text-tinta",
+                vista === v.clave ? "bg-marca-suave text-marca-tinta" : "text-tinta-3 hover:bg-suave hover:text-tinta",
               )}
             >
               <v.icono size={20} /> {v.corto}
@@ -114,7 +114,7 @@ export default function AdminPanel({
                   role="tab"
                   aria-selected={e.clave === empresa}
                   onClick={() => setEmpresa(e.clave)}
-                  className={cx("segmento flex-1 sm:flex-none", e.clave === empresa && "bg-indigo text-white shadow-sm hover:text-white")}
+                  className={cx("segmento flex-1 sm:flex-none", e.clave === empresa && "bg-marca text-white shadow-sm hover:text-white")}
                 >
                   {e.nombre}
                 </button>
@@ -148,7 +148,7 @@ export default function AdminPanel({
                 aria-current={vista === v.clave ? "page" : undefined}
                 className={cx(
                   "flex shrink-0 items-center gap-1.5 rounded-full px-3.5 py-2 text-sm font-semibold",
-                  vista === v.clave ? "bg-indigo text-white" : "bg-superficie text-tinta-2",
+                  vista === v.clave ? "bg-marca text-white" : "bg-superficie text-tinta-2",
                 )}
               >
                 <v.icono size={16} /> {v.titulo}
@@ -174,7 +174,7 @@ export default function AdminPanel({
             {actual.conAlcance && (
               <div className="segmentos bg-superficie shadow-tarjeta" role="tablist" aria-label="Alcance">
                 {(["mios", "todos"] as Alcance[]).map((a) => (
-                  <button key={a} role="tab" aria-selected={alcance === a} onClick={() => setAlcance(a)} className={cx("segmento", alcance === a && "segmento-activo bg-indigo-suave text-indigo-tinta")}>
+                  <button key={a} role="tab" aria-selected={alcance === a} onClick={() => setAlcance(a)} className={cx("segmento", alcance === a && "segmento-activo bg-marca-suave text-marca-tinta")}>
                     {a === "mios" ? "Mis supervisados" : "Todo el equipo"}
                   </button>
                 ))}

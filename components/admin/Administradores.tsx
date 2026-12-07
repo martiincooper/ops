@@ -42,7 +42,7 @@ export default function Administradores({ yo }: { yo: Yo }) {
   return (
     <div>
       <p className="tarjeta mb-6 flex items-start gap-3 px-5 py-4 text-sm text-tinta-2">
-        <ShieldCheck size={18} className="mt-0.5 shrink-0 text-indigo" />
+        <ShieldCheck size={18} className="mt-0.5 shrink-0 text-marca" />
         Los administradores (jefatura intermedia) usan este mismo tablero: cambian de empresa con el selector, gestionan
         cuentas y proyectos de ambas, validan compras y supervisan a los integrantes que se les asignen. El email puede ser de
         cualquier dominio.
@@ -144,7 +144,7 @@ export default function Administradores({ yo }: { yo: Yo }) {
                               type="button"
                               disabled={ocupado !== null}
                               onClick={() => patch(a, { activo: true, resetear_pin: true }, `${a.email} reactivado con código inicial.`)}
-                              className="rounded-full px-3 py-1 text-xs font-semibold text-indigo-tinta hover:bg-indigo-suave"
+                              className="rounded-full px-3 py-1 text-xs font-semibold text-marca-tinta hover:bg-marca-suave"
                             >
                               Reactivar
                             </button>

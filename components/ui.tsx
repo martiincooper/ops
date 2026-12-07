@@ -4,7 +4,7 @@ import { cx } from "@/lib/cliente";
 
 const AVATAR = [
   "bg-pastel-azul text-[#1d5f99]",
-  "bg-pastel-lila text-indigo-tinta",
+  "bg-pastel-lila text-pastel-lila-tinta",
   "bg-pastel-durazno text-[#8a4b0b]",
   "bg-pastel-rosa text-[#9b2550]",
   "bg-pastel-menta text-[#14684a]",
@@ -37,14 +37,14 @@ export function Avatar({ nombre, tamano = 40, className }: { nombre: string; tam
 /** Fondo pastel para tarjetas de una lista (rota por posición, como las tarjetas de tareas). */
 export const PASTELES = ["bg-pastel-azul", "bg-pastel-lila", "bg-pastel-durazno", "bg-pastel-rosa", "bg-pastel-menta"];
 
-export type Tono = "ok" | "alerta" | "error" | "neutro" | "indigo";
+export type Tono = "ok" | "alerta" | "error" | "neutro" | "marca";
 
 const TONO: Record<Tono, string> = {
   ok: "bg-ok-fondo text-ok-tinta",
   alerta: "bg-alerta-fondo text-alerta-tinta",
   error: "bg-error-fondo text-error-tinta",
   neutro: "bg-suave text-tinta-2",
-  indigo: "bg-indigo-suave text-indigo-tinta",
+  marca: "bg-marca-suave text-marca-tinta",
 };
 
 /** Insignia de texto; con `icono` muestra el ícono del estado (nunca solo color). */

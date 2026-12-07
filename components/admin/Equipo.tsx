@@ -59,7 +59,7 @@ function SelectorSupervisores({
               onClick={() => onCambio(on ? valor.filter((x) => x !== a.id) : [...valor, a.id])}
               className={cx(
                 "flex items-center gap-1 rounded-full px-3 py-1.5 text-xs font-semibold transition",
-                on ? "bg-indigo text-white" : "bg-superficie text-tinta-2 ring-1 ring-linea hover:ring-indigo/40",
+                on ? "bg-marca text-white" : "bg-superficie text-tinta-2 ring-1 ring-linea hover:ring-marca/40",
               )}
             >
               {on && <Check size={11} />} {a.nombre}
@@ -263,7 +263,7 @@ export default function Equipo({ empresa, yo }: { empresa: EmpresaPublica; yo: Y
                                 const ok = await patch(u, { supervisores: editando.sup }, `Supervisión de ${u.nombre} actualizada.`);
                                 if (ok) setEditando(null);
                               }}
-                              className="rounded-full bg-indigo px-3 py-1 text-xs font-semibold text-white"
+                              className="rounded-full bg-marca px-3 py-1 text-xs font-semibold text-white"
                             >
                               Guardar
                             </button>
@@ -281,12 +281,12 @@ export default function Equipo({ empresa, yo }: { empresa: EmpresaPublica; yo: Y
                             <span className="text-alerta-tinta">Sin supervisor</span>
                           ) : (
                             u.supervisores.map((s) => (
-                              <span key={s.id} className={cx("rounded-full px-2.5 py-0.5 text-xs font-medium", s.id === yo.id ? "bg-indigo-suave text-indigo-tinta" : "bg-suave text-tinta-2")}>
+                              <span key={s.id} className={cx("rounded-full px-2.5 py-0.5 text-xs font-medium", s.id === yo.id ? "bg-marca-suave text-marca-tinta" : "bg-suave text-tinta-2")}>
                                 {s.id === yo.id ? "Yo" : s.nombre}
                               </span>
                             ))
                           )}
-                          {u.activo ? <Pencil size={13} className="text-tinta-3 group-hover:text-indigo" /> : null}
+                          {u.activo ? <Pencil size={13} className="text-tinta-3 group-hover:text-marca" /> : null}
                         </button>
                       )}
                     </td>
@@ -326,7 +326,7 @@ export default function Equipo({ empresa, yo }: { empresa: EmpresaPublica; yo: Y
                             type="button"
                             disabled={ocupado !== null}
                             onClick={() => patch(u, { activo: true, resetear_pin: true }, `${u.email} reactivada con código inicial.`)}
-                            className="rounded-full px-3 py-1 text-xs font-semibold text-indigo-tinta hover:bg-indigo-suave"
+                            className="rounded-full px-3 py-1 text-xs font-semibold text-marca-tinta hover:bg-marca-suave"
                           >
                             Reactivar
                           </button>

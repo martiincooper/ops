@@ -81,7 +81,7 @@ export default function PinPad({ titulo, subtitulo, onCompleto, ocupado, error, 
             key={i}
             className={cx(
               "h-3.5 w-3.5 rounded-full transition-all duration-150",
-              i < pin.length ? (error && temblor ? "scale-110 bg-error" : "scale-110 bg-indigo") : "bg-linea",
+              i < pin.length ? (error && temblor ? "scale-110 bg-error" : "scale-110 bg-marca") : "bg-linea",
             )}
           />
         ))}
@@ -104,7 +104,7 @@ export default function PinPad({ titulo, subtitulo, onCompleto, ocupado, error, 
                 "flex h-[72px] w-[72px] select-none items-center justify-center rounded-full text-2xl font-medium transition active:scale-95 disabled:opacity-40",
                 t === "borrar"
                   ? "text-tinta-3 hover:bg-superficie/60"
-                  : "bg-superficie text-tinta shadow-tarjeta hover:bg-indigo-suave active:bg-indigo-suave",
+                  : "bg-superficie text-tinta shadow-tarjeta hover:bg-marca-suave active:bg-marca-suave",
               )}
             >
               {t === "borrar" ? <Delete size={24} /> : t}

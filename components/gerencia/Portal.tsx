@@ -57,7 +57,7 @@ export default function Portal({ nombre, aviso }: { nombre: string; aviso?: stri
   return (
     <main className="mx-auto max-w-6xl px-4 py-6 lg:px-8">
       <section className="tarjeta mb-6 flex items-start gap-4 p-5 sm:p-6">
-        <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-indigo text-white shadow-boton">
+        <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-marca text-white shadow-boton">
           <MessagesSquare size={24} aria-hidden />
         </span>
         <div>
@@ -135,10 +135,10 @@ export default function Portal({ nombre, aviso }: { nombre: string; aviso?: stri
                   <Clock size={13} aria-hidden /> Próximamente
                 </span>
               ) : s.estado_modulo === "propuesto" ? (
-                <span className="chip bg-pastel-azul text-indigo-tinta">Propuesto</span>
+                <span className="chip bg-pastel-azul text-marca-tinta">Propuesto</span>
               ) : (
                 s.abierta && (
-                  <span className="chip bg-indigo-suave text-indigo-tinta">
+                  <span className="chip bg-marca-suave text-marca-tinta">
                     <MessagesSquare size={13} aria-hidden /> Conversación abierta
                   </span>
                 )

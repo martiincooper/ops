@@ -32,7 +32,7 @@ export default function SelectorProyectos({
             }}
             className={cx(
               "flex items-center gap-1 rounded-full px-3 py-1.5 font-mono text-xs font-semibold transition",
-              on ? "bg-indigo text-white shadow-sm" : "bg-superficie text-tinta-2 ring-1 ring-linea hover:ring-indigo/40",
+              on ? "bg-marca text-white shadow-sm" : "bg-superficie text-tinta-2 ring-1 ring-linea hover:ring-marca/40",
             )}
           >
             {on && <Check size={12} />}
@@ -49,7 +49,7 @@ export function CodigosProyecto({ codigos, className }: { codigos: string[]; cla
   return (
     <span className={cx("inline-flex flex-wrap gap-1", className)}>
       {codigos.map((c) => (
-        <span key={c} className="rounded-full bg-white/80 px-2 py-0.5 font-mono text-[11px] font-semibold text-indigo-tinta ring-1 ring-indigo/15">
+        <span key={c} className="rounded-full bg-white/80 px-2 py-0.5 font-mono text-[11px] font-semibold text-marca-tinta ring-1 ring-marca/15">
           {c}
         </span>
       ))}

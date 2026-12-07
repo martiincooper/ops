@@ -1,41 +1,56 @@
 @import "tailwindcss";
 
 /*
- * Sistema de diseño claro: lavanda + índigo. Tokens (Tailwind v4, CSS-first):
+ * Sistema de diseño claro: esmeralda. Tokens (Tailwind v4, CSS-first):
+ *   escala       emerald-{50…950}: la paleta base de la marca; los demás tokens salen de ella
  *   superficies  bg-fondo · bg-superficie · bg-suave · border-linea
  *   tinta        text-tinta · text-tinta-2 · text-tinta-3
- *   marca        bg-indigo · bg-indigo-hondo · bg-indigo-suave · text-indigo-tinta
- *   pasteles     bg-pastel-{azul,lila,durazno,rosa,menta}   (tarjetas de objetivos)
+ *   marca        bg-marca · bg-marca-hondo · bg-marca-suave · text-marca-tinta
+ *   pasteles     bg-pastel-{azul,lila,durazno,rosa,menta}   (tarjetas de objetivos, avatares: categóricos)
  *   estado       {ok,alerta,error} + -tinta (texto) + -fondo (fondo)   — siempre con ícono y texto
  *   personas     bg-persona-{cielo,mango,rosa,menta,violeta,lima} (fuerte) · bg-persona-*-fondo (suave) — carta Gantt
  *   atraso       bg-atraso (días de atraso de un objetivo en la carta Gantt)
- *   costo        bg-recurrente · text-recurrente-tinta · bg-recurrente-fondo (único usa bg-indigo)
+ *   costo        bg-recurrente · text-recurrente-tinta · bg-recurrente-fondo (único usa bg-marca)
  */
 @theme {
-  --color-fondo: #eeecfb;
+  --color-emerald-50: #ebfef3;
+  --color-emerald-100: #d0fbe1;
+  --color-emerald-200: #a5f5ca;
+  --color-emerald-300: #6aebad;
+  --color-emerald-400: #2fd88c;
+  --color-emerald-500: #0bc075;
+  --color-emerald-600: #019a5e;
+  --color-emerald-700: #007c4e;
+  --color-emerald-800: #03623f;
+  --color-emerald-900: #045036;
+  --color-emerald-950: #012d1f;
+
+  --color-fondo: var(--color-emerald-50);
   --color-superficie: #ffffff;
-  --color-suave: #f5f4fd;
-  --color-linea: #e7e5f4;
+  --color-suave: #f3fdf7;
+  --color-linea: #d8eee2;
 
-  --color-tinta: #17172b;
-  --color-tinta-2: #4a4d63;
-  --color-tinta-3: #7d8199;
+  --color-tinta: var(--color-emerald-950);
+  --color-tinta-2: #3d574c;
+  --color-tinta-3: #647d72;
 
-  --color-indigo: #615ef0;
-  --color-indigo-hondo: #4b47d6;
-  --color-indigo-suave: #e9e8fe;
-  --color-indigo-tinta: #4440c9;
+  /* Marca en 700 y no en 600: el texto blanco sobre 600 queda en 3,6:1; sobre 700 llega a 5,3:1 */
+  --color-marca: var(--color-emerald-700);
+  --color-marca-hondo: var(--color-emerald-800);
+  --color-marca-suave: var(--color-emerald-100);
+  --color-marca-tinta: var(--color-emerald-800);
 
   --color-pastel-azul: #e6f2fd;
   --color-pastel-lila: #efeefe;
+  --color-pastel-lila-tinta: #4440c9;
   --color-pastel-durazno: #fdf3e6;
   --color-pastel-rosa: #fdecf2;
   --color-pastel-menta: #e6f6ee;
 
-  /* Tipo de costo (gerencia): único = indigo; recurrente = cian (validado contra indigo y los estados) */
-  --color-recurrente: #0e8fa8;
-  --color-recurrente-tinta: #0a6475;
-  --color-recurrente-fondo: #e3f3f6;
+  /* Tipo de costo (gerencia): único = marca (esmeralda); recurrente = índigo, lejos del verde y de los estados */
+  --color-recurrente: #615ef0;
+  --color-recurrente-tinta: #4440c9;
+  --color-recurrente-fondo: #e9e8fe;
 
   /* Carta Gantt: un color por persona del equipo (fuerte = barra/punto, fondo = barra planificada) y el atraso */
   --color-persona-cielo: #4cc3ff;
@@ -52,9 +67,9 @@
   --color-persona-lima-fondo: #edf8d6;
   --color-atraso: #ff5d6c;
 
-  --color-ok: #22a06b;
-  --color-ok-tinta: #146c46;
-  --color-ok-fondo: #e4f5ec;
+  --color-ok: var(--color-emerald-600);
+  --color-ok-tinta: var(--color-emerald-800);
+  --color-ok-fondo: var(--color-emerald-100);
   --color-alerta: #f2a93b;
   --color-alerta-tinta: #94540a;
   --color-alerta-fondo: #fdf0db;
@@ -65,8 +80,8 @@
   --font-sans: "Inter Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 
-  --shadow-tarjeta: 0 1px 2px rgb(23 23 43 / 0.04), 0 12px 32px -16px rgb(76 70 180 / 0.18);
-  --shadow-boton: 0 10px 24px -10px rgb(97 94 240 / 0.75);
+  --shadow-tarjeta: 0 1px 2px rgb(1 45 31 / 0.04), 0 12px 32px -16px rgb(3 98 63 / 0.18);
+  --shadow-boton: 0 10px 24px -10px rgb(0 124 78 / 0.6);
 
   --animate-subir: subir 240ms cubic-bezier(0.2, 0.8, 0.2, 1);
   --animate-temblor: temblor 380ms ease-in-out;
@@ -108,7 +123,7 @@
     font-size: 16px;
   }
   :focus-visible {
-    outline: 2px solid var(--color-indigo);
+    outline: 2px solid var(--color-marca);
     outline-offset: 2px;
   }
 }
@@ -118,25 +133,25 @@
     @apply rounded-3xl bg-superficie shadow-tarjeta;
   }
   .campo {
-    @apply w-full rounded-2xl border border-transparent bg-suave px-4 py-3 text-tinta outline-none transition placeholder:text-tinta-3 focus:border-indigo focus:bg-superficie focus:ring-4 focus:ring-indigo/10;
+    @apply w-full rounded-2xl border border-transparent bg-suave px-4 py-3 text-tinta outline-none transition placeholder:text-tinta-3 focus:border-marca focus:bg-superficie focus:ring-4 focus:ring-marca/10;
   }
   .etiqueta {
     @apply mb-1.5 block text-sm text-tinta-3;
   }
   .boton-primario {
-    @apply flex w-full items-center justify-center gap-2 rounded-full bg-indigo px-6 py-4 text-base font-semibold text-white shadow-boton transition hover:bg-indigo-hondo active:scale-[0.99] disabled:opacity-50 disabled:shadow-none;
+    @apply flex w-full items-center justify-center gap-2 rounded-full bg-marca px-6 py-4 text-base font-semibold text-white shadow-boton transition hover:bg-marca-hondo active:scale-[0.99] disabled:opacity-50 disabled:shadow-none;
   }
   .boton {
-    @apply inline-flex items-center justify-center gap-1.5 rounded-full bg-indigo px-4 py-2 text-sm font-semibold text-white transition hover:bg-indigo-hondo disabled:opacity-50;
+    @apply inline-flex items-center justify-center gap-1.5 rounded-full bg-marca px-4 py-2 text-sm font-semibold text-white transition hover:bg-marca-hondo disabled:opacity-50;
   }
   .boton-suave {
-    @apply inline-flex items-center justify-center gap-1.5 rounded-full bg-indigo-suave px-4 py-2 text-sm font-semibold text-indigo-tinta transition hover:bg-indigo/15 disabled:opacity-50;
+    @apply inline-flex items-center justify-center gap-1.5 rounded-full bg-marca-suave px-4 py-2 text-sm font-semibold text-marca-tinta transition hover:bg-marca/15 disabled:opacity-50;
   }
   .boton-texto {
     @apply inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-medium text-tinta-2 transition hover:bg-suave hover:text-tinta disabled:opacity-50;
   }
   .boton-icono {
-    @apply flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-suave text-tinta transition hover:bg-indigo-suave hover:text-indigo-tinta;
+    @apply flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-suave text-tinta transition hover:bg-marca-suave hover:text-marca-tinta;
   }
   .chip {
     @apply inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold;
@@ -209,16 +224,16 @@
   @apply bg-transparent p-0;
 }
 .markdown blockquote {
-  @apply border-l-4 border-indigo-suave pl-3 text-tinta-3;
+  @apply border-l-4 border-marca-suave pl-3 text-tinta-3;
 }
 .markdown a {
-  @apply font-semibold text-indigo-tinta underline;
+  @apply font-semibold text-marca-tinta underline;
 }
 
 /* Calendario de rango de las subtareas (components/equipo/CalendarioRango.tsx). */
 @layer components {
-  .fbox { @apply box-border min-h-14 min-w-0 flex-1 rounded-2xl bg-suave px-3 py-2 text-left text-tinta; box-shadow: inset 0 0 0 1px #d5d3ea; }
-  .fbox-on { @apply bg-superficie; box-shadow: inset 0 0 0 2px #17172b; }
+  .fbox { @apply box-border min-h-14 min-w-0 flex-1 rounded-2xl bg-suave px-3 py-2 text-left text-tinta; box-shadow: inset 0 0 0 1px #c3dfd0; }
+  .fbox-on { @apply bg-superficie; box-shadow: inset 0 0 0 2px var(--color-tinta); }
   .guia { @apply m-0 flex items-center gap-2 rounded-xl px-3 py-2.5 text-sm font-semibold; }
   .guia-n { @apply flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-full text-xs font-bold text-white; }
   .guia-1 { background: #dcf3ff; color: #075985; }
@@ -229,14 +244,14 @@
   .guia-ok .guia-n { background: #0f9d76; }
   .cal { @apply grid grid-cols-7 gap-y-1; }
   .cd { @apply flex h-11 w-full items-center justify-center border-0 bg-transparent p-0 text-sm font-semibold text-tinta; }
-  .cd-finde { color: #6b6e86; font-weight: 500; }
+  .cd-finde { color: #5b7368; font-weight: 500; }
   .cd-fer { color: #8a4b00; box-shadow: inset 0 -3px 0 #ffb84d; }
-  .cd-hoy { box-shadow: inset 0 0 0 2px #615ef0; border-radius: 999px; }
+  .cd-hoy { box-shadow: inset 0 0 0 2px var(--color-marca); border-radius: 999px; }
   .cd-in { background: #ffe3f0; color: #a3175a; border-radius: 0; box-shadow: none; }
   .cd-ini { background: #ff5c9d; color: #fff; border-radius: 999px 0 0 999px; box-shadow: none; }
   .cd-fin { background: #ff5c9d; color: #fff; border-radius: 0 999px 999px 0; box-shadow: none; }
   .cd-solo { background: #ff5c9d; color: #fff; border-radius: 999px; box-shadow: none; }
-  .cd-off { color: #c9c7dc; font-weight: 500; cursor: default; }
+  .cd-off { color: #b5cbc0; font-weight: 500; cursor: default; }
 }
 
 /* Confeti al cerrar un objetivo: solo CSS; cada pieza sale del centro con sus variables --dx, --dy y --r. */

@@ -64,7 +64,7 @@ export default function Compras({ empresa, alcance }: { empresa: string; alcance
       <div className="mb-4 flex flex-wrap items-center gap-3">
         <div className="segmentos bg-superficie shadow-tarjeta">
           {(["pendiente", "todos"] as const).map((e) => (
-            <button key={e} onClick={() => setEstado(e)} className={cx("segmento", estado === e && "segmento-activo bg-indigo-suave text-indigo-tinta")}>
+            <button key={e} onClick={() => setEstado(e)} className={cx("segmento", estado === e && "segmento-activo bg-marca-suave text-marca-tinta")}>
               {e === "pendiente" ? "Por validar" : "Todas"}
             </button>
           ))}
@@ -73,7 +73,7 @@ export default function Compras({ empresa, alcance }: { empresa: string; alcance
           {(["todos", ...ESTADOS_PAGO] as const).map((e) => {
             const Icono = e === "todos" ? null : ESTADO_PAGO[e].Icono;
             return (
-              <button key={e} onClick={() => setPago(e)} aria-pressed={pago === e} className={cx("segmento", pago === e && "segmento-activo bg-indigo-suave text-indigo-tinta")}>
+              <button key={e} onClick={() => setPago(e)} aria-pressed={pago === e} className={cx("segmento", pago === e && "segmento-activo bg-marca-suave text-marca-tinta")}>
                 {Icono && <Icono size={14} aria-hidden className="mr-1 inline" />}
                 {e === "todos" ? "Todo pago" : ESTADO_PAGO[e].corto}
               </button>
@@ -138,7 +138,7 @@ export default function Compras({ empresa, alcance }: { empresa: string; alcance
                           <span className="block font-semibold text-tinta">{g.persona}</span>
                           <span className="block text-xs text-tinta-3">
                             {fechaHora(g.creado_en)}
-                            {g.de_jefatura && <span className="ml-1.5 rounded-full bg-indigo-suave px-2 py-0.5 font-medium text-indigo-tinta" title="Registrado por la jefatura">jefatura</span>}
+                            {g.de_jefatura && <span className="ml-1.5 rounded-full bg-marca-suave px-2 py-0.5 font-medium text-marca-tinta" title="Registrado por la jefatura">jefatura</span>}
                             {g.heredado && <span className="ml-1.5 rounded-full bg-suave px-2 py-0.5 font-medium text-tinta-2" title="Registrada por una persona eliminada; quedó a nombre de este administrador">heredada</span>}
                           </span>
                         </span>
@@ -148,7 +148,7 @@ export default function Compras({ empresa, alcance }: { empresa: string; alcance
                       <p className="font-medium text-tinta">{g.item}</p>
                       {g.descripcion && <p className="mt-0.5 text-xs leading-snug text-tinta-3">{g.descripcion}</p>}
                       {g.tipo_costo !== "unico" && (
-                        <p className="mt-1 flex items-center gap-1 text-xs font-medium text-indigo-tinta">
+                        <p className="mt-1 flex items-center gap-1 text-xs font-medium text-marca-tinta">
                           <Repeat size={12} /> {NOMBRE_TIPO_COSTO[g.tipo_costo]}
                         </p>
                       )}
@@ -161,7 +161,7 @@ export default function Compras({ empresa, alcance }: { empresa: string; alcance
                     <td>
                       {g.proyectos.map((p) => (
                         <p key={p.codigo} className="whitespace-nowrap" title={p.nombre}>
-                          <span className="font-mono text-xs font-semibold text-indigo-tinta">{p.codigo}</span>
+                          <span className="font-mono text-xs font-semibold text-marca-tinta">{p.codigo}</span>
                           {g.proyectos.length > 1 && <span className="text-xs text-tinta-3"> {clp(p.monto_clp)}</span>}
                         </p>
                       ))}

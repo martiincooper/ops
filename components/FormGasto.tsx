@@ -103,12 +103,12 @@ function Interruptor({
       onClick={onCambio}
       className="flex w-full items-center gap-3 px-4 py-3 text-left"
     >
-      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-indigo-suave text-indigo-tinta">{icono}</span>
+      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-marca-suave text-marca-tinta">{icono}</span>
       <span className="min-w-0 flex-1">
         <span id={`${id}-titulo`} className="block text-sm font-semibold text-tinta">{titulo}</span>
         <span id={`${id}-desc`} className="block text-xs text-tinta-3">{descripcion}</span>
       </span>
-      <span aria-hidden className={cx("relative h-6 w-11 shrink-0 rounded-full transition-colors", activo ? "bg-indigo" : "bg-tinta-3/35")}>
+      <span aria-hidden className={cx("relative h-6 w-11 shrink-0 rounded-full transition-colors", activo ? "bg-marca" : "bg-tinta-3/35")}>
         <span className={cx("absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all", activo ? "left-[22px]" : "left-0.5")} />
       </span>
     </button>
@@ -126,7 +126,7 @@ function SelectorMoneda({ id, moneda, onCambio, etiqueta }: { id: string; moneda
           role="radio"
           aria-checked={moneda === m}
           onClick={() => moneda !== m && onCambio(m)}
-          className={cx("rounded-full px-2.5 py-0.5 text-xs font-semibold transition", moneda === m ? "bg-indigo text-white" : "text-tinta-3 hover:text-tinta")}
+          className={cx("rounded-full px-2.5 py-0.5 text-xs font-semibold transition", moneda === m ? "bg-marca text-white" : "text-tinta-3 hover:text-tinta")}
         >
           {m === "clp" ? "CLP" : "US$"}
         </button>
@@ -244,7 +244,7 @@ function EditorReparto({
               role="radio"
               aria-checked={modo === m}
               onClick={() => onModo(m)}
-              className={cx("segmento px-3 py-1 text-xs", modo === m && "bg-indigo text-white shadow-sm hover:text-white")}
+              className={cx("segmento px-3 py-1 text-xs", modo === m && "bg-marca text-white shadow-sm hover:text-white")}
             >
               {m === "igual" ? "Partes iguales" : "Por montos"}
             </button>
@@ -255,10 +255,10 @@ function EditorReparto({
         {proyectos.map((p, i) => (
           <li key={p.id} className="flex items-center gap-2">
             <span className="min-w-0 flex-1">
-              <span className="block truncate font-mono text-xs font-semibold text-indigo-tinta">{p.codigo}</span>
+              <span className="block truncate font-mono text-xs font-semibold text-marca-tinta">{p.codigo}</span>
               {/* Un solo campo vacío: un toque le asigna lo que falta */}
               {modo === "montos" && !partes[p.id] && faltaU > 0 && sinLlenar.length === 1 ? (
-                <button type="button" onClick={() => onParte(p.id, unidadesATexto(faltaU, enUsd))} className="mt-0.5 rounded-full bg-indigo-suave px-2.5 py-1 text-xs font-semibold text-indigo-tinta">
+                <button type="button" onClick={() => onParte(p.id, unidadesATexto(faltaU, enUsd))} className="mt-0.5 rounded-full bg-marca-suave px-2.5 py-1 text-xs font-semibold text-marca-tinta">
                   Poner lo que falta
                 </button>
               ) : (
@@ -317,7 +317,7 @@ function EditorReparto({
           {extrasClp > 0 ? `Más envío e impuesto (${clp(extrasClp)}) en partes iguales, cada proyecto queda en:` : "En pesos, cada proyecto queda en:"}{" "}
           {proyectos.map((p, i) => (
             <span key={p.id} className="mr-1 inline-block whitespace-nowrap">
-              <span className="font-mono text-indigo-tinta">{p.codigo}</span> <span className="font-semibold text-tinta">{clp(partesClp[i] ?? 0)}</span>
+              <span className="font-mono text-marca-tinta">{p.codigo}</span> <span className="font-semibold text-tinta">{clp(partesClp[i] ?? 0)}</span>
               {i < proyectos.length - 1 ? " ·" : ""}
             </span>
           ))}
@@ -617,7 +617,7 @@ export default function FormGasto({
       </div>
 
       {vCompra.n > 0 && (extras.length > 0 || usaDolares) && (
-        <p className="flex items-baseline justify-between gap-3 rounded-2xl bg-indigo-suave px-4 py-3 text-sm text-indigo-tinta">
+        <p className="flex items-baseline justify-between gap-3 rounded-2xl bg-marca-suave px-4 py-3 text-sm text-marca-tinta">
           <span>
             Total en pesos{" "}
             {extras.length > 0 && <span className="text-xs">(compra {texto(vCompra)} + {extras.join(" + ")})</span>}
@@ -667,7 +667,7 @@ export default function FormGasto({
                     onClick={() => setTipo(t)}
                     className={cx(
                       "rounded-full px-3 py-1.5 text-xs font-semibold transition",
-                      tipo === t ? "bg-indigo text-white shadow-sm" : "bg-superficie text-tinta-2 ring-1 ring-linea hover:ring-indigo/40",
+                      tipo === t ? "bg-marca text-white shadow-sm" : "bg-superficie text-tinta-2 ring-1 ring-linea hover:ring-marca/40",
                     )}
                   >
                     {NOMBRE_TIPO_COSTO[t]}
