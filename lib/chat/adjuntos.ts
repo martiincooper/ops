@@ -2,9 +2,10 @@
 // DATA_DIR/adjuntos/<solicitud>/<n>.<ext>. Sin "server-only" para poder probarlo con scripts/test-logica.ts.
 import fs from "node:fs";
 import path from "node:path";
+import { FOTOS_MAX_POR_SOLICITUD } from "./cupo";
 
 export const FOTO_MAX_BYTES = 5 * 1024 * 1024;
-export const FOTOS_MAX_POR_SOLICITUD = 6;
+export { FOTOS_MAX_POR_SOLICITUD };
 
 export const MSG_FOTO_GRANDE = "Cada archivo debe pesar como máximo 5 MB";
 export const MSG_FOTO_TIPO = "Solo se aceptan fotos JPG, PNG o WEBP y documentos PDF";

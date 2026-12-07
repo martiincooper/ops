@@ -14,6 +14,7 @@ import { campoDeErrorCompra, errorMontoNoPositivo } from "../lib/errores-compra"
 import { mensajeZod } from "../lib/errores-zod";
 import { z } from "zod";
 import { FOTO_MAX_BYTES } from "../lib/chat/adjuntos";
+import { archivoDelError, planificarAdjuntos, textoQuedan } from "../lib/chat/cupo";
 import { ErrorGasto, crearGasto, editarGasto, eliminarGasto, necesitaTipoCambio, recalcularReparto } from "../lib/gastos";
 import { AVISO_PROYECTOS_POR_ETAPA, type EstadoProyecto, leerEtapas, registrarCambioEtapa } from "../lib/etapas";
 import { borradorCompleto, mesesDelRango, tocarDia } from "../lib/calendario";
@@ -2873,6 +2874,23 @@ async function main() {
     assert.equal(avisoDiaNoHabil("2026-12-08", fer), "Ese día es feriado (Inmaculada Concepción): no hace falta marcarlo");
     assert.match(avisoDiaNoHabil("2026-12-12", fer)!, /^Ese día es fin de semana/);
     assert.equal(avisoDiaNoHabil("2026-12-09", fer), null);
+  });
+
+  await prueba("cupo de adjuntos (#129): cuenta los ya enviados y la bandeja, conserva el orden del lote y explica lo que sobra", () => {
+    const lote = ["a", "b", "c", "d", "e"].map((n) => ({ name: `${n}.png` }));
+    const p = planificarAdjuntos(2, 0, lote);
+    assert.deepEqual(p.aceptadas.map((f) => f.name), ["a.png", "b.png", "c.png", "d.png"]);
+    assert.deepEqual(p.excedidas.map((f) => f.name), ["e.png"]);
+    assert.equal(p.quedan, 0);
+    assert.match(p.aviso ?? "", /Puedes adjuntar 4 archivos más en este requerimiento/);
+    assert.match(p.aviso ?? "", /«e\.png»/);
+    assert.equal(planificarAdjuntos(2, 1, lote.slice(0, 2)).aviso, null);
+    assert.equal(planificarAdjuntos(2, 1, lote.slice(0, 2)).quedan, 1);
+    assert.equal(planificarAdjuntos(6, 0, lote).aceptadas.length, 0);
+    assert.equal(planificarAdjuntos(0, 0, lote.concat(lote)).aceptadas.length, 6);
+    assert.equal(textoQuedan(1), "Puedes adjuntar 1 archivo más en este requerimiento");
+    assert.equal(archivoDelError("Solo se aceptan fotos JPG, PNG o WEBP y documentos PDF («texto-falso.png»)"), "texto-falso.png");
+    assert.equal(archivoDelError("Escribe un mensaje"), null);
   });
 
   await prueba("escala de Costo vs BOM: max(100 + tolerancia, porcentajes) con tope de 200 %", async () => {
