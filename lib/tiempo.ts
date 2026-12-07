@@ -35,6 +35,61 @@ export function horaLocal(instante: Date | string): string {
   return fmtHora.format(d);
 }
 
+const MESES_ABREV = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
+
+const fmtPartes = new Intl.DateTimeFormat("en-GB", {
+  timeZone: "America/Santiago",
+  year: "numeric",
+  month: "numeric",
+  day: "numeric",
+  hour: "2-digit",
+  minute: "2-digit",
+  hourCycle: "h23",
+});
+
+/**
+ * Instante almacenado → Date. Un valor sin desplazamiento ("2026-12-07 13:06:00", como deja
+ * SQLite datetime('now')) es UTC; JavaScript lo leería como hora local del navegador.
+ */
+export function instanteAlmacenado(valor: string | Date): Date {
+  if (valor instanceof Date) return valor;
+  const v = valor.trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(v)) return new Date(`${v}T12:00:00Z`);
+  const iso = v.includes("T") ? v : v.replace(" ", "T");
+  return new Date(/(Z|[+-]\d{2}:?\d{2})$/i.test(iso) ? iso : `${iso}Z`);
+}
+
+function partesSantiago(valor: string | Date) {
+  const o: Record<string, string> = {};
+  for (const p of fmtPartes.formatToParts(instanteAlmacenado(valor))) o[p.type] = p.value;
+  return { dia: Number(o.day), mes: MESES_ABREV[Number(o.month) - 1], anio: o.year, hora: `${o.hour}:${o.minute}` };
+}
+
+/** Fecha y hora de un instante en America/Santiago: "7 dic, 10:06". */
+export function fechaHoraSantiago(valor: string | Date | null | undefined): string {
+  if (!valor) return "—";
+  const d = instanteAlmacenado(valor);
+  if (Number.isNaN(d.getTime())) return "—";
+  const p = partesSantiago(d);
+  return `${p.dia} ${p.mes}, ${p.hora}`;
+}
+
+/** Fecha de un instante en America/Santiago: "7 dic 2026". */
+export function fechaSantiago(valor: string | Date | null | undefined): string {
+  if (!valor) return "—";
+  const d = instanteAlmacenado(valor);
+  if (Number.isNaN(d.getTime())) return "—";
+  const p = partesSantiago(d);
+  return `${p.dia} ${p.mes} ${p.anio}`;
+}
+
+/** Fecha de negocio YYYY-MM-DD (sin desplazar de zona): "7 dic 2026". */
+export function fechaNegocio(fecha: string | null | undefined): string {
+  if (!fecha || !/^\d{4}-\d{2}-\d{2}/.test(fecha)) return "—";
+  const [y, m, d] = fecha.slice(0, 10).split("-").map(Number);
+  return `${d} ${MESES_ABREV[m - 1]} ${y}`;
+}
+
 export function hoyLocal(): string {
   return fechaLocal(new Date());
 }

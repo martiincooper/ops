@@ -4,6 +4,7 @@ import { LoaderCircle } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import Toast, { type AvisoToast } from "@/components/Toast";
 import { ErrorApi, api, cx } from "@/lib/cliente";
+import { fechaHoraSantiago, fechaNegocio } from "@/lib/tiempo";
 
 export interface EmpresaPublica {
   clave: string;
@@ -109,15 +110,8 @@ export function useAccion({ filasEnToast = false }: { filasEnToast?: boolean } =
   return { ocupado, aviso, setAviso, limpiarAviso, ejecutar, toast, cerrarToast };
 }
 
-const fmtFechaHora = new Intl.DateTimeFormat("es-CL", {
-  day: "2-digit",
-  month: "short",
-  hour: "2-digit",
-  minute: "2-digit",
-  hourCycle: "h23",
-  timeZone: "America/Santiago",
-});
-export const fechaHora = (iso: string | null) => (iso ? fmtFechaHora.format(new Date(iso)) : "—");
+export const fechaHora = fechaHoraSantiago;
+export const fechaDia = fechaNegocio;
 
 const DIAS = ["dom", "lun", "mar", "mié", "jue", "vie", "sáb"];
 const MESES = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
