@@ -47,6 +47,7 @@ import {
 } from "@/lib/tableros";
 import { fechaCorta, fechaLarga, hoyLocal } from "@/lib/tiempo";
 import { cx } from "@/lib/cliente";
+import { desgloseRecurrente } from "@/lib/reparto";
 
 export const dynamic = "force-dynamic";
 
@@ -96,7 +97,7 @@ const TIPO_RECURRENTE: Record<TipoCostoRecurrente, { nombre: string; unidad: Per
 };
 /** Fila del desglose por proyecto: en celular, proyecto y monto arriba y la barra abajo; en escritorio, una línea. */
 const FILA_COSTO =
-  "grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1.5 sm:grid-cols-[14rem_minmax(0,1fr)_5.5rem_8.5rem]";
+  "grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1.5 sm:grid-cols-[minmax(14rem,1.2fr)_minmax(0,1fr)_5.5rem_8.5rem]";
 
 /** Porcentaje de cada tipo sobre el total, en enteros que suman 100 («<1%» si es mínimo pero no cero). */
 function porcentajes(unico: number, recurrente: number): Record<TipoCostoVista, string> {
@@ -105,6 +106,16 @@ function porcentajes(unico: number, recurrente: number): Record<TipoCostoVista, 
   const pu = Math.round((unico / total) * 100);
   const texto = (valor: number, pct: number, otro: number) => (valor > 0 && pct <= 0 ? "<1%" : otro > 0 && pct >= 100 ? ">99%" : `${pct}%`);
   return { unico: texto(unico, pu, recurrente), recurrente: texto(recurrente, 100 - pu, unico) };
+}
+
+/** Días de atraso de un proyecto «atrasado»: nunca 0 ni NaN aunque falte el dato. */
+function diasAtraso(diasRestantes: number | null | undefined): number {
+  return Math.max(1, -(diasRestantes ?? 0));
+}
+
+/** Entrega frente a lo estimado: «20 d atraso» o «A tiempo (15 d antes)». */
+function textoEntrega(desvio: number): string {
+  return desvio > 0 ? `${desvio} d atraso` : desvio < 0 ? `A tiempo (${-desvio} d antes)` : "A tiempo";
 }
 
 function MuestraCosto({ tipo }: { tipo: TipoCostoVista }) {
@@ -134,7 +145,7 @@ function BarraTipoCosto({ unico, recurrente, alto = "h-3", ancho = 100 }: { unic
 function MontoRecurrente({ monto, periodo, className }: { monto: number; periodo: PeriodoCosto; className?: string }) {
   return (
     <span className={cx("inline-flex items-center gap-1 whitespace-nowrap text-xs font-semibold tabular-nums text-recurrente-tinta", className)}>
-      <Repeat size={12} aria-label="Recurrente" /> {compacto(monto)} {PERIODO[periodo].sufijo}
+      <Repeat size={12} aria-label="Recurrente" /> {clp(monto)} {PERIODO[periodo].sufijo}
     </span>
   );
 }
@@ -353,6 +364,7 @@ export default async function Exec({ searchParams }: { searchParams: Promise<{ e
   const periodo: PeriodoCosto = PERIODOS_COSTO.find((p) => p === q.periodo) ?? "mes";
   const sufijo = PERIODO[periodo].sufijo;
   const rec: MontoPorPeriodo = desglose.recurrente.por_periodo;
+  const partesRec = desgloseRecurrente(rec[periodo], desglose.recurrente.por_tipo.map((t) => t.por_periodo.anio));
   const pctTipo = porcentajes(desglose.unico_clp, desglose.recurrente_clp);
   const maxProyecto = Math.max(1, ...desglose.proyectos.map((p) => p.total_clp));
   /** Enlace a esta vista conservando la empresa (administradores) y el periodo del costo recurrente. */
@@ -395,7 +407,7 @@ export default async function Exec({ searchParams }: { searchParams: Promise<{ e
   const estadoPlazo = (p: ProyectoEnCurso) =>
     p.situacion === "atrasado" ? (
       <span className="inline-flex items-center gap-1 whitespace-nowrap text-xs font-semibold text-error-tinta">
-        <CircleX size={13} aria-hidden /> {-p.dias_restantes} d atraso
+        <CircleX size={13} aria-hidden /> {diasAtraso(p.dias_restantes)} d atraso
       </span>
     ) : p.situacion === "por_vencer" ? (
       <span className="inline-flex items-center gap-1 whitespace-nowrap text-xs font-semibold text-alerta-tinta">
@@ -484,13 +496,13 @@ export default async function Exec({ searchParams }: { searchParams: Promise<{ e
             chip={
               rec[periodo] > 0 ? (
                 <span className="chip bg-recurrente-fondo text-recurrente-tinta" title={`Costo recurrente vigente ${sufijo}`}>
-                  <Repeat size={13} aria-label="Recurrente" /> {compacto(rec[periodo])} {sufijo}
+                  <Repeat size={13} aria-label="Recurrente" /> {clp(rec[periodo])} {sufijo}
                 </span>
               ) : (
                 <span className="chip bg-suave text-tinta-3">Sin recurrentes</span>
               )
             }
-            valor={compacto(desglose.total_clp)}
+            valor={clp(desglose.total_clp)}
             etiqueta="costo total"
             extraEnEtiqueta
             extra={
@@ -542,8 +554,8 @@ export default async function Exec({ searchParams }: { searchParams: Promise<{ e
         <Seccion id="costo" icono={Wallet} tono="bg-pastel-durazno text-alerta-tinta" titulo="Costo vs BOM" chip={<Chip e={costo.estado} />}
           accion={u.rol === "admin" ? <EditorMetas empresa={empresa.clave} metas={metas} defecto={METAS_DEFECTO} /> : undefined}>
           <p className="mb-5 flex flex-wrap items-baseline gap-x-4 gap-y-1">
-            <span className="text-3xl font-bold tracking-tight text-tinta">{compacto(costo.total_clp)}</span>
-            <span className="text-sm text-tinta-3">de {compacto(costo.estimado_clp)} estimados</span>
+            <span className="text-3xl font-bold tracking-tight text-tinta">{clp(costo.total_clp)}</span>
+            <span className="text-sm text-tinta-3">de {clp(costo.estimado_clp)} estimados</span>
             <span className="inline-flex flex-wrap items-center gap-x-1.5 rounded-full bg-suave px-2.5 py-0.5 text-xs font-medium text-tinta-2">
               <span>{`+${clp(costo.periodo_clp)} en 14 días`}</span>
               <span aria-hidden>·</span>
@@ -584,7 +596,7 @@ export default async function Exec({ searchParams }: { searchParams: Promise<{ e
                         ) : (
                           <>
                             <b className="font-semibold text-tinta">{p.pct === null ? "—" : `${p.pct === 0 ? "<1" : p.pct}%`}</b>
-                            <span className="ml-1.5 text-xs text-tinta-3">{compacto(p.total_clp)}</span>
+                            <span className="ml-1.5 text-xs text-tinta-3" title={clp(p.total_clp)}>{compacto(p.total_clp)}</span>
                           </>
                         )}
                       </span>
@@ -611,13 +623,13 @@ export default async function Exec({ searchParams }: { searchParams: Promise<{ e
               </h3>
               <ul className="grid gap-x-10 gap-y-2 md:grid-cols-2" data-pausados>
                 {pipeline.pausados.map((p) => (
-                  <li key={p.id} className="flex items-baseline justify-between gap-2 text-sm">
+                  <li key={p.id} className="flex min-w-0 items-baseline justify-between gap-2 text-sm">
                     <span className="min-w-0 truncate" title={p.nombre}>
                       <span className="whitespace-nowrap font-mono text-xs font-semibold text-marca-tinta">{p.codigo}</span>{" "}
                       <span className="text-tinta-2">{p.nombre}</span>
                     </span>
                     <span className="shrink-0 text-xs tabular-nums text-tinta-3">
-                      {p.dias_en_etapa} d en pausa · {p.costo_clp === 0 ? "Sin compras" : <span title={clp(p.costo_clp)}>{compacto(p.costo_clp)}</span>}
+                      {p.dias_en_etapa} d en pausa · {p.costo_clp === 0 ? "Sin compras" : clp(p.costo_clp)}
                     </span>
                   </li>
                 ))}
@@ -639,11 +651,11 @@ export default async function Exec({ searchParams }: { searchParams: Promise<{ e
             <>
               <div className="grid gap-4 lg:grid-cols-2">
                 {/* Total: único vs recurrente */}
-                <div className="flex min-w-0 flex-col gap-4 rounded-3xl bg-suave p-4 sm:p-5 lg:justify-between">
+                <div className="flex min-w-0 flex-col gap-4 self-start rounded-3xl bg-suave p-4 sm:p-5 lg:justify-between">
                   <div>
                     <p className="text-sm font-medium text-tinta-2">Costo total</p>
                     <p className="mt-1 flex flex-wrap items-baseline gap-x-3 gap-y-1">
-                      <span className="text-3xl font-bold tracking-tight text-tinta">{compacto(desglose.total_clp)}</span>
+                      <span className="text-3xl font-bold tracking-tight text-tinta">{clp(desglose.total_clp)}</span>
                       <span className="text-sm text-tinta-3">
                         {desglose.compras} {desglose.compras === 1 ? "compra" : "compras"} · todos los proyectos
                       </span>
@@ -659,7 +671,7 @@ export default async function Exec({ searchParams }: { searchParams: Promise<{ e
                             {t === "recurrente" && <Repeat size={13} className="text-recurrente-tinta" aria-hidden />}
                           </span>
                           <span className="mt-0.5 flex flex-wrap items-baseline gap-x-1.5">
-                            <b className="text-xl font-bold text-tinta">{compacto(t === "unico" ? desglose.unico_clp : desglose.recurrente_clp)}</b>
+                            <b className="text-xl font-bold text-tinta">{clp(t === "unico" ? desglose.unico_clp : desglose.recurrente_clp)}</b>
                             <span className="text-sm text-tinta-3">{pctTipo[t]}</span>
                           </span>
                         </li>
@@ -667,7 +679,7 @@ export default async function Exec({ searchParams }: { searchParams: Promise<{ e
                     </ul>
                   </div>
                   <p className="text-xs text-tinta-3">
-                    {desglose.por_validar_clp > 0 ? `Incluye ${compacto(desglose.por_validar_clp)} por validar. ` : ""}Envío e impuesto incluidos; sin
+                    {desglose.por_validar_clp > 0 ? `Incluye ${clp(desglose.por_validar_clp)} por validar. ` : ""}Envío e impuesto incluidos; sin
                     rechazadas.
                   </p>
                 </div>
@@ -703,17 +715,17 @@ export default async function Exec({ searchParams }: { searchParams: Promise<{ e
                   ) : (
                     <>
                       <p className="mt-1 flex flex-wrap items-baseline gap-x-2">
-                        <span className="text-3xl font-bold tracking-tight text-tinta">{compacto(rec[periodo])}</span>
+                        <span className="text-3xl font-bold tracking-tight text-tinta">{clp(rec[periodo])}</span>
                         <span className="text-lg font-semibold text-tinta-2">{sufijo}</span>
                       </p>
                       <p className="text-xs text-tinta-3">
                         ≈{" "}
                         {PERIODOS_COSTO.filter((p) => p !== periodo)
-                          .map((p) => `${compacto(rec[p])} ${PERIODO[p].sufijo}`)
+                          .map((p) => `${clp(rec[p])} ${PERIODO[p].sufijo}`)
                           .join(" · ")}
                       </p>
                       <ul className="mt-4 space-y-3">
-                        {desglose.recurrente.por_tipo.map((t) => (
+                        {desglose.recurrente.por_tipo.map((t, i) => (
                           <li key={t.tipo}>
                             <div className="flex items-end justify-between gap-x-3 text-sm">
                               <span className="min-w-0">
@@ -723,14 +735,14 @@ export default async function Exec({ searchParams }: { searchParams: Promise<{ e
                                 </span>
                               </span>
                               <span className="whitespace-nowrap tabular-nums">
-                                <b className="font-semibold text-tinta">{compacto(t.por_periodo[periodo])}</b>{" "}
+                                <b className="font-semibold text-tinta">{clp(partesRec.montos[i])}</b>{" "}
                                 <span className="text-xs text-tinta-3">{sufijo}</span>
                               </span>
                             </div>
                             <div
                               className="mt-1.5 h-2 rounded-full bg-superficie"
                               role="img"
-                              aria-label={`${TIPO_RECURRENTE[t.tipo].nombre}: ${Math.round((t.por_periodo.anio / Math.max(1, rec.anio)) * 100)}% del costo recurrente`}
+                              aria-label={`${TIPO_RECURRENTE[t.tipo].nombre}: ${partesRec.pct[i]}% del costo recurrente`}
                             >
                               <div
                                 className="h-full rounded-full bg-recurrente"
@@ -765,18 +777,26 @@ export default async function Exec({ searchParams }: { searchParams: Promise<{ e
                   return (
                     <li key={p.id} className={FILA_COSTO}>
                       <span className="flex min-w-0 items-center gap-1.5 text-sm" title={p.nombre}>
-                        <span className="min-w-0 truncate">
-                          <span className="whitespace-nowrap font-mono text-xs font-semibold text-marca-tinta">{p.codigo}</span>{" "}
+                        <span className="line-clamp-2 min-w-0">
+                          <span className="hidden whitespace-nowrap font-mono text-xs font-semibold text-marca-tinta sm:inline">{p.codigo}</span>{" "}
                           <span className="text-tinta-2">{p.nombre}</span>
                         </span>
-                        {p.estado === "entregado" && <PackageCheck size={14} className="shrink-0 text-ok-tinta" aria-label="Entregado" />}
-                        {p.estado === "pausado" && <PauseCircle size={14} className="shrink-0 text-tinta-3" aria-label="En pausa" />}
+                        {p.estado === "entregado" && (
+                          <span className="chip shrink-0 whitespace-nowrap bg-ok-fondo text-ok-tinta">
+                            <PackageCheck size={13} aria-hidden /> Entregado
+                          </span>
+                        )}
+                        {p.estado === "pausado" && (
+                          <span className="chip shrink-0 whitespace-nowrap bg-suave text-tinta-3">
+                            <PauseCircle size={13} aria-hidden /> En pausa
+                          </span>
+                        )}
                       </span>
                       <div className="order-last col-span-2 sm:order-none sm:col-span-1">
                         <BarraTipoCosto unico={p.unico_clp} recurrente={p.recurrente_clp} ancho={(p.total_clp / maxProyecto) * 100} />
                       </div>
                       <span className="text-right">
-                        <b className="block text-sm font-semibold tabular-nums text-tinta">{compacto(p.total_clp)}</b>
+                        <b className="block text-sm font-semibold tabular-nums text-tinta">{clp(p.total_clp)}</b>
                         {r > 0 && <MontoRecurrente monto={r} periodo={periodo} className="sm:hidden" />}
                       </span>
                       <span className="hidden text-right sm:block">
@@ -813,7 +833,7 @@ export default async function Exec({ searchParams }: { searchParams: Promise<{ e
                                 </span>
                               ))}
                               {" · "}último registro {fecha(c.ultimo_registro)}
-                              {c.registros > 1 && ` · ${c.registros} registros (${compacto(c.pagado_clp)} en total)`}
+                              {c.registros > 1 && ` · ${c.registros} registros (${clp(c.pagado_clp)} en total)`}
                             </span>
                           </span>
                           <span className="hidden sm:block">
@@ -825,7 +845,7 @@ export default async function Exec({ searchParams }: { searchParams: Promise<{ e
                             <b className="font-semibold text-tinta">{clp(c.monto_clp)}</b> <span className="text-xs text-tinta-3">{PERIODO[unidad].sufijo}</span>
                           </span>
                           <span className={cx("col-span-2 text-right text-xs tabular-nums text-tinta-3 sm:col-span-1", unidad === periodo && "hidden sm:block")}>
-                            {unidad === periodo ? "" : `≈ ${compacto(c.por_periodo[periodo])} ${sufijo}`}
+                            {unidad === periodo ? "" : `≈ ${clp(c.por_periodo[periodo])} ${sufijo}`}
                           </span>
                         </li>
                       );
@@ -854,12 +874,12 @@ export default async function Exec({ searchParams }: { searchParams: Promise<{ e
                     </span>
                   </div>
                   <p className="mt-3 flex flex-wrap items-baseline gap-x-2">
-                    <span className="text-2xl font-bold tracking-tight text-tinta">{compacto(g.total_clp)}</span>
+                    <span className="text-2xl font-bold tracking-tight text-tinta">{clp(g.total_clp)}</span>
                     <span className="text-sm text-tinta-3">
                       {g.compras} {g.compras === 1 ? "compra" : "compras"}
                     </span>
                   </p>
-                  {g.por_validar_clp > 0 && <p className="text-xs text-tinta-3">Incluye {compacto(g.por_validar_clp)} por validar</p>}
+                  {g.por_validar_clp > 0 && <p className="text-xs text-tinta-3">Incluye {clp(g.por_validar_clp)} por validar</p>}
                   {g.items.length === 0 ? (
                     <p className="mt-3 text-sm text-tinta-3">Sin compras.</p>
                   ) : (
@@ -867,11 +887,11 @@ export default async function Exec({ searchParams }: { searchParams: Promise<{ e
                       {g.items.map((c) => (
                         <li key={c.id} className="flex items-start gap-3 px-3 py-2.5">
                           <span className="min-w-0 flex-1">
-                            <span className="flex items-center gap-1.5 text-sm font-medium text-tinta">
-                              <span className="truncate" title={c.item}>
+                            <span className="flex items-start gap-1.5 text-sm font-medium text-tinta">
+                              <span className="line-clamp-2 min-w-0" title={c.item}>
                                 {c.item}
                               </span>
-                              {c.tipo_costo !== "unico" && <Repeat size={12} className="shrink-0 text-recurrente-tinta" aria-label="Recurrente" />}
+                              {c.tipo_costo !== "unico" && <Repeat size={12} className="mt-1 shrink-0 text-recurrente-tinta" aria-label="Recurrente" />}
                             </span>
                             <span className="block text-xs text-tinta-3">
                               {c.proyectos.map((p, j) => (
@@ -883,7 +903,7 @@ export default async function Exec({ searchParams }: { searchParams: Promise<{ e
                                 </span>
                               ))}
                               {" · "}
-                              {c.persona} · {fecha(c.fecha)}
+                              {c.persona} · <span className="whitespace-nowrap">{fecha(c.fecha)}</span>
                             </span>
                           </span>
                           <span className="shrink-0 text-right">
@@ -1020,13 +1040,22 @@ export default async function Exec({ searchParams }: { searchParams: Promise<{ e
                   {e.proyectos.map((p) => (
                     <li key={p.id} className="rounded-2xl bg-superficie px-3 py-2.5" title={`${p.nombre} · ${p.dias_en_etapa} días en ${e.nombre.toLowerCase()}`}>
                       <div className="flex items-center gap-2">
-                        <span className="min-w-0 flex-1 truncate text-sm">
+                        <span className="line-clamp-2 min-w-0 flex-1 text-sm">
                           <span className="whitespace-nowrap font-mono text-xs font-semibold text-marca-tinta">{p.codigo}</span>{" "}
                           <span className="text-tinta-2">{p.nombre}</span>
                         </span>
-                        {p.situacion === "atrasado" && <CircleX size={15} className="shrink-0 text-error" aria-label="Atrasado" />}
                         <span className="shrink-0 rounded-full bg-suave px-2 py-0.5 text-xs font-semibold tabular-nums text-tinta-2">{p.dias_en_etapa} d</span>
                       </div>
+                      {p.situacion === "atrasado" && (
+                        <span className="chip mt-1.5 whitespace-nowrap bg-error-fondo text-error-tinta">
+                          <CircleX size={13} aria-hidden /> {diasAtraso(p.dias_restantes)} d atraso
+                        </span>
+                      )}
+                      {p.situacion === "por_vencer" && (
+                        <span className="chip mt-1.5 whitespace-nowrap bg-alerta-fondo text-alerta-tinta">
+                          <AlertTriangle size={13} aria-hidden /> Por vencer
+                        </span>
+                      )}
                       <HitosEtapa hitos={p.hitos.filter((h) => h.etapa === e.estado)} fecha={fecha} />
                     </li>
                   ))}
@@ -1063,16 +1092,16 @@ export default async function Exec({ searchParams }: { searchParams: Promise<{ e
                       <span className="whitespace-nowrap font-mono text-xs font-semibold text-marca-tinta">{p.codigo}</span>{" "}
                       <span className="font-medium text-tinta">{p.nombre}</span>
                     </span>
-                    <span className="ml-auto flex items-center gap-1.5">
+                    <span className="ml-auto flex min-w-0 max-w-full flex-wrap items-center justify-end gap-1.5">
                       <span className="whitespace-nowrap text-sm font-bold tabular-nums text-tinta" title="Días de concepto a cliente">
                         {p.dias_concepto_cliente === null ? "—" : `${p.dias_concepto_cliente} d`}
                       </span>
                       {p.desvio_dias === null ? (
                         <Chip e="sin_datos" texto="Sin fecha" />
                       ) : p.desvio_dias <= 0 ? (
-                        <Chip e="en_meta" texto="A tiempo" />
+                        <Chip e="en_meta" texto={textoEntrega(p.desvio_dias)} />
                       ) : (
-                        <Chip e="fuera" texto={`+${p.desvio_dias} d`} />
+                        <Chip e="fuera" texto={textoEntrega(p.desvio_dias)} />
                       )}
                       <Chip e={p.costo} texto={p.pct_costo === null ? "Sin BOM" : `${p.pct_costo}% BOM`} />
                       <ChevronDown size={18} className="text-tinta-3 transition group-open:rotate-180" aria-hidden />
@@ -1094,14 +1123,14 @@ export default async function Exec({ searchParams }: { searchParams: Promise<{ e
                     </div>
                     <div>
                       <p className="text-xs text-tinta-3">Entrega</p>
-                      <p className="text-2xl font-bold text-tinta">{p.desvio_dias === null ? "—" : p.desvio_dias <= 0 ? "A tiempo" : `+${p.desvio_dias} d`}</p>
+                      <p className="text-2xl font-bold text-tinta">{p.desvio_dias === null ? "—" : textoEntrega(p.desvio_dias)}</p>
                       <p className="text-xs text-tinta-3">estimada {fecha(p.fecha_entrega_estimada)}</p>
                     </div>
                     <div>
                       <p className="text-xs text-tinta-3">Costo final</p>
                       <p className="text-2xl font-bold text-tinta">{p.pct_costo === null ? "—" : `${p.pct_costo}%`}</p>
                       <p className="mb-2 text-xs text-tinta-3">
-                        {compacto(p.costo_clp)} de {compacto(p.estimado_clp)}
+                        {clp(p.costo_clp)} de {clp(p.estimado_clp)}
                       </p>
                       {p.pct_costo !== null && (
                         <BarraCosto

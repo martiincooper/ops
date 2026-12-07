@@ -69,7 +69,7 @@ import {
 } from "../lib/chat/salas";
 
 import { cuentaDeRegistros, eliminarCuenta, idsHeredados, registrosDe } from "../lib/registros";
-import { partesPorProyecto, repartirMonto, repartirProporcional } from "../lib/reparto";
+import { desgloseRecurrente, partesPorProyecto, repartirMonto, repartirProporcional } from "../lib/reparto";
 import { escalaCosto, rellenoCosto, TOPE_ESCALA_PCT } from "../lib/escala-costo";
 import { comprasPorPago, equipoActivo, gastosEmpresa, metricasExec } from "../lib/tableros";
 import { hashPin, motivoPinDebil, verificarPin } from "../lib/pin";
@@ -1074,6 +1074,16 @@ async function main() {
     return d;
   };
   const partesDe = (d: Database.Database) => d.prepare("SELECT proyecto_id, monto_clp, parte_compra FROM gasto_proyectos ORDER BY proyecto_id").all();
+  await prueba("desglose recurrente: montos y % redondeados suman exactamente el total", () => {
+    // Datasheq /exec?periodo=dia: 1.000 + 1.151 + 329 con titular 2.479 (antes 2.480 y 40+46+13 = 99 %)
+    const d = desgloseRecurrente(2479.4, [365_000, 420_100, 120_000]);
+    assert.equal(d.montos.reduce((a, b) => a + b, 0), 2479);
+    assert.equal(d.pct.reduce((a, b) => a + b, 0), 100);
+    const e = desgloseRecurrente(100, [1, 1, 1]);
+    assert.equal(e.montos.reduce((a, b) => a + b, 0), 100);
+    assert.deepEqual(e.pct, [34, 33, 33]);
+    assert.deepEqual(desgloseRecurrente(500, [0, 0]), { montos: [0, 0], pct: [0, 0] });
+  });
   await prueba("reparto proporcional: la suma siempre cuadra; los extras van en partes iguales", () => {
     assert.deepEqual(repartirProporcional(100000, [90000, 10000]), [90000, 10000]);
     assert.deepEqual(repartirProporcional(100, [1, 1, 1]), [34, 33, 33]);
