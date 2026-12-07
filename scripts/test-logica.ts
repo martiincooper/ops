@@ -14,6 +14,7 @@ import { ErrorGasto, crearGasto, editarGasto, eliminarGasto, necesitaTipoCambio,
 import { borrarTarea, crearTarea, marcarTarea, tareasAbiertas } from "../lib/tareas";
 import { AVISO_PROYECTOS_POR_ETAPA, type EstadoProyecto, leerEtapas, registrarCambioEtapa } from "../lib/etapas";
 import { ErrorGantt, borrarObjetivo, cambiarObjetivo as cambiarObjetivoGantt, borrarSubtarea, cambiarSubtarea, colorDeUsuario, crearSubtarea, objetivosDePersona, validarSubtarea, colorDePersona, crearObjetivo, diasHabilesEntre, feriadosEntre, leerObjetivos, ventana } from "../lib/gantt";
+import { borradorCompleto, mesesDelRango, tocarDia } from "../lib/calendario";
 import { errorDeHito, leerHitos } from "../lib/hitos";
 import { esquemaHito } from "../lib/esquemas";
 import { MIGRACIONES_CONTROL, MIGRACIONES_EMPRESA } from "../lib/migraciones";
@@ -204,6 +205,20 @@ async function main() {
     cambiarObjetivoGantt(g, id, { ...base, nombre: "Nuevo", personas: ["u2"], fecha_termino: "2026-12-10" }, "x");
     assert.deepEqual(leerObjetivos(g, "2026-12-07")[0].personas, ["u2"]);
     assert.equal(msg(() => cambiarObjetivoGantt(g, "nada", base, "x")), "Objetivo no encontrado");
+  });
+
+  await prueba("calendario de subtareas: tocarDia fija inicio, término, corrige y reinicia", () => {
+    let b = tocarDia({ inicio: null, fin: null }, "2026-12-10");
+    assert.deepEqual(b, { inicio: "2026-12-10", fin: null });
+    assert.deepEqual(tocarDia(b, "2026-12-14"), { inicio: "2026-12-10", fin: "2026-12-14" });
+    assert.deepEqual(tocarDia(b, "2026-12-10"), { inicio: "2026-12-10", fin: "2026-12-10" });
+    assert.deepEqual(tocarDia(b, "2026-12-08"), { inicio: "2026-12-08", fin: null }); // anterior: pasa a ser el inicio
+    b = tocarDia(b, "2026-12-14");
+    assert.deepEqual(tocarDia(b, "2026-12-20"), { inicio: "2026-12-20", fin: null }); // tercer toque: de nuevo
+    assert.equal(borradorCompleto({ nombre: " ", inicio: "2026-12-01", fin: "2026-12-02" }), false);
+    assert.equal(borradorCompleto({ nombre: "a", inicio: "2026-12-01", fin: null }), false);
+    assert.equal(borradorCompleto({ nombre: "a", inicio: "2026-12-01", fin: "2026-12-02" }), true);
+    assert.deepEqual(mesesDelRango("2026-11-20", "2027-01-05"), ["2026-11", "2026-12", "2027-01"]);
   });
 
   await prueba("subtareas de la persona: reglas, propiedad, cerrado (409) y ventana de 7 días", () => {
