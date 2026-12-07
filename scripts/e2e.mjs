@@ -750,7 +750,8 @@ async function main() {
     const sid = c.datos.id;
     const sub = q(`/api/admin/subtareas/${sid}`, A);
     let s = (await mias())[0];
-    assert.deepEqual([s.nombre, s.usuario_id, s.hecha, s.de_jefatura, s.fase, s.nota, s.atraso_dias], ["Cablear", anaId, false, true, "plan", null, 1]);
+    assert.deepEqual([s.nombre, s.usuario_id, s.hecha, s.de_jefatura, s.fase, s.nota], ["Cablear", anaId, false, true, "plan", null]);
+    assert.ok(s.atraso_dias >= 1, "vencida: atraso en días hábiles (el valor exacto lo cubre la prueba lógica con hoy fijo)");
     assert.equal((await ana.cliente.pedir(sub, { metodo: "PATCH", json: { nota: "x" } })).status, 403);
     assert.equal((await admin.pedir(q("/api/admin/subtareas/no-existe", A), { metodo: "PATCH", json: { nota: "x" } })).status, 404);
     assert.equal((await admin.pedir(sub, { metodo: "PATCH", json: { hecha: true } })).status, 409); // el objetivo aún no comienza
@@ -762,7 +763,7 @@ async function main() {
     assert.equal((await admin.pedir(sub, { metodo: "PATCH", json: { nota: null } })).status, 200);
     assert.equal((await mias())[0].nota, null);
     assert.equal((await ana.cliente.pedir(sub, { metodo: "DELETE" })).status, 403);
-    assert.equal((await admin.pedir(q(`/api/admin/subtareas/${sid}`, D), { metodo: "DELETE" })).status, 404 );
+    assert.equal((await admin.pedir(q(`/api/admin/subtareas/${sid}`, D), { metodo: "DELETE" })).status, 404);
     assert.equal((await admin.pedir(sub, { metodo: "DELETE" })).status, 200);
     assert.deepEqual(await mias(), []);
     assert.equal((await admin.pedir(sub, { metodo: "DELETE" })).status, 404);
