@@ -53,7 +53,7 @@ export function SelectPago({
   onCambio: (e: EstadoPago) => void;
 }) {
   return (
-    <>
+    <span className="relative inline-block">
       <label htmlFor={id} className="sr-only">Estado de pago de {item}</label>
       <select
         id={id}
@@ -67,7 +67,7 @@ export function SelectPago({
           <option key={e} value={e}>{ESTADO_PAGO[e].nombre}</option>
         ))}
       </select>
-    </>
+    </span>
   );
 }
 
