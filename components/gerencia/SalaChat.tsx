@@ -67,6 +67,7 @@ export default function SalaChat({ modulo, nombre, email, esAdmin }: { modulo: M
   const [texto, setTexto] = useState("");
   const [enviando, setEnviando] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [errorConexion, setErrorConexion] = useState<string | null>(null);
   const [asistente, setAsistente] = useState<Vista["asistente"]>(null);
   const [resumen, setResumen] = useState<string | null>(null);
   const [botones, setBotones] = useState(false);
@@ -91,8 +92,8 @@ export default function SalaChat({ modulo, nombre, email, esAdmin }: { modulo: M
   useEffect(() => {
     let vivo = true;
     api<Vista>(`/api/chat/salas/${modulo.clave}`)
-      .then((v) => vivo && (aplicar(v, true), setError(null)))
-      .catch((e) => vivo && setError((e as ErrorApi).message))
+      .then((v) => vivo && (aplicar(v, true), setErrorConexion(null)))
+      .catch((e) => vivo && setErrorConexion((e as ErrorApi).message))
       .finally(() => vivo && setCargando(false));
     return () => {
       vivo = false;
@@ -105,8 +106,8 @@ export default function SalaChat({ modulo, nombre, email, esAdmin }: { modulo: M
     const t = setInterval(() => {
       if (document.hidden) return;
       api<Vista>(`/api/chat/salas/${modulo.clave}?desde=${ultimoId.current}`)
-        .then((v) => (aplicar(v, false), setError(null)))
-        .catch((e) => setError((e as ErrorApi).message));
+        .then((v) => (aplicar(v, false), setErrorConexion(null)))
+        .catch((e) => setErrorConexion((e as ErrorApi).message));
     }, REFRESCO_MS);
     return () => clearInterval(t);
   }, [cargando, modulo.clave, aplicar]);
@@ -176,7 +177,6 @@ export default function SalaChat({ modulo, nombre, email, esAdmin }: { modulo: M
     if ((!t && !fotos.length) || enviando) return;
     setEnviando(true);
     setError(null);
-    setTexto("");
     const enviadas = fotos;
     try {
       const form = new FormData();
@@ -185,13 +185,13 @@ export default function SalaChat({ modulo, nombre, email, esAdmin }: { modulo: M
       const r = await api<{ mensaje: Mensaje; solicitud: Solicitud }>(`/api/chat/salas/${modulo.clave}/mensajes`, { method: "POST", body: form });
       enviadas.forEach((f) => URL.revokeObjectURL(f.url));
       setFotos([]);
+      setTexto("");
       alFinal.current = true;
       setAsistente((a) => (a === "esperando_reintento" ? a : "pensando"));
       setBotones(false);
       setMensajes((actuales) => unir(actuales, [r.mensaje]));
       setSolicitudes((s) => (s.some((x) => x.id === r.solicitud.id) ? s : [...s, { ...r.solicitud, iniciada_en: r.mensaje.creado_en }]));
     } catch (e) {
-      setTexto(t);
       setError((e as ErrorApi).message);
     } finally {
       setEnviando(false);
@@ -264,11 +264,11 @@ export default function SalaChat({ modulo, nombre, email, esAdmin }: { modulo: M
                       ) : (
                         <Avatar nombre={m.autor_nombre} tamano={32} />
                       )}
-                      <div className={cx("flex max-w-[82%] flex-col", propio ? "items-end" : "items-start")}>
+                      <div className={cx("flex min-w-0 max-w-[82%] flex-col", propio ? "items-end" : "items-start")}>
                         {!propio && !mismoAutor && <span className="mb-0.5 px-2 text-xs font-medium text-tinta-2">{m.rol === "asistente" ? "Asistente" : m.autor_nombre}</span>}
                         <div
                           className={cx(
-                            "whitespace-pre-wrap break-words rounded-3xl px-4 py-2.5 text-[15px] leading-relaxed",
+                            "whitespace-pre-wrap break-words [overflow-wrap:anywhere] rounded-3xl px-4 py-2.5 text-[15px] leading-relaxed",
                             propio ? "rounded-br-md bg-marca text-white" : "rounded-bl-md bg-superficie text-tinta shadow-tarjeta",
                           )}
                         >
@@ -291,7 +291,7 @@ export default function SalaChat({ modulo, nombre, email, esAdmin }: { modulo: M
                                     )}
                                   >
                                     <FileText size={18} className="shrink-0" aria-hidden />
-                                    <span className="min-w-0 flex-1 truncate">{a.nombre}</span>
+                                    <span className="min-w-0 flex-1 truncate [overflow-wrap:anywhere]">{a.nombre}</span>
                                     <span className={cx("shrink-0 text-xs", propio ? "text-white/70" : "text-tinta-3")}>{tamanoLegible(a.tamano)}</span>
                                   </a>
                                 ) : (
@@ -349,7 +349,7 @@ export default function SalaChat({ modulo, nombre, email, esAdmin }: { modulo: M
         {!cargando && resumen !== null && (
           <section className="tarjeta mt-4 space-y-3 p-4" aria-labelledby="resumen-titulo" data-testid="resumen">
             <h2 id="resumen-titulo" className="font-semibold text-tinta">Esto es lo que entendí</h2>
-            <p className="whitespace-pre-wrap break-words text-[15px] leading-relaxed text-tinta-2" data-testid="resumen-texto">{resumen}</p>
+            <p className="whitespace-pre-wrap break-words [overflow-wrap:anywhere] text-[15px] leading-relaxed text-tinta-2" data-testid="resumen-texto">{resumen}</p>
             {botones && (
               <div className="flex flex-wrap gap-2">
                 <button type="button" onClick={() => pulsar("terminar")} disabled={pulsando} className="boton" data-testid="terminar">
@@ -364,10 +364,23 @@ export default function SalaChat({ modulo, nombre, email, esAdmin }: { modulo: M
         )}
 
         <div className="sticky bottom-0 -mx-3 mt-4 bg-fondo/90 px-3 pb-[max(env(safe-area-inset-bottom),1rem)] pt-3 backdrop-blur sm:-mx-4 sm:px-4 lg:mx-0 lg:px-0">
-          {error && (
-            <p role="alert" className="mb-3 rounded-2xl bg-error-fondo px-4 py-2.5 text-sm text-error-tinta">
-              {error}
+          {errorConexion && !error && (
+            <p role="alert" className="mb-3 rounded-2xl bg-error-fondo px-4 py-2.5 text-sm text-error-tinta [overflow-wrap:anywhere]">
+              {errorConexion}
             </p>
+          )}
+          {error && (
+            <div role="alert" className="mb-3 flex items-start gap-2 rounded-2xl bg-error-fondo py-1 pl-4 pr-1 text-sm text-error-tinta">
+              <span className="min-w-0 flex-1 py-2 [overflow-wrap:anywhere]">{error}</span>
+              <button
+                type="button"
+                onClick={() => setError(null)}
+                aria-label="Cerrar aviso de error"
+                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full hover:bg-black/5 focus-visible:outline-2"
+              >
+                <X size={16} aria-hidden />
+              </button>
+            </div>
           )}
           {fotos.length > 0 && (
             <ul className="mb-2 flex flex-wrap gap-2" aria-label="Archivos por enviar">
@@ -429,6 +442,7 @@ export default function SalaChat({ modulo, nombre, email, esAdmin }: { modulo: M
               rows={1}
               maxLength={4000}
               value={texto}
+              readOnly={enviando}
               onChange={(e) => setTexto(e.target.value)}
               onKeyDown={(e) => {
                 if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
