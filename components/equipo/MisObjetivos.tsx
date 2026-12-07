@@ -1,11 +1,12 @@
 "use client";
 
 import { Check, ChevronDown, ListChecks, LoaderCircle, StickyNote, TriangleAlert } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { borradorCompleto } from "@/lib/calendario";
 import CalendarioRango from "./CalendarioRango";
 import { ErrorApi, api, cx } from "@/lib/cliente";
 import Anillo from "../Anillo";
+import { ConfirmarEnLinea } from "../ConfirmarEnLinea";
 import type { ColorPersona, ObjetivoPersona, ResumenObjetivos, SubtareaPersona } from "@/lib/gantt";
 import { diaSemana, esFinDeSemana, fechaCorta, fechaEnPalabras, sumarDias } from "@/lib/tiempo";
 
@@ -52,28 +53,6 @@ function habilesEntre(desde: string, hasta: string, feriados: Set<string>): numb
   let n = 0;
   for (let f = sumarDias(desde, 1); f <= hasta; f = sumarDias(f, 1)) if (!esFinDeSemana(f) && !feriados.has(f)) n++;
   return n;
-}
-
-const COLORES_CONFETI = ["bg-persona-cielo", "bg-persona-mango", "bg-persona-rosa", "bg-persona-menta", "bg-marca"];
-const PIEZAS = 32;
-
-/** Ráfaga de confeti: piezas que salen del centro de la tarjeta; decorativa, sin eventos y sin movimiento si se pidió reducirlo. */
-function Confeti() {
-  return (
-    <div className="fiesta" aria-hidden="true">
-      {Array.from({ length: PIEZAS }, (_, i) => {
-        const ang = (-Math.PI * (0.08 + (0.84 * ((i * 7) % PIEZAS)) / PIEZAS)) ;
-        const radio = 110 + ((i * 37) % 120);
-        const estilo = {
-          "--dx": `${Math.round(Math.cos(ang) * radio * 1.3)}px`,
-          "--dy": `${Math.round(Math.sin(ang) * radio)}px`,
-          "--r": `${((i * 53) % 540) - 270}deg`,
-          animationDelay: `${(i % 5) * 30}ms`,
-        } as React.CSSProperties;
-        return <span key={i} className={cx("confeti", COLORES_CONFETI[i % COLORES_CONFETI.length])} style={estilo} />;
-      })}
-    </div>
-  );
 }
 
 const plural = (n: number, uno: string, varios: string) => `${n} ${n === 1 ? uno : varios}`;
@@ -265,14 +244,8 @@ function Tarjeta({ o, d, abierta, onAlternar, onRecargar }: { o: ObjetivoPersona
   const [borrador, setBorrador] = useState<Borrador | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
   const [ocupado, setOcupado] = useState(false);
-  const [confirmando, setConfirmando] = useState(false);
-  const [fiesta, setFiesta] = useState(false);
-  // El confeti vive solo en este estado: no vuelve al reabrir la tarjeta ni al recargar la página.
-  useEffect(() => {
-    if (!fiesta) return;
-    const t = setTimeout(() => setFiesta(false), 2200);
-    return () => clearTimeout(t);
-  }, [fiesta]);
+  const [confirmando, setConfirmando] = useState<"comenzar" | "cerrar" | null>(null);
+  const botonPrincipal = useRef<HTMLButtonElement>(null);
   // Cerrar la tarjeta (o abrir otra) descarta el borrador.
   useEffect(() => {
     if (!abierta) setBorrador(null);
@@ -293,10 +266,13 @@ function Tarjeta({ o, d, abierta, onAlternar, onRecargar }: { o: ObjetivoPersona
   }
   const marcar = (s: SubtareaPersona) => accion(() => api(`/api/subtareas/${s.id}`, { method: "PATCH", json: { hecha: !s.hecha } }));
   const comenzar = () => {
-    setConfirmando(false);
+    setConfirmando(null);
     return accion(() => api(`/api/objetivos/${o.id}/comenzar`, { method: "POST" }));
   };
-  const cerrar = () => accion(() => api(`/api/objetivos/${o.id}/cerrar`, { method: "POST" }), () => setFiesta(true));
+  const cerrar = () => {
+    setConfirmando(null);
+    return accion(() => api(`/api/objetivos/${o.id}/cerrar`, { method: "POST" }));
+  };
   const feriados = new Set(d.feriados.map((f) => f.fecha));
   const cerrado = o.fase === "cerrado";
   const atrasado = !cerrado && o.fecha_termino < d.hoy;
@@ -341,7 +317,6 @@ function Tarjeta({ o, d, abierta, onAlternar, onRecargar }: { o: ObjetivoPersona
 
   return (
     <li className="relative rounded-3xl border border-linea bg-superficie">
-      {fiesta && <Confeti />}
       <button
         type="button"
         onClick={onAlternar}
@@ -377,9 +352,8 @@ function Tarjeta({ o, d, abierta, onAlternar, onRecargar }: { o: ObjetivoPersona
 
       {abierta && cerrado && (
         <div className="border-t border-linea p-4">
-          <p className={cx("m-0 rounded-2xl bg-ok-fondo px-4 py-3 text-sm text-ok-tinta", fiesta && "nota-festejo")}>
-            <span className="block text-base font-bold">¡Objetivo cumplido!</span>
-            Cerraste todas tus subtareas. Tu jefatura ya lo ve como entregado.
+          <p role="status" className="m-0 rounded-2xl bg-ok-fondo px-4 py-3 text-sm text-ok-tinta">
+            Objetivo cerrado. Tu jefatura ya lo ve como entregado.
           </p>
         </div>
       )}
@@ -483,11 +457,37 @@ function Tarjeta({ o, d, abierta, onAlternar, onRecargar }: { o: ObjetivoPersona
           )}
 
           {aviso && <p role="alert" className="rounded-2xl bg-error-fondo px-4 py-2.5 text-sm text-error-tinta">{aviso}</p>}
+          {confirmando && (
+            <ConfirmarEnLinea
+              etiqueta={confirmando === "cerrar" ? "Cerrar objetivo" : "Comenzar"}
+              ocupado={ocupado}
+              disparador={botonPrincipal}
+              onConfirmar={confirmando === "cerrar" ? cerrar : comenzar}
+              onCancelar={() => setConfirmando(null)}
+            >
+              {confirmando === "cerrar" ? (
+                <p className="m-0">¿Cerrar el objetivo? Tu jefatura lo verá como entregado y no se puede reabrir.</p>
+              ) : (
+                <>
+                  {o.anterior_pendiente && (
+                    <>
+                      <p className="m-0 font-semibold">El objetivo anterior no está listo</p>
+                      <p className="m-0 text-tinta-2">
+                        «{o.anterior_pendiente.nombre}» todavía tiene {plural(o.anterior_pendiente.faltan, "subtarea pendiente", "subtareas pendientes")}.
+                      </p>
+                    </>
+                  )}
+                  <p className="m-0">¿Comenzar este objetivo? Tu jefatura verá este objetivo en curso.</p>
+                </>
+              )}
+            </ConfirmarEnLinea>
+          )}
           <button
+            ref={botonPrincipal}
             type="button"
             className="boton-primario w-full"
             disabled={!principal.activo || ocupado}
-            onClick={() => (!enCurso ? (o.anterior_pendiente ? setConfirmando(true) : comenzar()) : cerrar())}
+            onClick={() => setConfirmando(enCurso ? "cerrar" : "comenzar")}
           >
             {ocupado && <LoaderCircle size={18} className="animate-spin" aria-hidden="true" />}
             {principal.texto}
@@ -495,21 +495,6 @@ function Tarjeta({ o, d, abierta, onAlternar, onRecargar }: { o: ObjetivoPersona
         </div>
       )}
 
-      {confirmando && o.anterior_pendiente && (
-        <div className="absolute inset-0 z-10 flex items-center justify-center rounded-3xl bg-tinta/40 p-4">
-          <div role="alertdialog" aria-modal="true" aria-labelledby={`dlg-${o.id}`} className="w-full space-y-3 rounded-3xl bg-superficie p-5 shadow-lg">
-            <h4 id={`dlg-${o.id}`} className="m-0 text-base font-bold text-tinta">El objetivo anterior no está listo</h4>
-            <p className="m-0 text-sm text-tinta-2">
-              «{o.anterior_pendiente.nombre}» todavía tiene {plural(o.anterior_pendiente.faltan, "subtarea pendiente", "subtareas pendientes")}.
-            </p>
-            <p className="m-0 text-sm text-tinta-2">¿Seguro que quieres comenzar este objetivo?</p>
-            <div className="flex gap-2">
-              <button type="button" autoFocus className="boton-suave flex-1" onClick={() => setConfirmando(false)}>No</button>
-              <button type="button" className="boton-primario flex-1" onClick={comenzar}>Sí, comenzar</button>
-            </div>
-          </div>
-        </div>
-      )}
     </li>
   );
 }
