@@ -5,6 +5,7 @@ import { useRef, useState } from "react";
 import { ConfirmarEnLinea } from "@/components/ConfirmarEnLinea";
 import { Avatar } from "@/components/ui";
 import { api, cx } from "@/lib/cliente";
+import { NombreEditable } from "./NombreEditable";
 import { Aviso, AvisoFila, Cargando, fechaHora, useAccion, useDatos, type Yo } from "./comun";
 
 interface Admin {
@@ -103,13 +104,17 @@ export default function Administradores({ yo }: { yo: Yo }) {
                 return (
                   <tr key={a.id} className={cx(!a.activo && "opacity-60")}>
                     <td>
-                      <span className="flex items-center gap-2.5">
+                      <span className="flex items-start gap-2.5">
                         <Avatar nombre={a.nombre} tamano={36} />
                         <span>
-                          <span className="block font-semibold text-tinta">
-                            {a.nombre}
+                          <NombreEditable
+                            nombre={a.nombre}
+                            ocupado={ocupado === a.id}
+                            deshabilitado={ocupado !== null}
+                            onGuardar={(n) => patch(a, { nombre: n }, `Nombre cambiado a ${n.trim()}.`)}
+                          >
                             {soyYo && <span className="ml-1 font-normal text-tinta-3">(tú)</span>}
-                          </span>
+                          </NombreEditable>
                           <span className="block text-xs text-tinta-3">{a.email}</span>
                         </span>
                       </span>

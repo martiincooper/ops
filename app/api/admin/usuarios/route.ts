@@ -32,7 +32,11 @@ export const POST = manejar(async (req: NextRequest) => {
   const { u, empresa, db } = await contexto(req, ["admin"]);
   const datos = await leerJson(req, esquemaUsuarioNuevo);
   // El dominio del email decide la empresa al ingresar: debe coincidir con la empresa elegida.
-  if (empresaPorEmail(datos.email)?.clave !== empresa.clave) {
+  const deEmail = empresaPorEmail(datos.email);
+  if (deEmail && deEmail.clave !== empresa.clave) {
+    throw new HttpError(400, `Ese email es de ${deEmail.nombre}: cambia la empresa arriba`);
+  }
+  if (deEmail?.clave !== empresa.clave) {
     throw new HttpError(400, `El email debe ser de ${empresa.dominios.map((d) => "@" + d).join(" o ")}`);
   }
   const enUso = emailEnUso(datos.email);
