@@ -18,7 +18,7 @@ import { FOTO_MAX_BYTES } from "../lib/chat/adjuntos";
 import { archivoDelError, planificarAdjuntos, textoQuedan } from "../lib/chat/cupo";
 import { ErrorGasto, crearGasto, editarGasto, eliminarGasto, necesitaTipoCambio, recalcularReparto } from "../lib/gastos";
 import { AVISO_PROYECTOS_POR_ETAPA, type EstadoProyecto, leerEtapas, registrarCambioEtapa } from "../lib/etapas";
-import { borradorCompleto, mesesDelRango, tocarDia } from "../lib/calendario";
+import { borradorCambio, borradorCompleto, etiquetaDia, INICIAL_DIA, mesesDelRango, tocarDia } from "../lib/calendario";
 import { ErrorGantt, objetivoAtrasado, faseObjetivo, objetivosEntregados, anteriorPendiente, cartaStandup, cerrarObjetivo, comenzarObjetivo, marcarSubtarea, cambiarBloqueoSubtarea, borrarSubtareaAdmin, cambiarSubtareaAdmin, crearSubtareaAdmin, borrarObjetivo, cambiarObjetivo as cambiarObjetivoGantt, borrarSubtarea, cambiarSubtarea, colorDeUsuario, crearSubtarea, objetivosDePersona, resumenObjetivos, validarSubtarea, COLORES_PERSONA, asignarColor, colorParaNuevoUsuario, crearObjetivo, diasHabilesEntre, feriadosEntre, leerObjetivos, ventana } from "../lib/gantt";
 import { errorDeHito, leerHitos } from "../lib/hitos";
 import { esquemaHito } from "../lib/esquemas";
@@ -396,6 +396,20 @@ async function main() {
     cambiarObjetivoGantt(g, id, { ...base, nombre: "Nuevo", personas: ["u2"], fecha_termino: "2026-12-10" }, "x");
     assert.deepEqual(leerObjetivos(g, "2026-12-07")[0].personas, ["u2"]);
     assert.equal(msg(() => cambiarObjetivoGantt(g, "nada", base, "x")), "Objetivo no encontrado");
+  });
+
+  await prueba("cabecera de días: iniciales sin repetir, tooltip con feriado y «Guardar cambios» solo si hay cambio", () => {
+    assert.equal(new Set(INICIAL_DIA).size, 7);
+    assert.equal(INICIAL_DIA[2], "M");
+    assert.equal(INICIAL_DIA[3], "X");
+    assert.equal(etiquetaDia("2026-12-08", "Inmaculada Concepción"), "mar 8 · Feriado: Inmaculada Concepción");
+    assert.equal(etiquetaDia("2026-12-12", undefined), "sáb 12 · Fin de semana");
+    assert.equal(etiquetaDia("2026-12-09", undefined), "mié 9");
+    const o = { nombre: "Cablear", inicio: "2026-12-01", fin: "2026-12-04" };
+    assert.equal(borradorCambio({ ...o }, o), false);
+    assert.equal(borradorCambio({ ...o, nombre: " Cablear " }, o), false);
+    assert.equal(borradorCambio({ ...o, nombre: "Cablear 2" }, o), true);
+    assert.equal(borradorCambio({ ...o, fin: "2026-12-05" }, o), true);
   });
 
   await prueba("calendario de subtareas: tocarDia fija inicio, término, corrige y reinicia", () => {
