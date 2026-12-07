@@ -1878,18 +1878,30 @@ async function main() {
   });
   await prueba("repos (#31): con una conversación abierta con mensajes, cambiar/quitar el repositorio y archivar dan 409; cerrarla los desbloquea", async () => {
     const d = dbControl();
+    d.prepare("UPDATE chat_modulos SET repo = NULL, repo_verificado_en = NULL WHERE clave <> 'c-legal'").run(); // la fijación compartida da el mismo repo a todas; ahora es de una sola sala (#109)
     manejar = () => repoFalso();
     enviarMensaje(d, "c-legal", ana, "hola", t0);
     const es409 = (e: ErrorModulo) => e.status === 409;
-    await assert.rejects(() => guardar(d, "c-legal", {}, "dueno/otro"), es409);
+    await assert.rejects(() => guardar(d, "c-legal", {}, "dueno/otro-109"), es409);
     await assert.rejects(() => guardar(d, "c-legal", {}, ""), es409);
     assert.throws(() => archivarModulo(d, "c-legal", true), es409);
     assert.equal(moduloPorClave(d, "c-legal")?.repo, "dueno/repo"); // nada cambió
     await guardar(d, "c-legal", { descripcion: "x" }, "dueno/repo"); // el mismo repositorio no se bloquea
     assert.equal(cerrarConversacion(d, "c-legal", mas(1)), true);
     assert.equal(cerrarConversacion(d, "c-legal", mas(1)), false);
-    assert.equal((await guardar(d, "c-legal", {}, "dueno/otro")).sala.repo, "dueno/otro");
+    assert.equal((await guardar(d, "c-legal", {}, "dueno/otro-109")).sala.repo, "dueno/otro-109");
     assert.equal(archivarModulo(d, "c-legal", true).archivado, true);
+  });
+  await prueba("rooms (#109): guardarSala rechaza con 409 un repositorio de otra sala (cualquier mayúscula) al crear y al editar", async () => {
+    const d = dbControl();
+    manejar = () => repoFalso();
+    d.prepare("UPDATE chat_modulos SET repo = NULL, repo_verificado_en = NULL").run();
+    await guardar(d, "c-legal", {}, "dueno/uno");
+    const es409 = (e: ErrorModulo) => e.status === 409 && e.message === "Ese repositorio ya es el de otra sala";
+    await assert.rejects(() => guardar(d, "c-lidera", {}, "DUENO/Uno"), es409);
+    await assert.rejects(() => guardarSala(d, cfgFalso, null, { nombre: "Otra 109" }, "https://github.com/dueno/uno.git", sinEspera), es409);
+    assert.equal(moduloPorClave(d, "otra-109"), undefined);
+    assert.equal((await guardar(d, "c-legal", {}, "dueno/UNO")).sala.clave, "c-legal"); // la propia sala sí
   });
   await prueba("repos (#31): salud del token para el panel: válido, de otra cuenta, inválido o sin configurar", async () => {
     manejar = () => ({ status: 200 });
