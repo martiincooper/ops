@@ -35,6 +35,8 @@ interface Objetivo {
   fecha_termino: string;
   personas: string[];
   atraso_dias: number;
+  atrasado: boolean;
+  fase: "plan" | "curso" | "cerrado";
   subtareas: Subtarea[];
 }
 
@@ -220,6 +222,7 @@ export default function Standup({ empresa, alcance }: { empresa: string; alcance
                           <p className="mt-0.5 text-xs text-tinta-2">
                             {rango(o)} · <Estado o={o} />
                           </p>
+                          <FasePildora fase={o.fase} />
                           <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1">
                             {o.personas.map((id) => {
                               const p = porId.get(id);
@@ -472,7 +475,7 @@ function Cabecera({ datos }: { datos: Datos }) {
 /** Barra del objetivo recortada a la ventana; sin barra si queda fuera. */
 function Barra({ o, datos }: { o: Objetivo; datos: Datos }) {
   if (o.fecha_termino < datos.desde || o.fecha_inicio > datos.hasta)
-    return <p className="px-3 py-2 text-xs text-tinta-2">Fuera de estas fechas</p>;
+    return <p className="px-3 py-2 text-xs text-tinta-2">Fuera de estas fechas · {rango(o)}</p>;
   const dias = diasDe(datos.desde);
   const ini = o.fecha_inicio < datos.desde ? 0 : dias.indexOf(o.fecha_inicio);
   const fin = o.fecha_termino > datos.hasta ? DIAS_VENTANA - 1 : dias.indexOf(o.fecha_termino);
@@ -601,6 +604,7 @@ function FilaSubtarea({
             aria-checked={x.hecha}
             aria-label={x.hecha ? `Desmarcar «${x.nombre}»` : `Marcar «${x.nombre}» como entregada`}
             title={enPlan && !x.hecha ? "Aún no comienza este objetivo" : undefined}
+            aria-describedby={enPlan && !x.hecha ? `razon-${x.id}` : undefined}
             disabled={ocupado || (enPlan && !x.hecha)}
             onClick={() => patch({ hecha: !x.hecha })}
             className={cx(
@@ -629,6 +633,11 @@ function FilaSubtarea({
                 <span title={x.nombre} className={cx("truncate font-medium", x.hecha && "text-tinta-2 line-through")}>{x.nombre}</span>
               </span>
               <span className={cx("block text-xs", d.tarde ? "font-semibold text-error-tinta" : "text-tinta-2")}>{d.texto}</span>
+              {enPlan && !x.hecha && (
+                <span id={`razon-${x.id}`} className="block text-xs text-tinta-2">
+                  Aún no comienza: lo inicia {persona?.nombre.split(" ")[0] ?? "la persona"}
+                </span>
+              )}
               {x.bloqueo && !x.hecha && <span className="block text-xs text-error-tinta">Bloqueo: {x.bloqueo}</span>}
             </span>
             {x.nota && (
@@ -816,11 +825,24 @@ function DialogoSubtarea({
   );
 }
 
+const FASES = {
+  plan: { texto: "Planificado · lo inicia la persona", clase: "bg-suave text-tinta-2" },
+  curso: { texto: "En curso", clase: "bg-marca/10 text-marca-tinta" },
+  cerrado: { texto: "Cerrado", clase: "bg-suave text-ok-tinta" },
+} as const;
+
+/** Fase del objetivo; explica por qué las casillas de sus subtareas están desactivadas mientras no comienza. */
+function FasePildora({ fase }: { fase: Objetivo["fase"] }) {
+  const f = FASES[fase];
+  return <span className={cx("mt-1 inline-block rounded-full px-2.5 py-0.5 text-xs font-semibold", f.clase)}>{f.texto}</span>;
+}
+
 function Estado({ o }: { o: Objetivo }) {
-  if (o.atraso_dias > 0)
+  if (o.atrasado)
     return (
       <span className="font-bold text-error-tinta">
-        Atrasado {o.atraso_dias} {o.atraso_dias === 1 ? "día hábil" : "días hábiles"}
+        {o.atraso_dias > 0 ? `Atrasado ${o.atraso_dias} ${o.atraso_dias === 1 ? "día hábil" : "días hábiles"}` : "Atrasado"}
+        {o.subtareas.length === 0 && " · sin subtareas"}
       </span>
     );
   if (o.subtareas.length === 0) return <span className="font-semibold text-tinta-2">Aún sin subtareas</span>;

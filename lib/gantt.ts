@@ -94,7 +94,26 @@ export interface Objetivo {
   fecha_termino: string;
   personas: string[];
   atraso_dias: number;
+  atrasado: boolean;
+  fase: FaseObjetivo;
   subtareas: SubtareaAdmin[];
+}
+
+export type FaseObjetivo = "plan" | "curso" | "cerrado";
+
+/**
+ * Regla única del atraso de un objetivo (fila y KPI «Objetivos atrasados»): su término ya pasó y no está entregado,
+ * es decir, no tiene subtareas o le queda alguna sin hacer. Con todo entregado no está atrasado.
+ */
+export function objetivoAtrasado(fecha_termino: string, hoy: string, subtareas: { hecha: boolean }[]): boolean {
+  if (fecha_termino >= hoy) return false;
+  return subtareas.length === 0 || subtareas.some((s) => !s.hecha);
+}
+
+/** Fase del objetivo según sus personas: sin personas o todas en plan → plan; todas cerradas → cerrado; si no, en curso. */
+export function faseObjetivo(fases: FaseObjetivo[]): FaseObjetivo {
+  if (fases.length === 0 || fases.every((f) => f === "plan")) return "plan";
+  return fases.every((f) => f === "cerrado") ? "cerrado" : "curso";
 }
 
 function validar(db: DB, e: EntradaObjetivo): { nombre: string; personas: string[] } {
@@ -155,17 +174,19 @@ export function borrarObjetivo(db: DB, id: string): void {
   if (!db.prepare("DELETE FROM objetivos WHERE id = ?").run(id).changes) throw new ErrorGantt(404, "Objetivo no encontrado");
 }
 
-/** Objetivos con sus personas (ids), por fecha de inicio. Atrasado: término pasado y alguna subtarea sin hacer. */
+/**
+ * Objetivos con sus personas (ids), por fecha de inicio. Con ventana: los que la tocan, más los que tienen trabajo
+ * atrasado (alguna subtarea sin hacer con término pasado): lo futuro no se cuela en una ventana pasada.
+ */
 export function leerObjetivos(db: DB, hoy: string, v?: { desde: string; hasta: string }): Objetivo[] {
-  // Con ventana: los que la tocan, más los que tienen alguna subtarea sin hacer (el trabajo atrasado no desaparece).
   const filas = db
     .prepare(
       `SELECT id, nombre, fecha_inicio, fecha_termino FROM objetivos
        WHERE @desde IS NULL OR (fecha_inicio <= @hasta AND fecha_termino >= @desde)
-          OR EXISTS (SELECT 1 FROM subtareas s WHERE s.objetivo_id = objetivos.id AND s.hecha_en IS NULL)
+          OR EXISTS (SELECT 1 FROM subtareas s WHERE s.objetivo_id = objetivos.id AND s.hecha_en IS NULL AND s.fecha_termino < @hoy)
        ORDER BY fecha_inicio, fecha_termino, creado_en, id`,
     )
-    .all({ desde: v?.desde ?? null, hasta: v?.hasta ?? null }) as Omit<Objetivo, "personas" | "atraso_dias" | "subtareas">[];
+    .all({ desde: v?.desde ?? null, hasta: v?.hasta ?? null, hoy }) as Pick<Objetivo, "id" | "nombre" | "fecha_inicio" | "fecha_termino">[];
   const personas = new Map<string, string[]>();
   for (const p of db
     .prepare(
@@ -176,18 +197,24 @@ export function leerObjetivos(db: DB, hoy: string, v?: { desde: string; hasta: s
     if (l) l.push(p.usuario_id);
     else personas.set(p.objetivo_id, [p.usuario_id]);
   }
-  const conPendientes = new Set(
-    (db.prepare("SELECT DISTINCT objetivo_id FROM subtareas WHERE hecha_en IS NULL").all() as { objetivo_id: string }[]).map((r) => r.objetivo_id),
-  );
-  const atrasados = filas.filter((o) => o.fecha_termino < hoy && conPendientes.has(o.id));
+  const fases = new Map<string, FaseObjetivo[]>();
+  for (const f of db.prepare("SELECT objetivo_id, fase FROM objetivo_personas").all() as { objetivo_id: string; fase: FaseObjetivo }[]) {
+    const l = fases.get(f.objetivo_id);
+    if (l) l.push(f.fase);
+    else fases.set(f.objetivo_id, [f.fase]);
+  }
+  const subs = leerSubtareasAdmin(db, hoy);
+  const atrasados = filas.filter((o) => objetivoAtrasado(o.fecha_termino, hoy, subs.get(o.id) ?? []));
   const feriados = new Set(
     atrasados.length ? feriadosEntre(db, atrasados.reduce((m, o) => (o.fecha_termino < m ? o.fecha_termino : m), hoy), hoy).map((f) => f.fecha) : [],
   );
-  const subs = leerSubtareasAdmin(db, hoy);
+  const tarde = new Set(atrasados.map((o) => o.id));
   return filas.map((o) => ({
     ...o,
     personas: personas.get(o.id) ?? [],
-    atraso_dias: o.fecha_termino < hoy && conPendientes.has(o.id) ? diasHabilesEntre(o.fecha_termino, hoy, feriados) : 0,
+    atrasado: tarde.has(o.id),
+    atraso_dias: tarde.has(o.id) ? diasHabilesEntre(o.fecha_termino, hoy, feriados) : 0,
+    fase: faseObjetivo(fases.get(o.id) ?? []),
     subtareas: subs.get(o.id) ?? [],
   }));
 }
@@ -684,7 +711,7 @@ export function cartaStandup(db: DB, hoy: string, v: { desde: string; hasta: str
   const unicos = (xs: string[]) => [...new Set(xs)];
   const personasTarde = unicos(tarde.map((s) => nombres.get(s.usuario_id) ?? "").filter(Boolean));
   const bloqueados = equipo.filter((p) => p.bloqueo).map((p) => p.nombre);
-  const objAtrasados = todos.filter((o) => o.fecha_termino < hoy && o.subtareas.some((s) => !s.hecha)).map((o) => o.nombre);
+  const objAtrasados = todos.filter((o) => objetivoAtrasado(o.fecha_termino, hoy, o.subtareas)).map((o) => o.nombre);
   const ausentes = equipo.filter((p) => p.ausente);
   const kpis: KpisGantt = {
     ausentes: { cantidad: ausentes.length, detalle: ausentes.map((p) => ({ nombre: p.nombre, motivo: p.ausente!.motivo })) },
