@@ -363,6 +363,19 @@ async function main() {
     assert.equal(fin.costo.total_clp - fin.costo.por_validar_clp, 43435); // aprobado
     assert.equal((await ggD.cliente.pedir("/api/exec")).datos.costo.total_clp, 43435); // la compra de Dora, separada
   });
+  await prueba("«Volver a pendiente» conserva el último motivo de rechazo y quién rechazó", async () => {
+    const patch = (json) => admin.pedir(q(`/api/admin/gastos/${anaGastoId}`, A), { metodo: "PATCH", json });
+    const ver = async () => (await admin.pedir(q("/api/admin/gastos", A, "&alcance=todos&estado=todos"))).datos.gastos.find((x) => x.id === anaGastoId);
+    assert.equal((await patch({ estado: "rechazado", observacion: "Sin factura" })).status, 200);
+    assert.equal((await patch({ estado: "pendiente" })).status, 200);
+    const g = await ver();
+    assert.equal(g.estado, "pendiente");
+    assert.equal(g.rechazo_motivo, "Sin factura");
+    assert.ok(g.rechazo_por_nombre);
+    assert.equal(g.validado_por_nombre, null);
+    assert.equal((await patch({ estado: "aprobado" })).status, 200);
+    assert.equal((await ver()).rechazo_motivo, "Sin factura");
+  });
   await prueba("estado de pago: por defecto comprada; la persona y la jefatura lo cambian; filtro y grupos de gerencia", async () => {
     const propias = (await ana.cliente.pedir("/api/gastos")).datos.gastos;
     assert.ok(propias.every((g) => g.estado_pago === "comprada"));
