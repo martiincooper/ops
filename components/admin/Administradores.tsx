@@ -72,11 +72,11 @@ export default function Administradores({ yo }: { yo: Yo }) {
       >
         <div>
           <label htmlFor="a-email" className="etiqueta">Email (cualquier dominio)</label>
-          <input id="a-email" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="nombre@dominio.com" className="campo text-sm" />
+          <input id="a-email" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="nombre@dominio.com" className="campo text-base sm:text-sm" />
         </div>
         <div>
           <label htmlFor="a-nombre" className="etiqueta">Nombre</label>
-          <input id="a-nombre" required value={nombre} onChange={(e) => setNombre(e.target.value)} placeholder="Nombre Apellido" className="campo text-sm" />
+          <input id="a-nombre" required value={nombre} onChange={(e) => setNombre(e.target.value)} placeholder="Nombre Apellido" className="campo text-base sm:text-sm" />
         </div>
         <button type="submit" disabled={ocupado !== null} className="boton h-[50px] px-5">
           {ocupado === "nuevo" ? <LoaderCircle size={14} className="animate-spin" /> : <UserPlus size={14} />} Agregar administrador
@@ -86,15 +86,15 @@ export default function Administradores({ yo }: { yo: Yo }) {
       <Aviso aviso={aviso} />
       <Cargando cargando={cargando && !datos} error={error} />
       {admins.length > 0 && (
-        <div className="tarjeta overflow-x-auto">
-          <table className="tabla">
+        <div className="tarjeta relative overflow-x-auto @container">
+          <table className="tabla tabla-tarjetas md:[&_td]:px-2.5 md:[&_th]:px-2.5 [&_th]:whitespace-nowrap">
             <thead>
               <tr>
                 <th>Administrador</th>
                 <th>Estado</th>
                 <th className="text-right">Supervisados</th>
                 <th>Último acceso</th>
-                <th className="text-right">Acciones</th>
+                <th className="bg-superficie text-right md:sticky md:right-0">Acciones</th>
               </tr>
             </thead>
             <tbody>
@@ -115,22 +115,22 @@ export default function Administradores({ yo }: { yo: Yo }) {
                           >
                             {soyYo && <span className="ml-1 font-normal text-tinta-3">(tú)</span>}
                           </NombreEditable>
-                          <span className="block text-xs text-tinta-3">{a.email}</span>
+                          <span className="block text-xs text-tinta-3 [overflow-wrap:anywhere]">{a.email}</span>
                         </span>
                       </span>
                     </td>
-                    <td>
+                    <td data-etiqueta="Estado">
                       <span className={cx("chip", est.clase)}>
                         {est.texto === "Bloqueado" && <Lock size={10} />}
                         {est.texto}
                       </span>
                     </td>
-                    <td className="text-right text-tinta-2">{a.supervisados}</td>
-                    <td className="text-tinta-3">{fechaHora(a.ultimo_acceso)}</td>
-                    <td>
+                    <td data-etiqueta="Supervisados" className="text-tinta-2 md:text-right">{a.supervisados}</td>
+                    <td data-etiqueta="Último acceso" className="whitespace-nowrap text-tinta-3">{fechaHora(a.ultimo_acceso)}</td>
+                    <td className="bg-superficie md:sticky md:right-0 md:shadow-[-8px_0_8px_-8px_rgb(0_0_0/0.12)]">
                       {soyYo && <p className="text-right text-xs text-tinta-3">No puedes desactivarte ni eliminarte</p>}
                       {!soyYo && (
-                        <div className="flex flex-wrap items-center justify-end gap-2">
+                        <div className="flex flex-wrap items-center gap-2 md:max-w-36 md:justify-end">
                           {ocupado === a.id && <LoaderCircle size={14} className="mr-1 animate-spin text-tinta-3" />}
                           {a.activo ? (
                             <>

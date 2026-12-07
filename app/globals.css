@@ -241,6 +241,36 @@
   }
 }
 
+/* Debajo de md, la tabla se lee como tarjetas apiladas; cada celda con data-etiqueta muestra su título. */
+@media (max-width: 47.999rem) {
+  .tabla-tarjetas,
+  .tabla-tarjetas tbody,
+  .tabla-tarjetas tr,
+  .tabla-tarjetas td {
+    display: block;
+  }
+  .tabla-tarjetas thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .tabla-tarjetas tr {
+    padding: 0.75rem 1rem;
+  }
+  .tabla-tarjetas td {
+    padding: 0.375rem 0;
+  }
+  .tabla-tarjetas td[data-etiqueta]::before {
+    content: attr(data-etiqueta);
+    display: block;
+    margin-bottom: 0.125rem;
+    font-size: 0.75rem;
+    color: var(--color-tinta-3);
+  }
+}
+
 /* Markdown renderizado (documentos de los módulos propuestos) */
 .markdown {
   @apply text-sm leading-relaxed text-tinta-2;

@@ -95,7 +95,7 @@ function EditorEtapas({ p, empresa, hoy, onGuardado, onEnviar, onCerrar }: { p: 
                 max={i === 0 ? undefined : hoy}
                 value={fechas[i]}
                 onChange={(ev) => setFechas((f) => f.map((x, j) => (j === i ? ev.target.value : x)))}
-                className="campo py-2 text-sm"
+                className="campo py-2 text-base sm:text-sm"
               />
             </li>
           ))}
@@ -104,11 +104,11 @@ function EditorEtapas({ p, empresa, hoy, onGuardado, onEnviar, onCerrar }: { p: 
       {error && <p className="mt-3 rounded-2xl bg-error-fondo px-4 py-2 text-sm text-error-tinta">{error}</p>}
       <div className="mt-3 flex items-center gap-2">
         {p.etapas.length > 0 && (
-          <button type="button" onClick={guardar} disabled={ocupado} className="boton">
+          <button type="button" onClick={guardar} disabled={ocupado} className="boton max-sm:min-h-11">
             {ocupado && <LoaderCircle size={14} className="animate-spin" />} Guardar fechas
           </button>
         )}
-        <button type="button" onClick={onCerrar} className="boton-texto">Cerrar</button>
+        <button type="button" onClick={onCerrar} className="boton-texto max-sm:min-h-11">Cerrar</button>
       </div>
     </div>
   );
@@ -233,30 +233,30 @@ function EditorHitos({ p, empresa, hoy, onCambio, onEnviar, onCerrar }: { p: Pro
         <p className="text-sm font-semibold text-tinta md:col-span-3">{editando === null ? "Agregar un hito" : "Editar hito"}</p>
         <div>
           <label htmlFor={id("titulo")} className="etiqueta">Título</label>
-          <input id={id("titulo")} required maxLength={120} value={titulo} onChange={(e) => setTitulo(e.target.value)} placeholder="Primer prototipo funcionando" className="campo bg-superficie text-sm" />
+          <input id={id("titulo")} required maxLength={120} value={titulo} onChange={(e) => setTitulo(e.target.value)} placeholder="Primer prototipo funcionando" className="campo bg-superficie text-base sm:text-sm" />
         </div>
         <div>
           <label htmlFor={id("fecha")} className="etiqueta">Fecha</label>
-          <input id={id("fecha")} type="date" required min={p.fecha_inicio} max={hoy} value={fecha} onChange={(e) => setFecha(e.target.value)} className="campo bg-superficie text-sm" />
+          <input id={id("fecha")} type="date" required min={p.fecha_inicio} max={hoy} value={fecha} onChange={(e) => setFecha(e.target.value)} className="campo bg-superficie text-base sm:text-sm" />
         </div>
         <div>
           <label htmlFor={id("etapa")} className="etiqueta">Etapa</label>
-          <select id={id("etapa")} required value={etapa} onChange={(e) => setEtapa(e.target.value as EtapaHito)} className="campo bg-superficie text-sm">
+          <select id={id("etapa")} required value={etapa} onChange={(e) => setEtapa(e.target.value as EtapaHito)} className="campo bg-superficie text-base sm:text-sm">
             {etapa === "" && <option value="">Elige una etapa</option>}
             {ETAPAS_HITO.map((et) => <option key={et} value={et}>{NOMBRE[et]}</option>)}
           </select>
         </div>
         <div className="md:col-span-3">
           <label htmlFor={id("detalle")} className="etiqueta">Detalle (opcional)</label>
-          <textarea id={id("detalle")} rows={2} maxLength={1000} value={detalle} onChange={(e) => setDetalle(e.target.value)} className="campo bg-superficie text-sm" />
+          <textarea id={id("detalle")} rows={2} maxLength={1000} value={detalle} onChange={(e) => setDetalle(e.target.value)} className="campo bg-superficie text-base sm:text-sm" />
         </div>
         {error && <p className="rounded-2xl bg-error-fondo px-4 py-2 text-sm text-error-tinta md:col-span-3">{error}</p>}
         <div className="flex items-center gap-2 md:col-span-3">
-          <button type="submit" disabled={ocupado || !titulo.trim() || !etapa} className="boton">
+          <button type="submit" disabled={ocupado || !titulo.trim() || !etapa} className="boton max-sm:min-h-11">
             {ocupado && <LoaderCircle size={14} className="animate-spin" />} {editando === null ? "Agregar hito" : "Guardar hito"}
           </button>
-          {editando !== null && <button type="button" onClick={limpiar} className="boton-texto">Cancelar edición</button>}
-          <button type="button" onClick={onCerrar} className="boton-texto">Cerrar</button>
+          {editando !== null && <button type="button" onClick={limpiar} className="boton-texto max-sm:min-h-11">Cancelar edición</button>}
+          <button type="button" onClick={onCerrar} className="boton-texto max-sm:min-h-11">Cerrar</button>
         </div>
       </form>
     </div>
@@ -343,11 +343,11 @@ function EditorProyecto({ p, empresa, onGuardado, onEnviar, onCerrar }: { p: Pro
       <div className="grid gap-3 md:grid-cols-3 xl:grid-cols-[1.2fr_2fr_1.2fr_1fr_1fr]">
         <div>
           <label htmlFor={id("codigo")} className="etiqueta">Código</label>
-          <input id={id("codigo")} required value={codigo} onChange={(e) => setCodigo(e.target.value.toUpperCase())} className="campo bg-superficie font-mono text-sm" />
+          <input id={id("codigo")} required value={codigo} onChange={(e) => setCodigo(e.target.value.toUpperCase())} className="campo bg-superficie font-mono text-base sm:text-sm" />
         </div>
         <div>
           <label htmlFor={id("nombre")} className="etiqueta">Nombre</label>
-          <input id={id("nombre")} required maxLength={120} value={nombre} onChange={(e) => setNombre(e.target.value)} className="campo bg-superficie text-sm" />
+          <input id={id("nombre")} required maxLength={120} value={nombre} onChange={(e) => setNombre(e.target.value)} className="campo bg-superficie text-base sm:text-sm" />
         </div>
         <div>
           <label htmlFor={id("bom")} className="etiqueta">Costo estimado BOM (CLP)</label>
@@ -355,19 +355,19 @@ function EditorProyecto({ p, empresa, onGuardado, onEnviar, onCerrar }: { p: Pro
         </div>
         <div>
           <label htmlFor={id("inicio")} className="etiqueta">Inicio</label>
-          <input id={id("inicio")} type="date" required max={entrega} value={inicio} onChange={(e) => setInicio(e.target.value)} className="campo bg-superficie text-sm" />
+          <input id={id("inicio")} type="date" required max={entrega} value={inicio} onChange={(e) => setInicio(e.target.value)} className="campo bg-superficie text-base sm:text-sm" />
         </div>
         <div>
           <label htmlFor={id("entrega")} className="etiqueta">Entrega estimada</label>
-          <input id={id("entrega")} type="date" required min={inicio} value={entrega} onChange={(e) => setEntrega(e.target.value)} className="campo bg-superficie text-sm" />
+          <input id={id("entrega")} type="date" required min={inicio} value={entrega} onChange={(e) => setEntrega(e.target.value)} className="campo bg-superficie text-base sm:text-sm" />
         </div>
       </div>
       {error && <p className="mt-3 rounded-2xl bg-error-fondo px-4 py-2 text-sm text-error-tinta">{error}</p>}
       <div className="mt-3 flex items-center gap-2">
-        <button type="submit" disabled={ocupado || !hayCambios} className="boton">
+        <button type="submit" disabled={ocupado || !hayCambios} className="boton max-sm:min-h-11">
           {ocupado && <LoaderCircle size={14} className="animate-spin" />} Guardar cambios
         </button>
-        <button type="button" onClick={onCerrar} className="boton-texto">Cancelar</button>
+        <button type="button" onClick={onCerrar} className="boton-texto max-sm:min-h-11">Cancelar</button>
       </div>
     </form>
   );
@@ -419,11 +419,11 @@ export default function Proyectos({ empresa, hoy }: { empresa: EmpresaPublica; h
       >
         <div>
           <label htmlFor="p-codigo" className="etiqueta">Código</label>
-          <input id="p-codigo" required value={codigo} onChange={(e) => setCodigo(e.target.value.toUpperCase())} placeholder="AET-SEN-01" className="campo font-mono text-sm" />
+          <input id="p-codigo" required value={codigo} onChange={(e) => setCodigo(e.target.value.toUpperCase())} placeholder="AET-SEN-01" className="campo font-mono text-base sm:text-sm" />
         </div>
         <div>
           <label htmlFor="p-nombre" className="etiqueta">Nombre</label>
-          <input id="p-nombre" required value={nombre} onChange={(e) => setNombre(e.target.value)} placeholder="Sensor IoT v2.1" className="campo text-sm" />
+          <input id="p-nombre" required value={nombre} onChange={(e) => setNombre(e.target.value)} placeholder="Sensor IoT v2.1" className="campo text-base sm:text-sm" />
         </div>
         <div>
           <label htmlFor="p-presupuesto" className="etiqueta">Costo estimado BOM (CLP)</label>
@@ -431,11 +431,11 @@ export default function Proyectos({ empresa, hoy }: { empresa: EmpresaPublica; h
         </div>
         <div>
           <label htmlFor="p-inicio" className="etiqueta">Inicio</label>
-          <input id="p-inicio" type="date" required value={inicio} onChange={(e) => setInicio(e.target.value)} className="campo text-sm" />
+          <input id="p-inicio" type="date" required value={inicio} onChange={(e) => setInicio(e.target.value)} className="campo text-base sm:text-sm" />
         </div>
         <div>
           <label htmlFor="p-entrega" className="etiqueta">Entrega estimada</label>
-          <input id="p-entrega" type="date" required min={inicio} value={entrega} onChange={(e) => setEntrega(e.target.value)} className="campo text-sm" />
+          <input id="p-entrega" type="date" required min={inicio} value={entrega} onChange={(e) => setEntrega(e.target.value)} className="campo text-base sm:text-sm" />
         </div>
         <button type="submit" disabled={ocupado !== null} className="boton h-[50px] px-5">
           {ocupado === "nuevo" && <LoaderCircle size={14} className="animate-spin" />} Crear
@@ -445,8 +445,8 @@ export default function Proyectos({ empresa, hoy }: { empresa: EmpresaPublica; h
       <Aviso aviso={aviso} />
       <Cargando cargando={cargando && !datos} error={error} />
       {datos && (
-        <div className="tarjeta overflow-x-auto">
-          <table className="tabla">
+        <div className="tarjeta relative overflow-x-auto @container">
+          <table className="tabla tabla-tarjetas md:[&_td]:px-2.5 md:[&_th]:px-2.5 [&_th]:whitespace-nowrap">
             <thead>
               <tr>
                 <th>Código</th>
@@ -455,7 +455,7 @@ export default function Proyectos({ empresa, hoy }: { empresa: EmpresaPublica; h
                 <th>Inicio</th>
                 <th>Entrega estimada</th>
                 <th>Estado</th>
-                <th />
+                <th className="bg-superficie md:sticky md:right-0"><span className="sr-only">Acciones</span></th>
               </tr>
             </thead>
             <tbody>
@@ -469,11 +469,11 @@ export default function Proyectos({ empresa, hoy }: { empresa: EmpresaPublica; h
               {proyectos.map((p) => (
                 <Fragment key={p.id}>
                 <tr>
-                  <td className="font-mono font-semibold text-marca-tinta">{p.codigo}</td>
+                  <td className="whitespace-nowrap font-mono font-semibold text-marca-tinta">{p.codigo}</td>
                   <td className="font-medium text-tinta">{p.nombre}</td>
-                  <td className="text-right text-tinta-2">{clp(p.presupuesto_clp)}</td>
-                  <td className="text-tinta-3">{p.fecha_inicio}</td>
-                  <td>
+                  <td data-etiqueta="Costo estimado BOM" className="whitespace-nowrap text-tinta-2 md:text-right">{clp(p.presupuesto_clp)}</td>
+                  <td data-etiqueta="Inicio" className="whitespace-nowrap text-tinta-3">{p.fecha_inicio}</td>
+                  <td data-etiqueta="Entrega estimada">
                     {p.fecha_entrega_objetivo < hoy && !["entregado", "pausado"].includes(p.estado) ? (
                       <span className="inline-flex items-center gap-1.5 whitespace-nowrap font-semibold text-error-tinta">
                         <AlertTriangle size={14} aria-hidden /> {p.fecha_entrega_objetivo}
@@ -483,7 +483,7 @@ export default function Proyectos({ empresa, hoy }: { empresa: EmpresaPublica; h
                       <span className="text-tinta-3">{p.fecha_entrega_objetivo}</span>
                     )}
                   </td>
-                  <td>
+                  <td data-etiqueta="Estado">
                     <select
                       aria-label={`Estado de ${p.codigo}`}
                       value={p.estado}
@@ -496,16 +496,15 @@ export default function Proyectos({ empresa, hoy }: { empresa: EmpresaPublica; h
                           return `${p.codigo}: ${NOMBRE[nuevo]}.`;
                         });
                       }}
-                      className="rounded-full border-0 bg-suave px-3 py-1.5 capitalize text-tinta"
-                      style={{ fontSize: 12 }}
+                      className="min-h-11 rounded-full border-0 bg-suave px-3 py-1.5 text-base capitalize text-tinta sm:min-h-0 sm:text-sm"
                     >
                       {ESTADOS.map((s) => <option key={s} value={s}>{s}</option>)}
                     </select>
                     {p.etapas.length > 0 && (
-                      <span className="mt-1 block pl-3 text-xs text-tinta-3">desde {p.etapas[p.etapas.length - 1].desde}</span>
+                      <span className="mt-1 block whitespace-nowrap pl-3 text-xs text-tinta-3">desde {p.etapas[p.etapas.length - 1].desde}</span>
                     )}
                   </td>
-                  <td className="whitespace-nowrap text-right">
+                  <td className="bg-superficie md:sticky md:right-0 md:max-w-56 md:text-right md:shadow-[-8px_0_8px_-8px_rgb(0_0_0/0.12)]">
                     {(["editar", "etapas", "hitos"] as const).map((modo) => {
                       const activo = abierto?.id === p.id && abierto.modo === modo;
                       const Icono = modo === "editar" ? Pencil : modo === "etapas" ? History : Flag;
@@ -519,7 +518,7 @@ export default function Proyectos({ empresa, hoy }: { empresa: EmpresaPublica; h
                           title={modo === "editar" ? "Editar datos del proyecto" : modo === "etapas" ? "Historial de etapas" : "Hitos logrados"}
                           onClick={() => alternar(p.id, modo)}
                           className={cx(
-                            "mr-1 inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium",
+                            "mr-1 inline-flex min-h-11 items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium md:min-h-0",
                             activo ? "bg-marca-suave text-marca-tinta" : "text-tinta-2 hover:bg-suave",
                           )}
                         >
@@ -543,6 +542,7 @@ export default function Proyectos({ empresa, hoy }: { empresa: EmpresaPublica; h
                 {confirmar === p.id && (
                   <tr>
                     <td colSpan={7}>
+                      <div className="md:sticky md:left-0 md:w-[calc(100cqw-1.25rem)] md:max-w-full">
                       <ConfirmarEnLinea
                         etiqueta="Eliminar"
                         ocupado={ocupado === p.id}
@@ -566,12 +566,14 @@ export default function Proyectos({ empresa, hoy }: { empresa: EmpresaPublica; h
                           Se borrarán {p.uso.objetivos} objetivo(s) y {p.uso.compras} compra(s) registrados solo para este proyecto. Las compras compartidas pasan completas a los otros proyectos.
                         </p>
                       </ConfirmarEnLinea>
+                      </div>
                     </td>
                   </tr>
                 )}
                 {abierto?.id === p.id && (
                   <tr>
                     <td colSpan={7}>
+                      <div className="md:sticky md:left-0 md:w-[calc(100cqw-1.25rem)] md:max-w-full">
                       {abierto.modo === "etapas" ? (
                         <EditorEtapas
                           key={p.etapas.map((e) => e.id + e.desde).join()}
@@ -604,6 +606,7 @@ export default function Proyectos({ empresa, hoy }: { empresa: EmpresaPublica; h
                           }}
                         />
                       )}
+                      </div>
                     </td>
                   </tr>
                 )}
