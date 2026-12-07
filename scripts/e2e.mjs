@@ -584,6 +584,17 @@ async function main() {
     assert.deepEqual((await etapasDe(pEt)).map((e) => e.estado), ["concepto"]);
     await estadoD(pEt, "prototipado");
   });
+  await prueba("proyecto creado hoy: varios cambios el mismo día conservan Concepto al inicio; el listado cuenta lo que borra eliminar", async () => {
+    const r = await admin.pedir(q("/api/admin/proyectos", D), {
+      metodo: "POST",
+      json: { codigo: "DSQ-HOY-01", nombre: "Hoy", presupuesto_clp: 1000, fecha_inicio: hoy, fecha_entrega_objetivo: "2099-01-01" },
+    });
+    assert.equal(r.status, 201, JSON.stringify(r.datos));
+    for (const e of ["prototipado", "pruebas", "pausado", "entregado"]) assert.equal((await estadoD(r.datos.id, e)).status, 200);
+    assert.deepEqual((await etapasDe(r.datos.id)).map((e) => [e.estado, e.desde]), [["concepto", hoy], ["entregado", hoy]]);
+    const p = (await admin.pedir(q("/api/admin/proyectos", D))).datos.proyectos.find((x) => x.id === r.datos.id);
+    assert.deepEqual(p.uso, { objetivos: 0, compras: 0, compartidas: 0 });
+  });
   await prueba("corregir fechas de etapas: en orden, no después de hoy, la primera es el inicio; gerencia no puede", async () => {
     const et = await etapasDe(pEt);
     const put = (cl, etapas) => cl.pedir(q(`/api/admin/proyectos/${pEt}/etapas`, D), { metodo: "PUT", json: { etapas } });

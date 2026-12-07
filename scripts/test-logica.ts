@@ -540,6 +540,23 @@ async function main() {
     h = (leerEtapas(d, "p1").get("p1") ?? []).map((f) => [f.estado, f.desde]);
     assert.deepEqual(h, [["concepto", "2026-09-01"], ["prototipado", "2026-09-11"], ["pausado", "2026-09-21"], ["prototipado", "2026-09-26"]]);
   });
+  await prueba("historial de etapas: varios cambios el mismo día de la creación conservan la fila de Concepto", () => {
+    const d = dbNueva();
+    d.prepare("UPDATE proyectos SET fecha_inicio = '2026-12-07' WHERE id = 'p1'").run();
+    d.prepare("INSERT INTO proyecto_etapas (proyecto_id, estado, desde) VALUES ('p1', 'concepto', '2026-12-07')").run();
+    const cambiar = (estado: EstadoProyecto) => {
+      const p = d.prepare("SELECT id, estado, fecha_inicio FROM proyectos WHERE id = 'p1'").get() as { id: string; estado: string; fecha_inicio: string };
+      d.transaction(() => {
+        registrarCambioEtapa(d, p, estado, "2026-12-07");
+        d.prepare("UPDATE proyectos SET estado = ? WHERE id = 'p1'").run(estado);
+      })();
+    };
+    const hist = () => (leerEtapas(d, "p1").get("p1") ?? []).map((f) => [f.estado, f.desde]);
+    for (const e of ["prototipado", "pruebas", "pausado", "entregado"] as const) cambiar(e);
+    assert.deepEqual(hist(), [["concepto", "2026-12-07"], ["entregado", "2026-12-07"]]);
+    cambiar("concepto"); // volver al estado de la primera fila se fusiona con ella
+    assert.deepEqual(hist(), [["concepto", "2026-12-07"]]);
+  });
   await prueba("pipeline: por etapa, aviso cuando una etapa supera el umbral; entregados y pausados fuera", () => {
     const d = dbNueva(); // p1 en concepto
     const ins = d.prepare("INSERT INTO proyectos (id, codigo, nombre, presupuesto_clp, fecha_inicio, fecha_entrega_objetivo, estado) VALUES (?, ?, 'x', 1, '2026-09-01', '2026-12-31', ?)");
