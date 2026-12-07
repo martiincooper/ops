@@ -12,7 +12,7 @@ import type { ProyectoActivo } from "@/lib/dominio";
 import { ESTADOS_PAGO, type EstadoPago } from "@/lib/esquemas";
 import type { FilaGasto } from "@/lib/tableros";
 import { api, clp, cx } from "@/lib/cliente";
-import { Cargando, Vacio, conEmpresa, fechaHora, useAccion, useDatos, type Alcance } from "./comun";
+import { AccionVacio, Cargando, Vacio, conEmpresa, escribirUrl, fechaHora, useAccion, useDatos, type Alcance } from "./comun";
 
 /** `md` (768 px): desde aquí la lista es tabla; debajo, tarjetas apiladas. Solo se monta una de las dos (ids y foco únicos). */
 function useEsTabla() {
@@ -29,10 +29,29 @@ function useEsTabla() {
 
 const ESTADO: Record<FilaGasto["estado"], Tono> = { pendiente: "alerta", aprobado: "ok", rechazado: "error" };
 
-export default function Compras({ empresa, alcance }: { empresa: string; alcance: Alcance }) {
-  const [estado, setEstado] = useState<"pendiente" | "todos">("pendiente");
-  const [pago, setPago] = useState<EstadoPago | "todos">("todos");
-  const { datos, error, cargando, recargar } = useDatos<{ gastos: FilaGasto[] }>(
+export default function Compras({
+  empresa,
+  alcance,
+  inicial,
+  onAlcance,
+}: {
+  empresa: string;
+  alcance: Alcance;
+  /** Filtros que traía la URL (`estado`, `pago`). */
+  inicial: { estado: "pendiente" | "todos"; pago: EstadoPago | "todos" };
+  onAlcance: (a: Alcance) => void;
+}) {
+  const [estado, setEstadoEstado] = useState<"pendiente" | "todos">(inicial.estado);
+  const [pago, setPagoEstado] = useState<EstadoPago | "todos">(inicial.pago);
+  const setEstado = (e: "pendiente" | "todos") => {
+    setEstadoEstado(e);
+    escribirUrl({ estado: e === "pendiente" ? null : e });
+  };
+  const setPago = (p: EstadoPago | "todos") => {
+    setPagoEstado(p);
+    escribirUrl({ pago: p === "todos" ? null : p });
+  };
+  const { datos, error, cargando, recargar } = useDatos<{ gastos: FilaGasto[]; sin_supervisados?: boolean }>(
     conEmpresa("/api/admin/gastos", empresa, { alcance, estado, ...(pago === "todos" ? {} : { pago }) }),
   );
   const { ocupado, aviso, setAviso, ejecutar } = useAccion();
@@ -52,6 +71,7 @@ export default function Compras({ empresa, alcance }: { empresa: string; alcance
   const botonBorrar = useRef<HTMLButtonElement>(null);
   const esTabla = useEsTabla();
   const gastos = datos?.gastos ?? [];
+  const sinSupervisados = !!datos?.sin_supervisados;
   const total = gastos.reduce((s, g) => s + g.monto_clp, 0);
 
   const MOTIVO_MAX = 300;
@@ -259,9 +279,11 @@ export default function Compras({ empresa, alcance }: { empresa: string; alcance
             );
           })}
         </div>
-        <span className="ml-auto rounded-full bg-superficie px-4 py-2 text-sm text-tinta-2 shadow-tarjeta">
-          {gastos.length} compra(s) · <b className="font-semibold text-tinta">{clp(total)}</b>
-        </span>
+        {!sinSupervisados && (
+          <span className="ml-auto rounded-full bg-superficie px-4 py-2 text-sm text-tinta-2 shadow-tarjeta">
+            {gastos.length} compra(s) · <b className="font-semibold text-tinta">{clp(total)}</b>
+          </span>
+        )}
         {formulario !== "nuevo" && (
           <button type="button" onClick={() => setFormulario("nuevo")} disabled={activos.length === 0} className="boton shrink-0 whitespace-nowrap">
             <Plus size={16} /> Agregar compra
@@ -286,10 +308,27 @@ export default function Compras({ empresa, alcance }: { empresa: string; alcance
       )}
       <Toast aviso={toast} onCerrar={cerrarAviso} />
       <Cargando cargando={cargando && !datos} error={error} />
-      {datos && gastos.length === 0 && (
+      {datos && sinSupervisados && (
+        <Vacio>
+          No supervisas a nadie en esta empresa.
+          <AccionVacio onClick={() => onAlcance("todos")}>Ver todo el equipo</AccionVacio>
+        </Vacio>
+      )}
+      {datos && !sinSupervisados && gastos.length === 0 && (
         <Vacio>
           {estado === "pendiente" ? "No hay compras por validar" : "Sin compras registradas"}
           {pago === "todos" ? "." : ` en «${ESTADO_PAGO[pago].nombre}».`}
+          {(estado === "pendiente" || pago !== "todos") && (
+            <>
+              <br />
+              {estado === "pendiente" && (
+                <AccionVacio onClick={() => setEstado("todos")}>Ver todas las compras</AccionVacio>
+              )}
+              {pago !== "todos" && (
+                <AccionVacio onClick={() => setPago("todos")}>Quitar filtro de pago</AccionVacio>
+              )}
+            </>
+          )}
         </Vacio>
       )}
       {gastos.length > 0 && !esTabla && (

@@ -3,6 +3,7 @@ import { empresaDe, requirePagina } from "@/lib/auth";
 import { puedeAdministrarPortal } from "@/lib/chat/modulos";
 import { empresasPublicas } from "@/lib/empresas";
 import { hoyLocal } from "@/lib/tiempo";
+import { leerFiltros } from "@/lib/urlAdmin";
 
 export const dynamic = "force-dynamic";
 
@@ -23,7 +24,7 @@ export default async function Admin({ searchParams }: { searchParams: Promise<Re
     <AdminPanel
       yo={{ id: u.id, nombre: u.nombre, email: u.email }}
       empresas={empresasPublicas()}
-      inicial={{ empresa, vista, alcance: q.alcance === "todos" ? "todos" : "mios" }}
+      inicial={{ empresa, vista, alcance: q.alcance === "todos" ? "todos" : "mios", filtros: leerFiltros({ get: (n) => q[n] }) }}
       hoy={hoyLocal()}
     />
   );

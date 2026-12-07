@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 import Toast, { type AvisoToast } from "@/components/Toast";
 import { ErrorApi, api, cx } from "@/lib/cliente";
 import { fechaHoraSantiago, fechaNegocio } from "@/lib/tiempo";
+import { conParametros } from "@/lib/urlAdmin";
 
 export interface EmpresaPublica {
   clave: string;
@@ -76,7 +77,25 @@ export function Cargando({ cargando, error }: { cargando: boolean; error: string
 
 /** Mensaje de lista vacía dentro de una tarjeta. */
 export function Vacio({ children }: { children: React.ReactNode }) {
-  return <p className="tarjeta px-6 py-10 text-center text-sm text-tinta-3">{children}</p>;
+  return <div className="tarjeta px-6 py-10 text-center text-sm text-tinta-3">{children}</div>;
+}
+
+/** Botón de un estado vacío: quita el filtro activo (o cambia de alcance) en un clic. */
+export function AccionVacio({ onClick, children }: { onClick: () => void; children: React.ReactNode }) {
+  return (
+    <button type="button" onClick={onClick} className="boton-suave mx-1 mt-4 min-h-11">
+      {children}
+    </button>
+  );
+}
+
+/** Escribe parámetros en la URL actual sin recargar (null quita el parámetro). `replace` no suma entradas al historial; `push` sí. */
+export function escribirUrl(cambios: Record<string, string | null | undefined>, modo: "replace" | "push" = "replace") {
+  const q = conParametros(window.location.search, cambios);
+  const nueva = window.location.pathname + (q ? `?${q}` : "");
+  if (nueva === window.location.pathname + window.location.search) return;
+  if (modo === "push") window.history.pushState(null, "", nueva);
+  else window.history.replaceState(null, "", nueva);
 }
 
 /**

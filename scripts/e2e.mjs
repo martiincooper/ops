@@ -408,6 +408,9 @@ async function main() {
     const lista = (await admin.pedir(q("/api/admin/gastos", A, "&alcance=todos"))).datos.gastos;
     assert.equal(lista.length, 3);
     assert.ok(lista.every((g) => g.estado === "pendiente"));
+    // «Mis supervisados» con supervisados no es «sin supervisados»; «Todo el equipo» tampoco
+    assert.equal((await admin.pedir(q("/api/admin/gastos", A, "&alcance=mios"))).datos.sin_supervisados, false);
+    assert.equal((await admin.pedir(q("/api/admin/gastos", A, "&alcance=todos"))).datos.sin_supervisados, false);
     const antes = (await ggA.cliente.pedir("/api/exec")).datos;
     assert.equal(antes.costo.total_clp, 43435 + 90001 + 11900);
     const sen = (m) => m.costo.proyectos.find((p) => p.codigo === "AETH-SEN-01").total_clp;
@@ -750,6 +753,12 @@ async function main() {
     const t = await get(admin, "todos");
     assert.deepEqual(nombres(t).filter((n) => n.endsWith(" G")), ["Ambos G", "Solo Ana G", "Solo Beto G"]);
     assert.deepEqual(t.kpis.subtareas_atrasadas.nombres.sort(), [anaG.nombre, betoG.nombre].sort());
+    // Los KPIs siguen el filtro de persona; una persona inválida se ignora y el equipo no cambia
+    const pAna = (await admin.pedir(q("/api/admin/objetivos", A, `&alcance=todos&persona=${anaG.id}`))).datos;
+    assert.deepEqual(pAna.kpis.subtareas_atrasadas.nombres, [anaG.nombre]);
+    assert.equal(pAna.equipo.length, t.equipo.length);
+    const pMala = (await admin.pedir(q("/api/admin/objetivos", A, "&alcance=todos&persona=nadie"))).datos;
+    assert.deepEqual(pMala.kpis, t.kpis);
     } finally {
       for (const id of [oAna, oBeto, oAmbos]) await admin.pedir(q(`/api/admin/objetivos/${id}`, A), { metodo: "DELETE" });
     }
