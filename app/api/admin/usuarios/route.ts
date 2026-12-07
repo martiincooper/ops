@@ -4,6 +4,7 @@ import { contexto, emailEnUso } from "@/lib/auth";
 import { empresaPorEmail } from "@/lib/empresas";
 import { esquemaUsuarioNuevo } from "@/lib/esquemas";
 import { HttpError, leerJson, manejar } from "@/lib/http";
+import { colorParaNuevoUsuario } from "@/lib/gantt";
 import { fijarSupervisores, supervisoresPorUsuario } from "@/lib/supervision";
 
 export const dynamic = "force-dynamic";
@@ -43,11 +44,12 @@ export const POST = manejar(async (req: NextRequest) => {
   if (enUso) throw new HttpError(409, `Ese email ya existe (${enUso})`);
 
   const id = randomUUID();
-  db.prepare("INSERT INTO usuarios (id, nombre, email, rol) VALUES (?, ?, ?, ?)").run(
+  db.prepare("INSERT INTO usuarios (id, nombre, email, rol, color) VALUES (?, ?, ?, ?, ?)").run(
     id,
     datos.nombre,
     datos.email,
     datos.rol,
+    datos.rol === "team" ? colorParaNuevoUsuario(db) : null,
   );
   if (datos.rol === "team") fijarSupervisores(empresa.clave, id, datos.supervisores ?? [u.id]);
   return NextResponse.json({ id }, { status: 201 });

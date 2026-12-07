@@ -4,11 +4,11 @@ import { Check, ChevronLeft, ChevronRight, LoaderCircle, MessageSquare, Plus, Ta
 import { useCallback, useState } from "react";
 import Toast, { type AvisoToast } from "@/components/Toast";
 import { ErrorApi, api, cuerpoRestaurarSubtarea, cx } from "@/lib/cliente";
-import type { SubtareaBorrada } from "@/lib/gantt";
+import type { ColorPersona, SubtareaBorrada } from "@/lib/gantt";
 import { diaSemana, fechaLocal, sumarDias } from "@/lib/tiempo";
 import { Cargando, Vacio, conEmpresa, useDatos, type Alcance } from "./comun";
 
-type Color = "cielo" | "mango" | "rosa" | "menta" | "violeta" | "lima";
+type Color = ColorPersona;
 
 interface Persona {
   id: string;
@@ -71,6 +71,12 @@ const PUNTO: Record<Color, string> = {
   menta: "bg-persona-menta",
   violeta: "bg-persona-violeta",
   lima: "bg-persona-lima",
+  coral: "bg-persona-coral",
+  turquesa: "bg-persona-turquesa",
+  ambar: "bg-persona-ambar",
+  indigo: "bg-persona-indigo",
+  uva: "bg-persona-uva",
+  oliva: "bg-persona-oliva",
 };
 
 const BARRA_FUERTE: Record<Color, string> = {
@@ -80,6 +86,12 @@ const BARRA_FUERTE: Record<Color, string> = {
   menta: "bg-persona-menta",
   violeta: "bg-persona-violeta",
   lima: "bg-persona-lima",
+  coral: "bg-persona-coral",
+  turquesa: "bg-persona-turquesa",
+  ambar: "bg-persona-ambar",
+  indigo: "bg-persona-indigo",
+  uva: "bg-persona-uva",
+  oliva: "bg-persona-oliva",
 };
 const BARRA_PLAN: Record<Color, string> = {
   cielo: "border-persona-cielo bg-persona-cielo-fondo",
@@ -88,6 +100,12 @@ const BARRA_PLAN: Record<Color, string> = {
   menta: "border-persona-menta bg-persona-menta-fondo",
   violeta: "border-persona-violeta bg-persona-violeta-fondo",
   lima: "border-persona-lima bg-persona-lima-fondo",
+  coral: "border-persona-coral bg-persona-coral-fondo",
+  turquesa: "border-persona-turquesa bg-persona-turquesa-fondo",
+  ambar: "border-persona-ambar bg-persona-ambar-fondo",
+  indigo: "border-persona-indigo bg-persona-indigo-fondo",
+  uva: "border-persona-uva bg-persona-uva-fondo",
+  oliva: "border-persona-oliva bg-persona-oliva-fondo",
 };
 
 const MESES = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];

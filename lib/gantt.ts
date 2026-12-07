@@ -50,11 +50,32 @@ export function ventana(hoy: string, desde?: string | null): { desde: string; ha
 
 // ───────────────────────────── Colores ─────────────────────────────
 
-export const COLORES_PERSONA = ["cielo", "mango", "rosa", "menta", "violeta", "lima"] as const;
+export const COLORES_PERSONA = [
+  "cielo", "mango", "rosa", "menta", "violeta", "lima", "coral", "turquesa", "ambar", "indigo", "uva", "oliva",
+] as const;
 export type ColorPersona = (typeof COLORES_PERSONA)[number];
 
-export function colorDePersona(indice: number): ColorPersona {
-  return COLORES_PERSONA[((indice % 6) + 6) % 6];
+/**
+ * Color para una persona nueva: el menos usado de la paleta entre los ya guardados; los empates se resuelven por el
+ * orden de la paleta. Con más de 12 personas se repite el menos usado. El color se guarda y no se vuelve a calcular.
+ */
+export function asignarColor(enUso: Iterable<string | null | undefined>): ColorPersona {
+  const usos = new Map<ColorPersona, number>(COLORES_PERSONA.map((c) => [c, 0]));
+  for (const c of enUso) if (usos.has(c as ColorPersona)) usos.set(c as ColorPersona, usos.get(c as ColorPersona)! + 1);
+  let mejor: ColorPersona = COLORES_PERSONA[0];
+  for (const c of COLORES_PERSONA) if (usos.get(c)! < usos.get(mejor)!) mejor = c;
+  return mejor;
+}
+
+/** Color que se guardará para el próximo integrante del equipo de esta empresa. */
+export function colorParaNuevoUsuario(db: DB): ColorPersona {
+  const filas = db.prepare("SELECT color FROM usuarios WHERE rol = 'team' AND color IS NOT NULL").all() as { color: string }[];
+  return asignarColor(filas.map((f) => f.color));
+}
+
+/** Color guardado de una persona; filas sin color (cuentas de registros heredadas) usan el primero de la paleta. */
+export function colorGuardado(color: string | null | undefined): ColorPersona {
+  return (COLORES_PERSONA as readonly string[]).includes(color ?? "") ? (color as ColorPersona) : COLORES_PERSONA[0];
 }
 
 // ───────────────────────────── Objetivos ─────────────────────────────
@@ -356,9 +377,10 @@ export function anteriorPendiente(db: DB, usuarioId: string, objetivoId: string)
   return a && a.fase !== "cerrado" ? { nombre: a.nombre, faltan: a.faltan } : null;
 }
 
-/** Color de la persona en la carta: su posición entre el equipo activo. */
+/** Color de la persona en la carta: el que se le guardó al crearla. */
 export function colorDeUsuario(db: DB, usuarioId: string): ColorPersona {
-  return colorDePersona(Math.max(0, equipoActivo(db).findIndex((p) => p.id === usuarioId)));
+  const f = db.prepare("SELECT color FROM usuarios WHERE id = ?").get(usuarioId) as { color: string | null } | undefined;
+  return colorGuardado(f?.color);
 }
 
 function asignacion(db: DB, objetivoId: string, usuarioId: string) {
@@ -623,7 +645,7 @@ export function cartaStandup(db: DB, hoy: string, v: { desde: string; hasta: str
   // Las asignaciones que heredó un administrador (cuenta eliminada) también son personas de la carta, tras el equipo.
   const heredadas = db
     .prepare(
-      `SELECT DISTINCT u.id, u.nombre, u.email, u.creado_en FROM usuarios u
+      `SELECT DISTINCT u.id, u.nombre, u.email, u.creado_en, u.color FROM usuarios u
        JOIN objetivo_personas op ON op.usuario_id = u.id WHERE u.admin_id IS NOT NULL ORDER BY u.nombre COLLATE NOCASE`,
     )
     .all() as Persona[];
@@ -642,15 +664,14 @@ export function cartaStandup(db: DB, hoy: string, v: { desde: string; hasta: str
   const ooo = db.prepare("SELECT motivo FROM ausencias_ooo WHERE usuario_id = ? AND fecha = ? AND dia_completo = 1");
   const subs = todos.flatMap((o) => o.subtareas);
   const equipo: PersonaGantt[] = activos
-    .map((p, i) => ({ p, i }))
-    .filter(({ p }) => enAlcance(p.id))
-    .map(({ p, i }) => {
+    .filter((p) => enAlcance(p.id))
+    .map((p) => {
       const mias = subs.filter((s) => s.usuario_id === p.id);
       const a = ooo.get(p.id, hoy) as { motivo: string | null } | undefined;
       return {
         id: p.id,
         nombre: p.nombre,
-        color: colorDePersona(i),
+        color: colorGuardado(p.color),
         ausente: a ? { motivo: a.motivo || null } : null,
         total: mias.length,
         entregadas: mias.filter((s) => s.hecha).length,
