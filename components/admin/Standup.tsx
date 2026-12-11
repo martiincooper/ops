@@ -730,7 +730,7 @@ function FilaSubtarea({
           <p className="text-xs text-tinta-2">
             Una sola nota por subtarea. {persona?.nombre.split(" ")[0] ?? "La persona"} la ve en su subtarea; no puede responder.
           </p>
-          <input id={`nota-${x.id}`} className="campo" maxLength={500} value={nota} onChange={(e) => setNota(e.target.value)} />
+          <input id={`nota-${x.id}`} className="campo border-linea bg-superficie focus:border-marca" maxLength={500} value={nota} onChange={(e) => setNota(e.target.value)} />
           {error && (
             <p role="alert" className="rounded-2xl bg-error-fondo px-4 py-2 text-sm text-error-tinta">
               {error}
