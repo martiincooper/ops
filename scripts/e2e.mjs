@@ -242,8 +242,8 @@ async function main() {
       assert.match(html, /vence en ≤14 días/);
       assert.match(html, /Proyectos en pausa/);
       assert.match(html, /Porcentajes/);
-      assert.doesNotMatch(html, /Costo vs BOM|dentro del costo BOM|id="costo"/);
-      const orden = ['id="pagos"', 'id="pipeline"', 'id="plazo"', 'id="desglose"', 'id="entregados"'].map((x) => html.indexOf(x));
+      assert.doesNotMatch(html, /Costo vs BOM|dentro del costo BOM|id="costo"|id="pipeline"|en desarrollo</);
+      const orden = ['id="pagos"', 'id="plazo"', 'id="desglose"', 'id="entregados"'].map((x) => html.indexOf(x));
       assert.ok(orden.every((i, k) => i > 0 && (k === 0 || i > orden[k - 1])), `orden de bloques: ${orden}`);
     }
   });
@@ -2039,7 +2039,7 @@ async function main() {
     assert.ok(r.datos.docs.url.endsWith(`/commit/${main.sha}`));
   });
 
-  await prueba("/exec Pipeline: pausados listados aparte con nombre y días", async () => {
+  await prueba("/exec: los pausados no aparecen en la línea de tiempo", async () => {
     const r = await admin.pedir(q("/api/admin/proyectos", D), {
       metodo: "POST",
       json: { codigo: "DSQ-PAUSA-01", nombre: "Radar en pausa", presupuesto_clp: 400000, fecha_inicio: "2026-09-01", fecha_entrega_objetivo: "2099-01-01" },
@@ -2047,12 +2047,12 @@ async function main() {
     assert.equal(r.status, 201, JSON.stringify(r.datos));
     assert.equal((await estadoD(r.datos.id, "pausado")).status, 200);
     const html = new TextDecoder().decode((await ggD.cliente.pedir("/exec")).datos);
-    const pipeline = html.slice(html.indexOf('id="pipeline"'), html.indexOf('id="plazo"'));
-    assert.match(pipeline, /En pausa:/);
-    assert.match(pipeline, /Radar en pausa/);
+    const plazo = html.slice(html.indexOf('id="plazo"'), html.indexOf('id="desglose"'));
+    assert.ok(plazo.length > 0);
+    assert.ok(!plazo.includes("Radar en pausa"), "el pausado no aparece en Concepto → cliente");
   });
 
-  await prueba("indefinido: un proyecto existente pasa a área (estado activo), sale del pipeline y sus compras van a Entregados", async () => {
+  await prueba("indefinido: un proyecto existente pasa a área (estado activo), sale de la línea de tiempo y sus compras van a Entregados", async () => {
     const ivo = await cuenta(admin, D, "ivo@datasheq.com", "Ivo Indefinido", "team", "573920");
     const id = await proyectoD("DSQ-OFI-01");
     assert.equal((await estadoD(id, "pruebas")).status, 200);
@@ -2072,8 +2072,8 @@ async function main() {
     const html = new TextDecoder().decode(m.datos);
     assert.match(html, /inversión total en áreas/);
     assert.match(html, /Sillas de oficina/);
-    const pipeline = html.slice(html.indexOf('id="pipeline"'), html.indexOf('id="plazo"'));
-    assert.ok(!pipeline.includes("DSQ-OFI-01"), "el área no aparece en el pipeline");
+    const plazo = html.slice(html.indexOf('id="plazo"'), html.indexOf('id="desglose"'));
+    assert.ok(plazo.length > 0 && !plazo.includes("DSQ-OFI-01"), "el área no aparece en Concepto → cliente");
     // de vuelta a proyecto
     assert.equal((await admin.pedir(url, { metodo: "PATCH", json: { categoria: "proyecto" } })).status, 200);
     p = (await admin.pedir(q("/api/admin/proyectos", D))).datos.proyectos.find((x) => x.id === id);

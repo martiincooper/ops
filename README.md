@@ -118,10 +118,9 @@ pierde: pasa al **Legado**.
 ## Vista de gerencia (`/exec`)
 
 Tres focos, en este orden. Los proyectos **entregados no entran** en los indicadores: se listan al final.
-Pensada para entenderse de un vistazo: tres números grandes arriba y, en este orden, estado de pago de las compras, el pipeline
-en columnas, una línea de tiempo por proyecto (Concepto → cliente: etapas reales sobre el plan hasta la entrega estimada, con la
-marca de «Hoy»), el desglose de costos y los entregados. El costo vs BOM por proyecto no se muestra como bloque: sigue en
-`/api/exec` y en el detalle de cada entregado.
+Pensada para entenderse de un vistazo: dos números grandes arriba y, en este orden, estado de pago de las compras, una línea de tiempo por proyecto (Concepto → cliente: etapas reales sobre el plan hasta la entrega estimada, con la
+marca de «Hoy»), el desglose de costos y los entregados. El costo vs BOM por proyecto y el pipeline por etapa no se muestran como bloque:
+siguen en `/api/exec` (el costo vs BOM también en el detalle de cada entregado) y el aviso de etapa cargada sigue arriba.
 Las definiciones quedan en «¿Cómo se calcula?», al final.
 
 | # | Indicador | Meta | Alcance |

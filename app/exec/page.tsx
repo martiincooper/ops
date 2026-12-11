@@ -15,7 +15,6 @@ import {
   PauseCircle,
   Receipt,
   Repeat,
-  Workflow,
   ChevronsRight,
 } from "lucide-react";
 import Link from "next/link";
@@ -165,8 +164,6 @@ function Muestra({ etapa }: { etapa: keyof DiasPorEtapa | "plan" }) {
   );
 }
 
-const MAX_HITOS_VISIBLES = 3;
-
 /** Un hito logrado: ícono de check, título y fecha corta; el detalle va en el tooltip. */
 function HitoItem({ h, fecha }: { h: HitoExec; fecha: (f: string) => string }) {
   return (
@@ -175,32 +172,6 @@ function HitoItem({ h, fecha }: { h: HitoExec; fecha: (f: string) => string }) {
       <span className="min-w-0 flex-1 break-words">{h.titulo}</span>
       <span className="shrink-0 tabular-nums text-tinta-3">{fecha(h.fecha)}</span>
     </li>
-  );
-}
-
-/** Hitos de la etapa de un proyecto en el Pipeline: los más nuevos primero, 3 visibles y el resto en «+N más». */
-function HitosEtapa({ hitos, fecha }: { hitos: HitoExec[]; fecha: (f: string) => string }) {
-  if (hitos.length === 0) return null;
-  const nuevos = [...hitos].reverse();
-  const resto = nuevos.slice(MAX_HITOS_VISIBLES);
-  return (
-    <div className="mt-2 border-t border-linea pt-2">
-      <ul className="space-y-1" aria-label="Hitos logrados">
-        {nuevos.slice(0, MAX_HITOS_VISIBLES).map((h) => (
-          <HitoItem key={h.id} h={h} fecha={fecha} />
-        ))}
-      </ul>
-      {resto.length > 0 && (
-        <details className="mt-1 print:open">
-          <summary className="cursor-pointer text-xs font-semibold text-marca-tinta">+{resto.length} más</summary>
-          <ul className="mt-1 space-y-1">
-            {resto.map((h) => (
-              <HitoItem key={h.id} h={h} fecha={fecha} />
-            ))}
-          </ul>
-        </details>
-      )}
-    </div>
   );
 }
 
@@ -405,8 +376,6 @@ export default async function Exec({ searchParams }: { searchParams: Promise<{ e
       <span className="whitespace-nowrap text-xs text-tinta-3">faltan {p.dias_restantes} d</span>
     );
 
-  const totalPipeline = Math.max(1, pipeline.en_desarrollo);
-
   return (
     <div className="min-h-dvh">
       <header className="sticky top-0 z-30 border-b border-linea/70 bg-fondo/85 backdrop-blur">
@@ -472,8 +441,8 @@ export default async function Exec({ searchParams }: { searchParams: Promise<{ e
           </div>
         )}
 
-        {/* ── Resumen: tres números */}
-        <div className="grid gap-3 sm:grid-cols-2 sm:gap-4 lg:grid-cols-3">
+        {/* ── Resumen: dos números */}
+        <div className="grid gap-3 sm:grid-cols-2 sm:gap-4">
           <Tile
             href="#desglose"
             icono={Coins}
@@ -506,32 +475,6 @@ export default async function Exec({ searchParams }: { searchParams: Promise<{ e
             valor={tiempo.en_desarrollo ? `${tiempo.en_plazo}/${tiempo.en_desarrollo}` : "—"}
             etiqueta="a tiempo para su entrega"
             nota={tiempo.por_vencer > 0 ? `${tiempo.por_vencer} por vencer` : undefined}
-          />
-          <Tile
-            href="#pipeline"
-            icono={Workflow}
-            tono="bg-pastel-lila text-pastel-lila-tinta"
-            chip={cargadas.length > 0 ? <Chip e="en_riesgo" texto="Cargado" /> : <span className="chip bg-suave text-tinta-3">Normal</span>}
-            valor={`${pipeline.en_desarrollo}`}
-            etiqueta="en desarrollo"
-            extra={
-              /* Mini pipeline: proyectos por etapa */
-              <span className="flex h-7 w-24 gap-[2px] overflow-hidden rounded-lg sm:w-1/2" role="img" aria-label={pipeline.etapas.map((e) => `${e.nombre} ${e.proyectos.length}`).join(", ")}>
-                {pipeline.etapas.map((e) =>
-                  e.proyectos.length ? (
-                    <span
-                      key={e.estado}
-                      title={`${e.nombre}: ${e.proyectos.length}`}
-                      className={cx("flex items-center justify-center text-xs font-bold", e.estado === "concepto" ? "text-tinta" : "text-white")}
-                      style={{ flexGrow: e.proyectos.length / totalPipeline, flexBasis: 0, background: ETAPA_COLOR[e.estado] }}
-                    >
-                      {e.proyectos.length}
-                    </span>
-                  ) : null,
-                )}
-                {pipeline.en_desarrollo === 0 && <span className="flex-1 bg-suave" />}
-              </span>
-            }
           />
         </div>
 
@@ -598,71 +541,7 @@ export default async function Exec({ searchParams }: { searchParams: Promise<{ e
           </div>
         </Seccion>
 
-        {/* ── 2. Pipeline */}
-        <Seccion
-          id="pipeline"
-          icono={Workflow}
-          tono="bg-pastel-lila text-pastel-lila-tinta"
-          titulo="Pipeline"
-          chip={cargadas.length > 0 ? <Chip e="en_riesgo" texto="Cargado" /> : <span className="chip bg-suave text-tinta-3">Normal</span>}
-        >
-          <div className="grid gap-3 md:grid-cols-3">
-            {pipeline.etapas.map((e) => (
-              <div key={e.estado} className={cx("min-w-0 rounded-3xl p-4", e.saturada ? "bg-alerta-fondo/70 ring-2 ring-alerta/50" : "bg-suave")}>
-                <div className="mb-3 flex items-center gap-2">
-                  <Muestra etapa={e.estado} />
-                  <h3 className="text-sm font-semibold text-tinta">{e.nombre}</h3>
-                  {e.saturada && (
-                    <span className="inline-flex items-center gap-1 text-xs font-semibold text-alerta-tinta">
-                      <AlertTriangle size={13} aria-hidden /> Cargada
-                    </span>
-                  )}
-                  <span className="ml-auto text-3xl font-bold leading-none tabular-nums text-tinta">{e.proyectos.length}</span>
-                </div>
-                <ul className="space-y-2">
-                  {e.proyectos.map((p) => (
-                    <li key={p.id} className="rounded-2xl bg-superficie px-3 py-2.5" title={`${p.nombre} · ${p.dias_en_etapa} días en ${e.nombre.toLowerCase()}`}>
-                      <div className="flex items-center gap-2">
-                        <span className="line-clamp-2 min-w-0 flex-1 text-sm">
-                          <span className="whitespace-nowrap font-mono text-xs font-semibold text-marca-tinta">{p.codigo}</span>{" "}
-                          <span className="text-tinta-2">{p.nombre}</span>
-                        </span>
-                        <span className="shrink-0 rounded-full bg-suave px-2 py-0.5 text-xs font-semibold tabular-nums text-tinta-2">{p.dias_en_etapa} d</span>
-                      </div>
-                      {p.situacion === "atrasado" && (
-                        <span className="chip mt-1.5 whitespace-nowrap bg-error-fondo text-error-tinta">
-                          <CircleX size={13} aria-hidden /> {diasAtraso(p.dias_restantes)} d atraso
-                        </span>
-                      )}
-                      {p.situacion === "por_vencer" && (
-                        <span className="chip mt-1.5 whitespace-nowrap bg-alerta-fondo text-alerta-tinta">
-                          <AlertTriangle size={13} aria-hidden /> Por vencer
-                        </span>
-                      )}
-                      <HitosEtapa hitos={p.hitos.filter((h) => h.etapa === e.estado)} fecha={fecha} />
-                    </li>
-                  ))}
-                  {e.proyectos.length === 0 && <li className="px-1 text-xs text-tinta-3">—</li>}
-                </ul>
-              </div>
-            ))}
-          </div>
-          <div className="mt-4 flex flex-wrap items-center justify-between gap-2 text-xs text-tinta-3">
-            <span>d = días en la etapa</span>
-            {pipeline.pausados.length > 0 && (
-              <span className="flex flex-wrap items-center gap-1.5">
-                <PauseCircle size={14} aria-hidden /> En pausa:
-                {pipeline.pausados.map((p) => (
-                  <span key={p.id} title={p.nombre} className="rounded-full bg-suave px-2 py-0.5 text-tinta-2">
-                    <span className="font-mono font-semibold text-marca-tinta">{p.codigo}</span> {p.nombre} · {p.dias_en_etapa} d
-                  </span>
-                ))}
-              </span>
-            )}
-          </div>
-        </Seccion>
-
-        {/* ── 3. Concepto → cliente: línea de tiempo */}
+        {/* ── 2. Concepto → cliente: línea de tiempo */}
         <Seccion id="plazo" icono={Clock} tono="bg-pastel-azul text-pastel-azul-tinta" titulo="Concepto → cliente" chip={<Chip e={tiempo.estado} />}>
           {proyectosT.length === 0 ? (
             <p className="text-sm text-tinta-3">Sin proyectos en desarrollo.</p>
@@ -766,7 +645,7 @@ export default async function Exec({ searchParams }: { searchParams: Promise<{ e
           )}
         </Seccion>
 
-        {/* ── 4. Desglose de costos: total (único vs recurrente), recurrente por periodo y por proyecto */}
+        {/* ── 3. Desglose de costos: total (único vs recurrente), recurrente por periodo y por proyecto */}
         <Seccion id="desglose" icono={Coins} tono="bg-recurrente-fondo text-recurrente-tinta" titulo="Desglose de costos">
           {desglose.compras === 0 ? (
             <p className="text-sm text-tinta-3">Sin compras registradas.</p>
@@ -1148,7 +1027,7 @@ export default async function Exec({ searchParams }: { searchParams: Promise<{ e
               «Por vencer» (⚠) es el que está a tiempo pero vence en {DIAS_POR_VENCER} días o menos; sigue contando como a tiempo.
             </li>
             <li>
-              <b className="text-tinta">Proyectos en pausa:</b> no cuentan en «a tiempo», ni en «en desarrollo» ni en el pipeline; se listan aparte.
+              <b className="text-tinta">Proyectos en pausa:</b> no cuentan en «a tiempo» ni en el aviso de carga, y no se listan en el panel.
               Sus compras sí suman al costo: aparecen en el desglose.
             </li>
             <li>
@@ -1177,8 +1056,8 @@ export default async function Exec({ searchParams }: { searchParams: Promise<{ e
               jefatura registra al crear el proyecto. Los colores muestran en qué etapa estuvo cada tramo.
             </li>
             <li>
-              <b className="text-tinta">Pipeline:</b> proyectos sin entregar, por etapa. Con más de {pipeline.aviso_por_etapa} en una misma etapa aparece
-              un aviso: no es un tope, es una señal para no sumar carga.
+              <b className="text-tinta">Aviso de carga:</b> con más de {pipeline.aviso_por_etapa} proyectos sin entregar en una misma etapa aparece
+              un aviso arriba: no es un tope, es una señal para no sumar carga.
             </li>
             <li>
               <b className="text-tinta">Entregados:</b> no cuentan arriba; cada uno muestra sus días reales, su entrega frente a la fecha estimada y su
