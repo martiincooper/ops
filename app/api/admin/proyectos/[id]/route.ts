@@ -9,7 +9,7 @@ import { hoyLocal } from "@/lib/tiempo";
 type Ctx = { params: Promise<{ id: string }> };
 
 /**
- * Edita un proyecto: código, nombre, estimación BOM, fechas de inicio y de entrega estimada, y estado.
+ * Edita un proyecto: código, nombre, estimación BOM, fechas de inicio y de entrega estimada, estado y categoría.
  * Solo cambian los campos enviados. El inicio es también el comienzo de su primera etapa (se mueven juntos) y no
  * puede quedar después de la etapa siguiente ni de la entrega estimada. Un cambio de estado queda en el historial.
  */
@@ -22,11 +22,15 @@ export const PATCH = manejar<Ctx>(async (req, { params }) => {
     | undefined;
   if (!p) throw new HttpError(404, "Proyecto no encontrado");
   // Un área (indefinido) no tiene BOM, fechas ni etapas: solo código, nombre y si está activa o en pausa.
-  if (p.categoria === "indefinido") {
+  // Al pasar un proyecto a indefinido, un estado de desarrollo o entregado queda como activa (concepto).
+  // Su BOM y fechas se conservan sin mostrarse, por si vuelve a ser proyecto.
+  const categoria = c.categoria ?? p.categoria;
+  if (categoria === "indefinido") {
     if (c.estado && c.estado !== "concepto" && c.estado !== "pausado") throw new HttpError(400, "Un área indefinida solo puede estar activa o en pausa");
     if (c.presupuesto_clp !== undefined || c.fecha_inicio !== undefined || c.fecha_entrega_objetivo !== undefined) {
       throw new HttpError(400, "Un área indefinida no tiene costo BOM ni fechas");
     }
+    if (!c.estado && p.estado !== "concepto" && p.estado !== "pausado") c.estado = "concepto";
   }
 
   const inicio = c.fecha_inicio ?? p.fecha_inicio;
@@ -52,9 +56,10 @@ export const PATCH = manejar<Ctx>(async (req, { params }) => {
           presupuesto_clp = COALESCE(?, presupuesto_clp),
           fecha_inicio = ?,
           fecha_entrega_objetivo = ?,
-          estado = COALESCE(?, estado)
+          estado = COALESCE(?, estado),
+          categoria = ?
         WHERE id = ?`,
-    ).run(c.codigo ?? null, c.nombre ?? null, c.presupuesto_clp ?? null, inicio, entrega, c.estado ?? null, id);
+    ).run(c.codigo ?? null, c.nombre ?? null, c.presupuesto_clp ?? null, inicio, entrega, c.estado ?? null, categoria, id);
   })();
   return NextResponse.json({ ok: true });
 });

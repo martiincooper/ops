@@ -225,6 +225,7 @@ export const esquemaProyectoCambio = z.object({
   fecha_inicio: fecha.optional(),
   fecha_entrega_objetivo: fecha.optional(),
   estado: estadoProyecto.optional(),
+  categoria: z.enum(CATEGORIAS_PROYECTO).optional(),
 });
 
 /** Hito de un proyecto: algo ya logrado en una etapa de desarrollo. */

@@ -2055,6 +2055,34 @@ async function main() {
     assert.match(html, /\+10% tolerancia/);
   });
 
+  await prueba("indefinido: un proyecto existente pasa a área (estado activo), sale de Costo vs BOM y sus compras van a Entregados", async () => {
+    const ivo = await cuenta(admin, D, "ivo@datasheq.com", "Ivo Indefinido", "team", "573920");
+    const id = await proyectoD("DSQ-OFI-01");
+    assert.equal((await estadoD(id, "pruebas")).status, 200);
+    const g = await ivo.cliente.pedir("/api/gastos", { metodo: "POST", json: compra({ proyecto_ids: [id], item: "Sillas de oficina", monto_clp: 70000 }) });
+    assert.equal(g.status, 201, JSON.stringify(g.datos));
+    const url = q(`/api/admin/proyectos/${id}`, D);
+    assert.equal((await admin.pedir(url, { metodo: "PATCH", json: { categoria: "indefinido" } })).status, 200);
+    let p = (await admin.pedir(q("/api/admin/proyectos", D))).datos.proyectos.find((x) => x.id === id);
+    assert.deepEqual([p.categoria, p.estado], ["indefinido", "concepto"]);
+    assert.equal((await admin.pedir(url, { metodo: "PATCH", json: { estado: "pruebas" } })).status, 400);
+    assert.equal((await admin.pedir(url, { metodo: "PATCH", json: { estado: "pausado" } })).status, 200);
+    // sigue en los formularios del equipo solo mientras está activa
+    assert.ok(!(await ivo.cliente.pedir("/api/jornada")).datos.proyectos.some((x) => x.id === id));
+    assert.equal((await admin.pedir(url, { metodo: "PATCH", json: { estado: "concepto" } })).status, 200);
+    assert.ok((await ivo.cliente.pedir("/api/jornada")).datos.proyectos.some((x) => x.id === id));
+    const m = (await ggD.cliente.pedir("/exec"));
+    const html = new TextDecoder().decode(m.datos);
+    assert.match(html, /inversión total en áreas/);
+    assert.match(html, /Sillas de oficina/);
+    const costo = html.slice(html.indexOf('id="costo"'), html.indexOf('id="desglose"'));
+    assert.ok(!costo.includes("DSQ-OFI-01"), "el área no aparece en Costo vs BOM");
+    // de vuelta a proyecto
+    assert.equal((await admin.pedir(url, { metodo: "PATCH", json: { categoria: "proyecto" } })).status, 200);
+    p = (await admin.pedir(q("/api/admin/proyectos", D))).datos.proyectos.find((x) => x.id === id);
+    assert.equal(p.categoria, "proyecto");
+  });
+
   console.log("Legado");
   await prueba("legado: el equipo ve el proyecto entregado y quién aportó, le agrega una compra (pendiente); la jefatura la ve por proyecto", async () => {
     const leo = await cuenta(admin, D, "leo@datasheq.com", "Leo Legado", "team", "482915");

@@ -500,6 +500,7 @@ export default function Proyectos({ empresa, hoy }: { empresa: EmpresaPublica; h
                 <th className="text-right">Costo estimado BOM</th>
                 <th>Inicio</th>
                 <th>Entrega estimada</th>
+                <th>Categoría</th>
                 <th>Estado</th>
                 <th className="bg-superficie md:sticky md:right-0"><span className="sr-only">Acciones</span></th>
               </tr>
@@ -507,7 +508,7 @@ export default function Proyectos({ empresa, hoy }: { empresa: EmpresaPublica; h
             <tbody>
               {proyectos.length === 0 && (
                 <tr>
-                  <td colSpan={7} className="py-10 text-center text-tinta-3">
+                  <td colSpan={8} className="py-10 text-center text-tinta-3">
                     Sin proyectos. El equipo de {empresa.nombre} necesita al menos uno activo para registrar objetivos.
                   </td>
                 </tr>
@@ -518,11 +519,6 @@ export default function Proyectos({ empresa, hoy }: { empresa: EmpresaPublica; h
                   <td className="whitespace-nowrap font-mono font-semibold text-marca-tinta">{p.codigo}</td>
                   <td className="font-medium text-tinta">
                     {p.nombre}
-                    {p.categoria === "indefinido" && (
-                      <span className="ml-2 inline-block rounded-full bg-suave px-2 py-0.5 align-middle text-[11px] font-medium text-tinta-2" title="Área: solo registra gastos; gerencia la ve aparte">
-                        Indefinido
-                      </span>
-                    )}
                   </td>
                   <td data-etiqueta="Costo estimado BOM" className="whitespace-nowrap text-tinta-2 md:text-right">{p.categoria === "indefinido" ? <span className="text-tinta-3">—</span> : clp(p.presupuesto_clp)}</td>
                   <td data-etiqueta="Inicio" className="whitespace-nowrap text-tinta-3">{p.categoria === "indefinido" ? "—" : fechaDia(p.fecha_inicio)}</td>
@@ -537,6 +533,27 @@ export default function Proyectos({ empresa, hoy }: { empresa: EmpresaPublica; h
                     ) : (
                       <span className="text-tinta-3">{fechaDia(p.fecha_entrega_objetivo)}</span>
                     )}
+                  </td>
+                  <td data-etiqueta="Categoría">
+                    <select
+                      aria-label={`Categoría de ${p.codigo}`}
+                      value={p.categoria}
+                      disabled={ocupado !== null}
+                      onChange={(e) => {
+                        const nueva = e.target.value as Proyecto["categoria"];
+                        ejecutar(p.id, async () => {
+                          await api(conEmpresa(`/api/admin/proyectos/${p.id}`, empresa.clave), { method: "PATCH", json: { categoria: nueva } });
+                          await recargar();
+                          return nueva === "indefinido"
+                            ? `${p.codigo}: Indefinido (área). Sus compras salen de los indicadores de proyectos.`
+                            : `${p.codigo}: Proyecto.`;
+                        });
+                      }}
+                      className="min-h-11 rounded-full border-0 bg-suave px-3 py-1.5 text-base text-tinta sm:min-h-0 sm:text-sm"
+                    >
+                      <option value="proyecto">Proyecto</option>
+                      <option value="indefinido">Indefinido</option>
+                    </select>
                   </td>
                   <td data-etiqueta="Estado">
                     <select
@@ -598,7 +615,7 @@ export default function Proyectos({ empresa, hoy }: { empresa: EmpresaPublica; h
                 </tr>
                 {confirmar === p.id && (
                   <tr>
-                    <td colSpan={7}>
+                    <td colSpan={8}>
                       <div className="md:sticky md:left-0 md:w-[calc(100cqw-1.25rem)] md:max-w-full">
                       <ConfirmarEnLinea
                         etiqueta="Eliminar"
@@ -627,9 +644,9 @@ export default function Proyectos({ empresa, hoy }: { empresa: EmpresaPublica; h
                     </td>
                   </tr>
                 )}
-                {abierto?.id === p.id && (
+                {abierto?.id === p.id && (p.categoria !== "indefinido" || abierto.modo === "editar") && (
                   <tr>
-                    <td colSpan={7}>
+                    <td colSpan={8}>
                       <div className="md:sticky md:left-0 md:w-[calc(100cqw-1.25rem)] md:max-w-full">
                       {abierto.modo === "etapas" ? (
                         <EditorEtapas
