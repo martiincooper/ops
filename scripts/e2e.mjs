@@ -379,10 +379,14 @@ async function main() {
     assert.deepEqual(g.proyectos, ["AETH-SEN-01"]);
     assert.ok(!("iva_clp" in g) && !("tipo_documento" in g));
     // Sin jornada: la compra queda con bitacora_id NULL y su proyecto es la preselección siguiente.
-    const { default: Database } = await import("better-sqlite3");
-    const db = new Database(`${process.env.DATA_DIR}/empresas/${A}/app.db`, { readonly: true });
-    assert.deepEqual(db.prepare("SELECT bitacora_id FROM gastos WHERE id = ?").get(anaGastoId), { bitacora_id: null });
-    db.close();
+    // La base solo se lee con DATA_DIR (servidor local de scripts/ci.sh). En el job imagen la base está dentro
+    // del contenedor y el runner no tiene node_modules: se omite solo esta comprobación, no la prueba.
+    if (process.env.DATA_DIR) {
+      const { default: Database } = await import("better-sqlite3");
+      const db = new Database(`${process.env.DATA_DIR}/empresas/${A}/app.db`, { readonly: true });
+      assert.deepEqual(db.prepare("SELECT bitacora_id FROM gastos WHERE id = ?").get(anaGastoId), { bitacora_id: null });
+      db.close();
+    } else console.log("    (sin DATA_DIR: se omite la lectura directa de bitacora_id)");
     assert.equal((await ana.cliente.pedir("/api/jornada")).datos.ultimo_proyecto_id, pA);
   });
   await prueba("compra con envío para 2 proyectos: total = compra + envío, repartido en partes iguales sin perder pesos", async () => {
