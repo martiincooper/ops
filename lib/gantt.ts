@@ -779,9 +779,10 @@ export interface KpisGantt {
  * Carta con su capa de standup. `ids` = personas del alcance (null: todo el equipo activo).
  * Con alcance acotado solo quedan esas personas, sus subtareas y los objetivos donde participa alguna.
  * El color es la posición en todo el equipo activo; contadores y KPIs no se limitan a la ventana.
+ * Sin ventana (`v` null) van todos los objetivos del alcance.
  * `persona` (filtro de la vista): los KPIs cuentan solo a esa persona; si no está en el alcance se ignora. El equipo y los objetivos no cambian.
  */
-export function cartaStandup(db: DB, hoy: string, v: { desde: string; hasta: string }, ids: Set<string> | null, persona: string | null = null) {
+export function cartaStandup(db: DB, hoy: string, v: { desde: string; hasta: string } | null, ids: Set<string> | null, persona: string | null = null) {
   // Las asignaciones que heredó un administrador (cuenta eliminada) también son personas de la carta, tras el equipo.
   const heredadas = db
     .prepare(
@@ -799,7 +800,7 @@ export function cartaStandup(db: DB, hoy: string, v: { desde: string; hasta: str
           .map((o) => ({ ...o, personas: o.personas.filter(enAlcance), subtareas: o.subtareas.filter((s) => enAlcance(s.usuario_id)) }))
       : os;
   const todos = restringir(leerObjetivos(db, hoy));
-  const objetivos = restringir(leerObjetivos(db, hoy, v));
+  const objetivos = v ? restringir(leerObjetivos(db, hoy, v)) : todos;
 
   const ooo = db.prepare("SELECT motivo FROM ausencias_ooo WHERE usuario_id = ? AND fecha = ? AND dia_completo = 1");
   const subs = todos.flatMap((o) => o.subtareas);
