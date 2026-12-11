@@ -118,8 +118,10 @@ pierde: pasa al **Legado**.
 ## Vista de gerencia (`/exec`)
 
 Tres focos, en este orden. Los proyectos **entregados no entran** en los indicadores: se listan al final.
-Pensada para entenderse de un vistazo: cuatro números grandes arriba, barras de costo, el desglose de costos, una línea de tiempo por
-proyecto (etapas reales sobre el plan hasta la entrega estimada, con la marca de «Hoy») y el pipeline en columnas.
+Pensada para entenderse de un vistazo: tres números grandes arriba y, en este orden, estado de pago de las compras, el pipeline
+en columnas, una línea de tiempo por proyecto (Concepto → cliente: etapas reales sobre el plan hasta la entrega estimada, con la
+marca de «Hoy»), el desglose de costos y los entregados. El costo vs BOM por proyecto no se muestra como bloque: sigue en
+`/api/exec` y en el detalle de cada entregado.
 Las definiciones quedan en «¿Cómo se calcula?», al final.
 
 | # | Indicador | Meta | Alcance |
@@ -128,7 +130,7 @@ Las definiciones quedan en «¿Cómo se calcula?», al final.
 | 2 | **Tiempo de concepto a cliente**: días desde el inicio del proyecto hasta la entrega, y cuántos en cada etapa | la **fecha estimada de entrega** que la jefatura registra al crear el proyecto (sin otra meta) | proyectos en desarrollo |
 | 3 | **Pipeline de desarrollo**: proyectos por etapa (Concepto, Prototipado, Pruebas), cuántos días lleva cada uno en su etapa | aviso cuando una etapa tiene **más de 2 proyectos** | sin entregados ni pausados (los pausados se listan aparte) |
 
-**Desglose de costos** (debajo de Costo vs BOM; cuarto número arriba, «costo total»): todas las compras aprobadas y
+**Desglose de costos** (después de Concepto → cliente; número de arriba «costo total»): todas las compras aprobadas y
 por validar de **todos** los proyectos, también entregados y en pausa.
 
 - **Costo total**, separado en **único / fijo** (esmeralda) y **recurrente** (índigo, siempre con el ícono ↻): lo ya

@@ -1,7 +1,5 @@
 import {
   AlertTriangle,
-  ArrowDown,
-  ArrowUp,
   ChevronDown,
   CircleCheck,
   CircleX,
@@ -17,7 +15,6 @@ import {
   PauseCircle,
   Receipt,
   Repeat,
-  Wallet,
   Workflow,
   ChevronsRight,
 } from "lucide-react";
@@ -44,7 +41,6 @@ import {
   PERIODOS_COSTO,
   type PeriodoCosto,
   type ProyectoEnCurso,
-  type SituacionCosto,
   type TipoCostoRecurrente,
   metricasExec,
 } from "@/lib/tableros";
@@ -56,8 +52,6 @@ export const dynamic = "force-dynamic";
 
 const fmt = new Intl.NumberFormat("es-CL", { style: "currency", currency: "CLP", maximumFractionDigits: 0 });
 const clp = (n: number) => fmt.format(n);
-const compacto = (n: number) =>
-  n >= 1_000_000 ? `$${(n / 1_000_000).toLocaleString("es-CL", { maximumFractionDigits: 1 })} M` : clp(n);
 const MESES = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
 
 // Estados: color reservado + ícono + texto (nunca solo color).
@@ -67,7 +61,6 @@ const ESTADO: Record<EstadoKpi, { texto: string; clase: string; barra: string; I
   fuera: { texto: "Fuera de meta", clase: "bg-error-fondo text-error-tinta", barra: "bg-error", Icono: CircleX },
   sin_datos: { texto: "Sin datos", clase: "bg-suave text-tinta-3", barra: "bg-tinta-3", Icono: Minus },
 };
-const KPI_COSTO: Record<SituacionCosto, EstadoKpi> = { dentro: "en_meta", en_riesgo: "en_riesgo", fuera: "fuera", sin_estimacion: "sin_datos" };
 
 // Etapas: rampa ordinal de un solo tono (concepto claro → pruebas oscuro), validada contra la superficie.
 // La pausa no es avance: gris con trama.
@@ -83,7 +76,7 @@ const FILA = "grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 s
 const colorDe = (e: string) => (e in ETAPA_COLOR ? ETAPA_COLOR[e as keyof DiasPorEtapa] : "#a9acbe");
 
 // Tipo de costo: único (marca, esmeralda) y recurrente (índigo, siempre con el ícono ↻). Par validado para daltonismo y separado
-// de los colores de estado (ok / alerta / error), que quedan reservados para el Costo vs BOM.
+// de los colores de estado (ok / alerta / error), que quedan reservados para el costo frente al BOM.
 type TipoCostoVista = "unico" | "recurrente";
 const COLOR_COSTO: Record<TipoCostoVista, string> = { unico: "bg-marca", recurrente: "bg-recurrente" };
 const NOMBRE_COSTO: Record<TipoCostoVista, string> = { unico: "Único / fijo", recurrente: "Recurrente" };
@@ -363,8 +356,7 @@ export default async function Exec({ searchParams }: { searchParams: Promise<{ e
   const empresa = empresaDe(u, q.empresa); // gerencia: siempre la propia; admin: la elegida
   const hoy = hoyLocal();
   const m = metricasExec(getDbEmpresa(empresa.clave), hoy);
-  const { costo, tiempo, pipeline, entregados, metas, desglose, pagos, indefinido } = m;
-  const escalaCostos = escalaCosto(metas.tolerancia_costo_pct, costo.proyectos.map((p) => p.pct));
+  const { tiempo, pipeline, entregados, metas, desglose, pagos, indefinido } = m;
   const escalaEntregados = escalaCosto(metas.tolerancia_costo_pct, entregados.map((p) => p.pct_costo));
 
   // Costo recurrente por día, mes o año (?periodo=dia|mes|anio; por defecto, mes)
@@ -480,16 +472,8 @@ export default async function Exec({ searchParams }: { searchParams: Promise<{ e
           </div>
         )}
 
-        {/* ── Resumen: cuatro números */}
-        <div className="grid gap-3 sm:grid-cols-2 sm:gap-4 lg:grid-cols-4">
-          <Tile
-            href="#costo"
-            icono={Wallet}
-            tono="bg-pastel-durazno text-alerta-tinta"
-            chip={<Chip e={costo.estado} />}
-            valor={costo.con_estimacion ? `${costo.dentro}/${costo.con_estimacion}` : "—"}
-            etiqueta="dentro del costo BOM"
-          />
+        {/* ── Resumen: tres números */}
+        <div className="grid gap-3 sm:grid-cols-2 sm:gap-4 lg:grid-cols-3">
           <Tile
             href="#desglose"
             icono={Coins}
@@ -551,100 +535,238 @@ export default async function Exec({ searchParams }: { searchParams: Promise<{ e
           />
         </div>
 
-        {/* ── 1. Costo vs BOM */}
-        <Seccion id="costo" icono={Wallet} tono="bg-pastel-durazno text-alerta-tinta" titulo="Costo vs BOM" chip={<Chip e={costo.estado} />}
-          accion={u.rol === "admin" ? <EditorMetas empresa={empresa.clave} metas={metas} defecto={METAS_DEFECTO} /> : undefined}>
-          <p className="mb-5 flex flex-wrap items-baseline gap-x-4 gap-y-1">
-            <span className="text-3xl font-bold tracking-tight text-tinta">{clp(costo.total_clp)}</span>
-            <span className="text-sm text-tinta-3">de {clp(costo.estimado_clp)} estimados</span>
-            <span className="inline-flex flex-wrap items-center gap-x-1.5 rounded-full bg-suave px-2.5 py-0.5 text-xs font-medium text-tinta-2">
-              <span>{`+${clp(costo.periodo_clp)} en 14 días`}</span>
-              <span aria-hidden>·</span>
-              <span>{`${clp(costo.periodo_anterior_clp)} los 14 anteriores`}</span>
-              <span className="inline-flex items-center gap-1 font-semibold text-tinta">
-                {costo.periodo_clp > costo.periodo_anterior_clp ? (
-                  <ArrowUp size={13} aria-hidden />
-                ) : costo.periodo_clp < costo.periodo_anterior_clp ? (
-                  <ArrowDown size={13} aria-hidden />
-                ) : (
-                  <Minus size={13} aria-hidden />
-                )}
-                {`${costo.periodo_clp > costo.periodo_anterior_clp ? "más que" : costo.periodo_clp < costo.periodo_anterior_clp ? "menos que" : "igual que"} los 14 anteriores`}
-              </span>
-            </span>
-          </p>
-          {costo.proyectos.length === 0 ? (
-            <p className="text-sm text-tinta-3">Sin proyectos en curso.</p>
-          ) : (
-            <ul className="grid gap-x-10 gap-y-4 md:grid-cols-2">
-              {costo.proyectos.map((p) => {
-                const sinCompras = p.total_clp === 0;
-                return (
-                  <li key={p.id} className="min-w-0">
-                    <div className="mb-1.5 flex items-baseline justify-between gap-2 text-sm">
-                      <span className="min-w-0 truncate" title={p.nombre}>
-                        <span className="whitespace-nowrap font-mono text-xs font-semibold text-marca-tinta">{p.codigo}</span>{" "}
-                        <span className="text-tinta-2">{p.nombre}</span>
-                      </span>
-                      <span className="flex shrink-0 items-baseline gap-1.5 tabular-nums">
-                        {p.estado === "pausado" && (
-                          <span className="inline-flex items-center gap-1 self-center rounded-full bg-suave px-2 py-0.5 text-[11px] font-medium text-tinta-2">
-                            <PauseCircle size={12} aria-hidden /> En pausa
+        {/* ── 1. Estado de pago: por enviar, esperando pago y compradas */}
+        <Seccion id="pagos" icono={Receipt} tono="bg-pastel-menta text-ok-tinta" titulo="Estado de pago de las compras">
+          <div className="grid gap-4 lg:grid-cols-3">
+            {pagos.map((g) => {
+              const { nombre, ayuda, clase, Icono } = ESTADO_PAGO[g.estado_pago];
+              return (
+                <div key={g.estado_pago} className="flex min-w-0 flex-col rounded-3xl bg-suave p-4">
+                  <div className="flex items-center gap-3">
+                    <span className={cx("flex h-9 w-9 shrink-0 items-center justify-center rounded-xl", clase)}>
+                      <Icono size={18} aria-hidden />
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-sm font-semibold text-tinta">{nombre}</span>
+                      <span className="block text-xs text-tinta-3">{ayuda}</span>
+                    </span>
+                  </div>
+                  <p className="mt-3 flex flex-wrap items-baseline gap-x-2">
+                    <span className="text-2xl font-bold tracking-tight text-tinta">{clp(g.total_clp)}</span>
+                    <span className="text-sm text-tinta-3">
+                      {g.compras} {g.compras === 1 ? "compra" : "compras"}
+                    </span>
+                  </p>
+                  {g.por_validar_clp > 0 && <p className="text-xs text-tinta-3">Incluye {clp(g.por_validar_clp)} por validar</p>}
+                  {g.items.length === 0 ? (
+                    <p className="mt-3 text-sm text-tinta-3">Sin compras.</p>
+                  ) : (
+                    <ul className="mt-3 max-h-96 divide-y divide-linea overflow-y-auto rounded-2xl bg-superficie">
+                      {g.items.map((c) => (
+                        <li key={c.id} className="flex items-start gap-3 px-3 py-2.5">
+                          <span className="min-w-0 flex-1">
+                            <span className="flex items-start gap-1.5 text-sm font-medium text-tinta">
+                              <span className="line-clamp-2 min-w-0" title={c.item}>
+                                {c.item}
+                              </span>
+                              {c.tipo_costo !== "unico" && <Repeat size={12} className="mt-1 shrink-0 text-recurrente-tinta" aria-label="Recurrente" />}
+                            </span>
+                            <span className="block text-xs text-tinta-3">
+                              {c.proyectos.map((p, j) => (
+                                <span key={p.codigo}>
+                                  {j > 0 && " · "}
+                                  <span className="whitespace-nowrap font-mono font-semibold text-marca-tinta" title={p.nombre}>
+                                    {p.codigo}
+                                  </span>
+                                </span>
+                              ))}
+                              {" · "}
+                              {c.persona} · <span className="whitespace-nowrap">{fecha(c.fecha)}</span>
+                            </span>
                           </span>
-                        )}
-                        {sinCompras ? (
-                          <span className="text-xs text-tinta-3">Sin compras</span>
-                        ) : (
-                          <>
-                            <b className="font-semibold text-tinta">{p.pct === null ? "—" : `${p.pct === 0 ? "<1" : p.pct}%`}</b>
-                            <span className="ml-1.5 text-xs text-tinta-3" title={clp(p.total_clp)}>{compacto(p.total_clp)}</span>
-                          </>
-                        )}
-                      </span>
-                    </div>
-                    {p.pct !== null ? (
-                      <BarraCosto
-                        pct={p.pct}
-                        escala={escalaCostos}
-                        estado={KPI_COSTO[p.situacion]}
-                        titulo={sinCompras ? "Sin compras" : `${clp(p.total_clp)} de ${clp(p.estimado_clp)} (${p.pct}%)`}
-                      />
-                    ) : (
-                      <p className="text-xs text-tinta-3">Sin estimación BOM{p.estado === "pausado" ? " · En pausa" : ""}</p>
-                    )}
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-          {pipeline.pausados.length > 0 && (
-            <div className="mt-5 border-t border-linea pt-4">
-              <h3 className="mb-2 flex items-center gap-1.5 text-xs font-semibold text-tinta">
-                <PauseCircle size={14} aria-hidden /> Proyectos en pausa ({pipeline.pausados.length})
-              </h3>
-              <ul className="grid gap-x-10 gap-y-2 md:grid-cols-2" data-pausados>
+                          <span className="shrink-0 text-right">
+                            <b className="block text-sm font-semibold tabular-nums text-tinta">{clp(c.monto_clp)}</b>
+                            {c.por_validar && <span className="block text-[11px] text-alerta-tinta">por validar</span>}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </Seccion>
+
+        {/* ── 2. Pipeline */}
+        <Seccion
+          id="pipeline"
+          icono={Workflow}
+          tono="bg-pastel-lila text-pastel-lila-tinta"
+          titulo="Pipeline"
+          chip={cargadas.length > 0 ? <Chip e="en_riesgo" texto="Cargado" /> : <span className="chip bg-suave text-tinta-3">Normal</span>}
+        >
+          <div className="grid gap-3 md:grid-cols-3">
+            {pipeline.etapas.map((e) => (
+              <div key={e.estado} className={cx("min-w-0 rounded-3xl p-4", e.saturada ? "bg-alerta-fondo/70 ring-2 ring-alerta/50" : "bg-suave")}>
+                <div className="mb-3 flex items-center gap-2">
+                  <Muestra etapa={e.estado} />
+                  <h3 className="text-sm font-semibold text-tinta">{e.nombre}</h3>
+                  {e.saturada && (
+                    <span className="inline-flex items-center gap-1 text-xs font-semibold text-alerta-tinta">
+                      <AlertTriangle size={13} aria-hidden /> Cargada
+                    </span>
+                  )}
+                  <span className="ml-auto text-3xl font-bold leading-none tabular-nums text-tinta">{e.proyectos.length}</span>
+                </div>
+                <ul className="space-y-2">
+                  {e.proyectos.map((p) => (
+                    <li key={p.id} className="rounded-2xl bg-superficie px-3 py-2.5" title={`${p.nombre} · ${p.dias_en_etapa} días en ${e.nombre.toLowerCase()}`}>
+                      <div className="flex items-center gap-2">
+                        <span className="line-clamp-2 min-w-0 flex-1 text-sm">
+                          <span className="whitespace-nowrap font-mono text-xs font-semibold text-marca-tinta">{p.codigo}</span>{" "}
+                          <span className="text-tinta-2">{p.nombre}</span>
+                        </span>
+                        <span className="shrink-0 rounded-full bg-suave px-2 py-0.5 text-xs font-semibold tabular-nums text-tinta-2">{p.dias_en_etapa} d</span>
+                      </div>
+                      {p.situacion === "atrasado" && (
+                        <span className="chip mt-1.5 whitespace-nowrap bg-error-fondo text-error-tinta">
+                          <CircleX size={13} aria-hidden /> {diasAtraso(p.dias_restantes)} d atraso
+                        </span>
+                      )}
+                      {p.situacion === "por_vencer" && (
+                        <span className="chip mt-1.5 whitespace-nowrap bg-alerta-fondo text-alerta-tinta">
+                          <AlertTriangle size={13} aria-hidden /> Por vencer
+                        </span>
+                      )}
+                      <HitosEtapa hitos={p.hitos.filter((h) => h.etapa === e.estado)} fecha={fecha} />
+                    </li>
+                  ))}
+                  {e.proyectos.length === 0 && <li className="px-1 text-xs text-tinta-3">—</li>}
+                </ul>
+              </div>
+            ))}
+          </div>
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-2 text-xs text-tinta-3">
+            <span>d = días en la etapa</span>
+            {pipeline.pausados.length > 0 && (
+              <span className="flex flex-wrap items-center gap-1.5">
+                <PauseCircle size={14} aria-hidden /> En pausa:
                 {pipeline.pausados.map((p) => (
-                  <li key={p.id} className="flex min-w-0 items-baseline justify-between gap-2 text-sm">
-                    <span className="min-w-0 truncate" title={p.nombre}>
-                      <span className="whitespace-nowrap font-mono text-xs font-semibold text-marca-tinta">{p.codigo}</span>{" "}
-                      <span className="text-tinta-2">{p.nombre}</span>
+                  <span key={p.id} title={p.nombre} className="rounded-full bg-suave px-2 py-0.5 text-tinta-2">
+                    <span className="font-mono font-semibold text-marca-tinta">{p.codigo}</span> {p.nombre} · {p.dias_en_etapa} d
+                  </span>
+                ))}
+              </span>
+            )}
+          </div>
+        </Seccion>
+
+        {/* ── 3. Concepto → cliente: línea de tiempo */}
+        <Seccion id="plazo" icono={Clock} tono="bg-pastel-azul text-pastel-azul-tinta" titulo="Concepto → cliente" chip={<Chip e={tiempo.estado} />}>
+          {proyectosT.length === 0 ? (
+            <p className="text-sm text-tinta-3">Sin proyectos en desarrollo.</p>
+          ) : (
+            <>
+              {/* «Hoy» sobre el eje, en su propia fila: nunca tapa un mes */}
+              <div className={FILA} aria-hidden>
+                <span className="hidden sm:block" />
+                <div className="relative col-span-2 h-5 text-[11px] sm:col-span-1">
+                  <span className="absolute z-10 -translate-x-1/2 rounded-full bg-tinta px-1.5 font-semibold text-white" style={{ left: `${pos(hoy)}%` }}>
+                    Hoy
+                  </span>
+                </div>
+              </div>
+              {/* eje de meses: el año en la primera etiqueta y en cada enero */}
+              <div className={cx(FILA, "mb-1")} aria-hidden>
+                <span className="hidden sm:block" />
+                <div className="relative col-span-2 h-5 text-[11px] text-tinta-3 sm:col-span-1">
+                  {[
+                    { eje: ejeCelular, clase: "sm:hidden" },
+                    { eje: ejeEscritorio, clase: "hidden sm:inline" },
+                  ].flatMap(({ eje, clase }) =>
+                    eje.map((x) => (
+                      <span key={`${clase}${x.f}`} className={cx("absolute whitespace-nowrap", anclaje(x.f), clase)} style={{ left: `${pos(x.f)}%` }}>
+                        {x.etiqueta}
+                      </span>
+                    )),
+                  )}
+                </div>
+              </div>
+              <ul className="space-y-3 sm:space-y-2">
+                {proyectosT.map((p) => (
+                  <li key={p.id} className={FILA}>
+                    <span className="min-w-0 truncate text-sm" title={p.nombre}>
+                      <span className="whitespace-nowrap font-mono text-xs font-semibold text-marca-tinta">{p.codigo}</span>
+                      <span className="block truncate text-xs text-tinta-2 sm:ml-1.5 sm:inline sm:text-sm">{p.nombre}</span>
                     </span>
-                    <span className="shrink-0 text-xs tabular-nums text-tinta-3">
-                      {p.dias_en_etapa} d en pausa · {p.costo_clp === 0 ? "Sin compras" : clp(p.costo_clp)}
-                    </span>
+                    <div
+                      className="relative order-last col-span-2 h-6 sm:order-none sm:col-span-1"
+                      role="img"
+                      aria-label={`${p.codigo}: ${p.tramos.map((t) => `${NOMBRE_ESTADO[t.estado]} ${t.dias} d`).join(", ")}; entrega estimada ${fecha(p.fecha_entrega_estimada)}${p.hitos.length ? `; hitos: ${p.hitos.map((h) => `${h.titulo} (${NOMBRE_ESTADO[h.etapa]}, ${fecha(h.fecha)})`).join(", ")}` : ""}`}
+                    >
+                      {meses.map((x) => (
+                        <span key={x.f} aria-hidden className="absolute inset-y-0 w-px bg-linea" style={{ left: `${pos(x.f)}%` }} />
+                      ))}
+                      {/* plan: inicio → entrega estimada */}
+                      <span
+                        className="absolute inset-y-[5px] rounded-full bg-marca-suave ring-1 ring-inset ring-marca/15"
+                        style={{ left: `${pos(p.fecha_inicio)}%`, width: `${pos(p.fecha_entrega_estimada) - pos(p.fecha_inicio)}%` }}
+                        title={`Plan: ${fecha(p.fecha_inicio)} → ${fecha(p.fecha_entrega_estimada)} (${p.dias_estimados} días)`}
+                      />
+                      {/* avance real por etapa, hasta hoy */}
+                      <span
+                        className="absolute inset-y-[5px] flex gap-[2px] overflow-hidden rounded-full"
+                        style={{ left: `${pos(p.fecha_inicio)}%`, width: `${Math.max(0.6, pos(hoy) - pos(p.fecha_inicio))}%` }}
+                      >
+                        {p.tramos
+                          .filter((t) => t.dias > 0)
+                          .map((t, i) => (
+                            <span
+                              key={i}
+                              title={`${NOMBRE_ESTADO[t.estado]}: ${fecha(t.desde)} → ${t.hasta === hoy ? "hoy" : fecha(t.hasta)} (${t.dias} días)`}
+                              style={{ flexGrow: t.dias, flexBasis: 0, background: colorDe(t.estado) }}
+                            />
+                          ))}
+                      </span>
+                      <span aria-hidden className="absolute inset-y-0 w-0.5 -translate-x-1/2 rounded-full bg-tinta/60" style={{ left: `${pos(hoy)}%` }} />
+                      {p.hitos.map((h) => (
+                        <span
+                          key={h.id}
+                          className="absolute top-1/2 z-10 h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rotate-45 rounded-[2px] bg-white ring-2 ring-tinta"
+                          style={{ left: `${pos(h.fecha)}%` }}
+                          title={`${h.titulo} · ${NOMBRE_ESTADO[h.etapa]} · ${fecha(h.fecha)}`}
+                        />
+                      ))}
+                      {p.situacion === "atrasado" && (
+                        <span
+                          className="absolute inset-y-0 w-[3px] rounded-full bg-error ring-2 ring-white"
+                          style={{ left: `calc(${pos(p.fecha_entrega_estimada)}% - 1.5px)` }}
+                          title={`Entrega estimada: ${fecha(p.fecha_entrega_estimada)}`}
+                        />
+                      )}
+                    </div>
+                    <span className="text-right">{estadoPlazo(p)}</span>
                   </li>
                 ))}
               </ul>
-              <p className="mt-2 text-xs text-tinta-3">Los pausados no cuentan en tiempo ni en el pipeline; aparecen en las barras de costo solo si ya gastaron.</p>
-            </div>
+              <div className="mt-5 flex flex-wrap items-center gap-x-4 gap-y-2">
+                <Leyenda conPlan />
+                <span className="flex items-center gap-1.5 text-xs text-tinta-3">
+                  <AlertTriangle size={13} className="text-alerta-tinta" aria-hidden /> vence en ≤14 días
+                </span>
+                <span className="flex items-center gap-1.5 text-xs text-tinta-3">
+                  <span aria-hidden className="inline-block h-3 w-[3px] rounded-full bg-error" /> Entrega estimada vencida
+                </span>
+                <span className="flex items-center gap-1.5 text-xs text-tinta-3">
+                  <span aria-hidden className="inline-block h-2.5 w-2.5 rotate-45 rounded-[2px] bg-white ring-2 ring-tinta" /> Hito logrado
+                </span>
+              </div>
+            </>
           )}
-          <p className="mt-4 flex items-center gap-2 text-xs text-tinta-3">
-            <span aria-hidden className="inline-block h-3 w-[3px] rounded-full bg-tinta" /> 100% del BOM
-            <span aria-hidden className="ml-2 inline-block h-3 w-5 rounded-sm bg-tinta/10" /> {`+${metas.tolerancia_costo_pct}% tolerancia`}
-          </p>
         </Seccion>
 
-        {/* ── 2. Desglose de costos: total (único vs recurrente), recurrente por periodo y por proyecto */}
+        {/* ── 4. Desglose de costos: total (único vs recurrente), recurrente por periodo y por proyecto */}
         <Seccion id="desglose" icono={Coins} tono="bg-recurrente-fondo text-recurrente-tinta" titulo="Desglose de costos">
           {desglose.compras === 0 ? (
             <p className="text-sm text-tinta-3">Sin compras registradas.</p>
@@ -858,239 +980,9 @@ export default async function Exec({ searchParams }: { searchParams: Promise<{ e
           )}
         </Seccion>
 
-        {/* ── Estado de pago: por enviar, esperando pago y compradas */}
-        <Seccion id="pagos" icono={Receipt} tono="bg-pastel-menta text-ok-tinta" titulo="Estado de pago de las compras">
-          <div className="grid gap-4 lg:grid-cols-3">
-            {pagos.map((g) => {
-              const { nombre, ayuda, clase, Icono } = ESTADO_PAGO[g.estado_pago];
-              return (
-                <div key={g.estado_pago} className="flex min-w-0 flex-col rounded-3xl bg-suave p-4">
-                  <div className="flex items-center gap-3">
-                    <span className={cx("flex h-9 w-9 shrink-0 items-center justify-center rounded-xl", clase)}>
-                      <Icono size={18} aria-hidden />
-                    </span>
-                    <span className="min-w-0 flex-1">
-                      <span className="block text-sm font-semibold text-tinta">{nombre}</span>
-                      <span className="block text-xs text-tinta-3">{ayuda}</span>
-                    </span>
-                  </div>
-                  <p className="mt-3 flex flex-wrap items-baseline gap-x-2">
-                    <span className="text-2xl font-bold tracking-tight text-tinta">{clp(g.total_clp)}</span>
-                    <span className="text-sm text-tinta-3">
-                      {g.compras} {g.compras === 1 ? "compra" : "compras"}
-                    </span>
-                  </p>
-                  {g.por_validar_clp > 0 && <p className="text-xs text-tinta-3">Incluye {clp(g.por_validar_clp)} por validar</p>}
-                  {g.items.length === 0 ? (
-                    <p className="mt-3 text-sm text-tinta-3">Sin compras.</p>
-                  ) : (
-                    <ul className="mt-3 max-h-96 divide-y divide-linea overflow-y-auto rounded-2xl bg-superficie">
-                      {g.items.map((c) => (
-                        <li key={c.id} className="flex items-start gap-3 px-3 py-2.5">
-                          <span className="min-w-0 flex-1">
-                            <span className="flex items-start gap-1.5 text-sm font-medium text-tinta">
-                              <span className="line-clamp-2 min-w-0" title={c.item}>
-                                {c.item}
-                              </span>
-                              {c.tipo_costo !== "unico" && <Repeat size={12} className="mt-1 shrink-0 text-recurrente-tinta" aria-label="Recurrente" />}
-                            </span>
-                            <span className="block text-xs text-tinta-3">
-                              {c.proyectos.map((p, j) => (
-                                <span key={p.codigo}>
-                                  {j > 0 && " · "}
-                                  <span className="whitespace-nowrap font-mono font-semibold text-marca-tinta" title={p.nombre}>
-                                    {p.codigo}
-                                  </span>
-                                </span>
-                              ))}
-                              {" · "}
-                              {c.persona} · <span className="whitespace-nowrap">{fecha(c.fecha)}</span>
-                            </span>
-                          </span>
-                          <span className="shrink-0 text-right">
-                            <b className="block text-sm font-semibold tabular-nums text-tinta">{clp(c.monto_clp)}</b>
-                            {c.por_validar && <span className="block text-[11px] text-alerta-tinta">por validar</span>}
-                          </span>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        </Seccion>
-
-        {/* ── 3. Concepto → cliente: línea de tiempo */}
-        <Seccion id="plazo" icono={Clock} tono="bg-pastel-azul text-pastel-azul-tinta" titulo="Concepto → cliente" chip={<Chip e={tiempo.estado} />}>
-          {proyectosT.length === 0 ? (
-            <p className="text-sm text-tinta-3">Sin proyectos en desarrollo.</p>
-          ) : (
-            <>
-              {/* «Hoy» sobre el eje, en su propia fila: nunca tapa un mes */}
-              <div className={FILA} aria-hidden>
-                <span className="hidden sm:block" />
-                <div className="relative col-span-2 h-5 text-[11px] sm:col-span-1">
-                  <span className="absolute z-10 -translate-x-1/2 rounded-full bg-tinta px-1.5 font-semibold text-white" style={{ left: `${pos(hoy)}%` }}>
-                    Hoy
-                  </span>
-                </div>
-              </div>
-              {/* eje de meses: el año en la primera etiqueta y en cada enero */}
-              <div className={cx(FILA, "mb-1")} aria-hidden>
-                <span className="hidden sm:block" />
-                <div className="relative col-span-2 h-5 text-[11px] text-tinta-3 sm:col-span-1">
-                  {[
-                    { eje: ejeCelular, clase: "sm:hidden" },
-                    { eje: ejeEscritorio, clase: "hidden sm:inline" },
-                  ].flatMap(({ eje, clase }) =>
-                    eje.map((x) => (
-                      <span key={`${clase}${x.f}`} className={cx("absolute whitespace-nowrap", anclaje(x.f), clase)} style={{ left: `${pos(x.f)}%` }}>
-                        {x.etiqueta}
-                      </span>
-                    )),
-                  )}
-                </div>
-              </div>
-              <ul className="space-y-3 sm:space-y-2">
-                {proyectosT.map((p) => (
-                  <li key={p.id} className={FILA}>
-                    <span className="min-w-0 truncate text-sm" title={p.nombre}>
-                      <span className="whitespace-nowrap font-mono text-xs font-semibold text-marca-tinta">{p.codigo}</span>
-                      <span className="block truncate text-xs text-tinta-2 sm:ml-1.5 sm:inline sm:text-sm">{p.nombre}</span>
-                    </span>
-                    <div
-                      className="relative order-last col-span-2 h-6 sm:order-none sm:col-span-1"
-                      role="img"
-                      aria-label={`${p.codigo}: ${p.tramos.map((t) => `${NOMBRE_ESTADO[t.estado]} ${t.dias} d`).join(", ")}; entrega estimada ${fecha(p.fecha_entrega_estimada)}${p.hitos.length ? `; hitos: ${p.hitos.map((h) => `${h.titulo} (${NOMBRE_ESTADO[h.etapa]}, ${fecha(h.fecha)})`).join(", ")}` : ""}`}
-                    >
-                      {meses.map((x) => (
-                        <span key={x.f} aria-hidden className="absolute inset-y-0 w-px bg-linea" style={{ left: `${pos(x.f)}%` }} />
-                      ))}
-                      {/* plan: inicio → entrega estimada */}
-                      <span
-                        className="absolute inset-y-[5px] rounded-full bg-marca-suave ring-1 ring-inset ring-marca/15"
-                        style={{ left: `${pos(p.fecha_inicio)}%`, width: `${pos(p.fecha_entrega_estimada) - pos(p.fecha_inicio)}%` }}
-                        title={`Plan: ${fecha(p.fecha_inicio)} → ${fecha(p.fecha_entrega_estimada)} (${p.dias_estimados} días)`}
-                      />
-                      {/* avance real por etapa, hasta hoy */}
-                      <span
-                        className="absolute inset-y-[5px] flex gap-[2px] overflow-hidden rounded-full"
-                        style={{ left: `${pos(p.fecha_inicio)}%`, width: `${Math.max(0.6, pos(hoy) - pos(p.fecha_inicio))}%` }}
-                      >
-                        {p.tramos
-                          .filter((t) => t.dias > 0)
-                          .map((t, i) => (
-                            <span
-                              key={i}
-                              title={`${NOMBRE_ESTADO[t.estado]}: ${fecha(t.desde)} → ${t.hasta === hoy ? "hoy" : fecha(t.hasta)} (${t.dias} días)`}
-                              style={{ flexGrow: t.dias, flexBasis: 0, background: colorDe(t.estado) }}
-                            />
-                          ))}
-                      </span>
-                      <span aria-hidden className="absolute inset-y-0 w-0.5 -translate-x-1/2 rounded-full bg-tinta/60" style={{ left: `${pos(hoy)}%` }} />
-                      {p.hitos.map((h) => (
-                        <span
-                          key={h.id}
-                          className="absolute top-1/2 z-10 h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rotate-45 rounded-[2px] bg-white ring-2 ring-tinta"
-                          style={{ left: `${pos(h.fecha)}%` }}
-                          title={`${h.titulo} · ${NOMBRE_ESTADO[h.etapa]} · ${fecha(h.fecha)}`}
-                        />
-                      ))}
-                      {p.situacion === "atrasado" && (
-                        <span
-                          className="absolute inset-y-0 w-[3px] rounded-full bg-error ring-2 ring-white"
-                          style={{ left: `calc(${pos(p.fecha_entrega_estimada)}% - 1.5px)` }}
-                          title={`Entrega estimada: ${fecha(p.fecha_entrega_estimada)}`}
-                        />
-                      )}
-                    </div>
-                    <span className="text-right">{estadoPlazo(p)}</span>
-                  </li>
-                ))}
-              </ul>
-              <div className="mt-5 flex flex-wrap items-center gap-x-4 gap-y-2">
-                <Leyenda conPlan />
-                <span className="flex items-center gap-1.5 text-xs text-tinta-3">
-                  <AlertTriangle size={13} className="text-alerta-tinta" aria-hidden /> vence en ≤14 días
-                </span>
-                <span className="flex items-center gap-1.5 text-xs text-tinta-3">
-                  <span aria-hidden className="inline-block h-3 w-[3px] rounded-full bg-error" /> Entrega estimada vencida
-                </span>
-                <span className="flex items-center gap-1.5 text-xs text-tinta-3">
-                  <span aria-hidden className="inline-block h-2.5 w-2.5 rotate-45 rounded-[2px] bg-white ring-2 ring-tinta" /> Hito logrado
-                </span>
-              </div>
-            </>
-          )}
-        </Seccion>
-
-        {/* ── 4. Pipeline */}
-        <Seccion
-          id="pipeline"
-          icono={Workflow}
-          tono="bg-pastel-lila text-pastel-lila-tinta"
-          titulo="Pipeline"
-          chip={cargadas.length > 0 ? <Chip e="en_riesgo" texto="Cargado" /> : <span className="chip bg-suave text-tinta-3">Normal</span>}
-        >
-          <div className="grid gap-3 md:grid-cols-3">
-            {pipeline.etapas.map((e) => (
-              <div key={e.estado} className={cx("min-w-0 rounded-3xl p-4", e.saturada ? "bg-alerta-fondo/70 ring-2 ring-alerta/50" : "bg-suave")}>
-                <div className="mb-3 flex items-center gap-2">
-                  <Muestra etapa={e.estado} />
-                  <h3 className="text-sm font-semibold text-tinta">{e.nombre}</h3>
-                  {e.saturada && (
-                    <span className="inline-flex items-center gap-1 text-xs font-semibold text-alerta-tinta">
-                      <AlertTriangle size={13} aria-hidden /> Cargada
-                    </span>
-                  )}
-                  <span className="ml-auto text-3xl font-bold leading-none tabular-nums text-tinta">{e.proyectos.length}</span>
-                </div>
-                <ul className="space-y-2">
-                  {e.proyectos.map((p) => (
-                    <li key={p.id} className="rounded-2xl bg-superficie px-3 py-2.5" title={`${p.nombre} · ${p.dias_en_etapa} días en ${e.nombre.toLowerCase()}`}>
-                      <div className="flex items-center gap-2">
-                        <span className="line-clamp-2 min-w-0 flex-1 text-sm">
-                          <span className="whitespace-nowrap font-mono text-xs font-semibold text-marca-tinta">{p.codigo}</span>{" "}
-                          <span className="text-tinta-2">{p.nombre}</span>
-                        </span>
-                        <span className="shrink-0 rounded-full bg-suave px-2 py-0.5 text-xs font-semibold tabular-nums text-tinta-2">{p.dias_en_etapa} d</span>
-                      </div>
-                      {p.situacion === "atrasado" && (
-                        <span className="chip mt-1.5 whitespace-nowrap bg-error-fondo text-error-tinta">
-                          <CircleX size={13} aria-hidden /> {diasAtraso(p.dias_restantes)} d atraso
-                        </span>
-                      )}
-                      {p.situacion === "por_vencer" && (
-                        <span className="chip mt-1.5 whitespace-nowrap bg-alerta-fondo text-alerta-tinta">
-                          <AlertTriangle size={13} aria-hidden /> Por vencer
-                        </span>
-                      )}
-                      <HitosEtapa hitos={p.hitos.filter((h) => h.etapa === e.estado)} fecha={fecha} />
-                    </li>
-                  ))}
-                  {e.proyectos.length === 0 && <li className="px-1 text-xs text-tinta-3">—</li>}
-                </ul>
-              </div>
-            ))}
-          </div>
-          <div className="mt-4 flex flex-wrap items-center justify-between gap-2 text-xs text-tinta-3">
-            <span>d = días en la etapa</span>
-            {pipeline.pausados.length > 0 && (
-              <span className="flex flex-wrap items-center gap-1.5">
-                <PauseCircle size={14} aria-hidden /> En pausa:
-                {pipeline.pausados.map((p) => (
-                  <span key={p.id} title={p.nombre} className="rounded-full bg-suave px-2 py-0.5 text-tinta-2">
-                    <span className="font-mono font-semibold text-marca-tinta">{p.codigo}</span> {p.nombre} · {p.dias_en_etapa} d
-                  </span>
-                ))}
-              </span>
-            )}
-          </div>
-        </Seccion>
-
         {/* ── Entregados */}
-        <Seccion id="entregados" icono={PackageCheck} tono="bg-ok-fondo text-ok-tinta" titulo={`Entregados (${entregados.length})`}>
+        <Seccion id="entregados" icono={PackageCheck} tono="bg-ok-fondo text-ok-tinta" titulo={`Entregados (${entregados.length})`}
+          accion={u.rol === "admin" ? <EditorMetas empresa={empresa.clave} metas={metas} defecto={METAS_DEFECTO} /> : undefined}>
           {entregados.length === 0 ? (
             <p className="text-sm text-tinta-3">Aún no hay proyectos entregados.</p>
           ) : (
@@ -1178,7 +1070,7 @@ export default async function Exec({ searchParams }: { searchParams: Promise<{ e
               ))}
             </div>
           )}
-          {/* Indefinido: gastos de áreas (no de un proyecto) como inversión total; fuera de «Costo vs BOM» y del desglose */}
+          {/* Indefinido: gastos de áreas (no de un proyecto) como inversión total; fuera del desglose */}
           {(indefinido.areas.length > 0 || indefinido.items.length > 0) && (
             <details id="indefinido" className="group mt-4 scroll-mt-36 rounded-2xl bg-suave sm:scroll-mt-24">
               <summary className="flex cursor-pointer list-none flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3 [&::-webkit-details-marker]:hidden">
@@ -1197,7 +1089,7 @@ export default async function Exec({ searchParams }: { searchParams: Promise<{ e
               </summary>
               <div className="px-4 pb-4">
                 <p className="text-xs text-tinta-3">
-                  Gastos de áreas, no de un proyecto: no suman al costo vs BOM ni al desglose.
+                  Gastos de áreas, no de un proyecto: no suman al desglose.
                   {indefinido.por_validar_clp > 0 ? ` Incluye ${clp(indefinido.por_validar_clp)} por validar.` : ""}
                 </p>
                 {indefinido.areas.length > 0 && (
@@ -1252,20 +1144,12 @@ export default async function Exec({ searchParams }: { searchParams: Promise<{ e
           </summary>
           <ul className="mt-3 space-y-2 text-sm leading-relaxed text-tinta-2">
             <li>
-              <b className="text-tinta">Costo vs BOM:</b> compras aprobadas y por validar (envío e impuesto incluidos; sin rechazadas) frente a la estimación BOM de cada proyecto no
-              entregado. Hasta +{metas.tolerancia_costo_pct}% es «en riesgo»; más, «fuera de meta».
-            </li>
-            <li>
-              <b className="text-tinta">Chip de 14 días:</b> lo comprado (aprobado y por validar, con envío e impuesto) en los últimos 14 días,
-              incluido hoy, frente a los 14 días inmediatamente anteriores. Dice «más que», «menos que» o «igual que» los 14 anteriores.
-            </li>
-            <li>
               <b className="text-tinta">A tiempo y por vencer:</b> un proyecto en desarrollo está a tiempo si su entrega estimada no ha pasado.
               «Por vencer» (⚠) es el que está a tiempo pero vence en {DIAS_POR_VENCER} días o menos; sigue contando como a tiempo.
             </li>
             <li>
               <b className="text-tinta">Proyectos en pausa:</b> no cuentan en «a tiempo», ni en «en desarrollo» ni en el pipeline; se listan aparte.
-              Sus compras sí suman al costo: aparecen en «Costo vs BOM» mientras tengan gasto y en el desglose.
+              Sus compras sí suman al costo: aparecen en el desglose.
             </li>
             <li>
               <b className="text-tinta">Porcentajes:</b> se redondean al entero más cercano; un costo mayor que cero pero menor a 1% del BOM se
@@ -1279,8 +1163,8 @@ export default async function Exec({ searchParams }: { searchParams: Promise<{ e
               cuenta solo el registro más reciente; todos los pagos suman al costo total.
             </li>
             <li>
-              <b className="text-tinta">Indefinido:</b> gastos de áreas (oficina, marketing, etc.) y no de un proyecto. No suman al costo vs
-              BOM, al desglose ni al costo total: se muestran como inversión total al final de «Entregados», compra por compra, con lo que le toca a cada área.
+              <b className="text-tinta">Indefinido:</b> gastos de áreas (oficina, marketing, etc.) y no de un proyecto. No suman al desglose
+              ni al costo total: se muestran como inversión total al final de «Entregados», compra por compra, con lo que le toca a cada área.
             </li>
             <li>
               <b className="text-tinta">Estado de pago:</b> compras aprobadas y por validar (sin rechazadas), separadas en por enviar a pago (se

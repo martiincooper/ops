@@ -234,18 +234,17 @@ async function main() {
     assert.ok(!("equipo" in r.datos) && !("bloqueos" in r.datos) && !("plazo" in r.datos));
     assert.deepEqual(Object.keys(r.datos.metas), ["tolerancia_costo_pct"]);
   });
-  await prueba("/exec muestra el periodo anterior de 14 días, «por vencer» y las definiciones, en las dos empresas", async () => {
+  await prueba("/exec muestra «por vencer» y las definiciones, sin Costo vs BOM, en las dos empresas", async () => {
     for (const gg of [ggA, ggD]) {
       const r = await gg.cliente.pedir("/exec");
       assert.equal(r.status, 200);
       const html = new TextDecoder().decode(r.datos);
-      assert.match(html, /en 14 días/);
-      assert.match(html, /los 14 anteriores/);
-      assert.match(html, /(más|menos|igual) que los 14 anteriores/);
       assert.match(html, /vence en ≤14 días/);
-      assert.match(html, /Chip de 14 días/);
       assert.match(html, /Proyectos en pausa/);
       assert.match(html, /Porcentajes/);
+      assert.doesNotMatch(html, /Costo vs BOM|dentro del costo BOM|id="costo"/);
+      const orden = ['id="pagos"', 'id="pipeline"', 'id="plazo"', 'id="desglose"', 'id="entregados"'].map((x) => html.indexOf(x));
+      assert.ok(orden.every((i, k) => i > 0 && (k === 0 || i > orden[k - 1])), `orden de bloques: ${orden}`);
     }
   });
   await prueba("administrador elige la empresa del tablero de gerencia", async () => {
@@ -2040,7 +2039,7 @@ async function main() {
     assert.ok(r.datos.docs.url.endsWith(`/commit/${main.sha}`));
   });
 
-  await prueba("/exec Costo vs BOM: «Sin compras» en proyectos sin gasto y pausados listados aparte con nombre y días", async () => {
+  await prueba("/exec Pipeline: pausados listados aparte con nombre y días", async () => {
     const r = await admin.pedir(q("/api/admin/proyectos", D), {
       metodo: "POST",
       json: { codigo: "DSQ-PAUSA-01", nombre: "Radar en pausa", presupuesto_clp: 400000, fecha_inicio: "2026-09-01", fecha_entrega_objetivo: "2099-01-01" },
@@ -2048,14 +2047,12 @@ async function main() {
     assert.equal(r.status, 201, JSON.stringify(r.datos));
     assert.equal((await estadoD(r.datos.id, "pausado")).status, 200);
     const html = new TextDecoder().decode((await ggD.cliente.pedir("/exec")).datos);
-    assert.match(html, /Proyectos en pausa \((<!-- -->)?1(<!-- -->)?\)/);
-    assert.match(html, /Radar en pausa/);
-    assert.match(html, /d en pausa/);
-    assert.match(html, /Sin compras/);
-    assert.match(html, /\+10% tolerancia/);
+    const pipeline = html.slice(html.indexOf('id="pipeline"'), html.indexOf('id="plazo"'));
+    assert.match(pipeline, /En pausa:/);
+    assert.match(pipeline, /Radar en pausa/);
   });
 
-  await prueba("indefinido: un proyecto existente pasa a área (estado activo), sale de Costo vs BOM y sus compras van a Entregados", async () => {
+  await prueba("indefinido: un proyecto existente pasa a área (estado activo), sale del pipeline y sus compras van a Entregados", async () => {
     const ivo = await cuenta(admin, D, "ivo@datasheq.com", "Ivo Indefinido", "team", "573920");
     const id = await proyectoD("DSQ-OFI-01");
     assert.equal((await estadoD(id, "pruebas")).status, 200);
@@ -2075,8 +2072,8 @@ async function main() {
     const html = new TextDecoder().decode(m.datos);
     assert.match(html, /inversión total en áreas/);
     assert.match(html, /Sillas de oficina/);
-    const costo = html.slice(html.indexOf('id="costo"'), html.indexOf('id="desglose"'));
-    assert.ok(!costo.includes("DSQ-OFI-01"), "el área no aparece en Costo vs BOM");
+    const pipeline = html.slice(html.indexOf('id="pipeline"'), html.indexOf('id="plazo"'));
+    assert.ok(!pipeline.includes("DSQ-OFI-01"), "el área no aparece en el pipeline");
     // de vuelta a proyecto
     assert.equal((await admin.pedir(url, { metodo: "PATCH", json: { categoria: "proyecto" } })).status, 200);
     p = (await admin.pedir(q("/api/admin/proyectos", D))).datos.proyectos.find((x) => x.id === id);
