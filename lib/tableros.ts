@@ -66,6 +66,8 @@ export interface FilaGasto {
   tipo_cambio: number | null;
   tipo_cambio_fecha: string | null;
   tipo_costo: "unico" | "diario" | "mensual" | "anual";
+  /** Último día (YYYY-MM-DD, inclusive) de un costo recurrente; null = sin fecha de término. */
+  recurrente_hasta: string | null;
   /** Por enviar a pago, esperando pago o comprada (aparte de la validación). */
   estado_pago: EstadoPago;
   editado_en: string | null;
@@ -89,7 +91,7 @@ export function gastosEmpresa(
       .prepare(
         `SELECT g.id, g.usuario_id, u.nombre AS persona, u.admin_id IS NOT NULL AS heredado, g.de_jefatura, g.item, g.descripcion,
                 g.monto_clp, g.envio_clp, g.impuesto_clp, g.monto_usd, g.envio_usd, g.impuesto_usd, g.tipo_cambio,
-                g.tipo_cambio_fecha, g.tipo_costo, g.estado_pago, g.estado, g.validado_por_nombre,
+                g.tipo_cambio_fecha, g.tipo_costo, g.recurrente_hasta, g.estado_pago, g.estado, g.validado_por_nombre,
                 g.validado_en, g.observacion, g.rechazo_motivo, g.rechazo_por_nombre, g.creado_en, g.editado_en, g.editado_por_nombre
            FROM gastos g JOIN usuarios u ON u.id = g.usuario_id
           WHERE (? = 'todos' OR g.estado = 'pendiente') AND (? IS NULL OR g.estado_pago = ?)
@@ -266,6 +268,9 @@ export interface EtapaPipeline {
 //    (diario × 365 = anual, mensual × 12 = anual; mes = año / 12, día = año / 365). Si el mismo costo recurrente se
 //    registra varias veces (mismo nombre y mismos proyectos, p. ej. el pago de cada mes), cuenta solo el registro más
 //    reciente: es el precio vigente. Todos los pagos sí suman al costo total.
+//  - Fin de un costo recurrente: si el registro más reciente tiene fecha de término (`recurrente_hasta`, inclusive) y
+//    ya pasó, el costo deja de ser vigente (sale del costo por periodo). Lo pagado sigue en el total. Un pago nuevo
+//    del mismo costo sin fecha de término lo vuelve vigente.
 
 export type TipoCostoRecurrente = "diario" | "mensual" | "anual";
 export type PeriodoCosto = "dia" | "mes" | "anio";
@@ -305,6 +310,8 @@ export interface CostoRecurrente {
   pagado_clp: number;
   /** Fecha local (YYYY-MM-DD) del registro más reciente. */
   ultimo_registro: string;
+  /** Último día (YYYY-MM-DD, inclusive) en que se paga; null = sin fecha de término. */
+  hasta: string | null;
 }
 
 export interface ProyectoDesglose {
@@ -340,7 +347,7 @@ export interface DesgloseCostos {
   proyectos: ProyectoDesglose[];
 }
 
-export function desgloseCostos(db: DB): DesgloseCostos {
+export function desgloseCostos(db: DB, hoy: string): DesgloseCostos {
   const proyectos = new Map(
     (db.prepare("SELECT id, codigo, nombre, estado FROM proyectos WHERE categoria = 'proyecto'").all() as Pick<ProyectoDesglose, "id" | "codigo" | "nombre" | "estado">[]).map(
       (p) => [p.id, p],
@@ -348,18 +355,26 @@ export function desgloseCostos(db: DB): DesgloseCostos {
   );
   const filas = db
     .prepare(
-      `SELECT g.id, g.item, g.tipo_costo, g.estado, g.creado_en, gp.proyecto_id, gp.monto_clp
+      `SELECT g.id, g.item, g.tipo_costo, g.recurrente_hasta, g.estado, g.creado_en, gp.proyecto_id, gp.monto_clp
          FROM gastos g JOIN gasto_proyectos gp ON gp.gasto_id = g.id
          JOIN proyectos p ON p.id = gp.proyecto_id AND p.categoria = 'proyecto'
         WHERE g.estado <> 'rechazado'
         ORDER BY g.creado_en, g.id`,
     )
-    .all() as { id: string; item: string; tipo_costo: TipoCosto; estado: string; creado_en: string; proyecto_id: string; monto_clp: number }[];
+    .all() as { id: string; item: string; tipo_costo: TipoCosto; recurrente_hasta: string | null; estado: string; creado_en: string; proyecto_id: string; monto_clp: number }[];
 
   // Compras con sus partes por proyecto
-  const compras = new Map<string, { item: string; tipo: TipoCosto; pendiente: boolean; creado_en: string; total: number; partes: Map<string, number> }>();
+  const compras = new Map<string, { item: string; tipo: TipoCosto; hasta: string | null; pendiente: boolean; creado_en: string; total: number; partes: Map<string, number> }>();
   for (const f of filas) {
-    const c = compras.get(f.id) ?? { item: f.item, tipo: f.tipo_costo, pendiente: f.estado === "pendiente", creado_en: f.creado_en, total: 0, partes: new Map() };
+    const c = compras.get(f.id) ?? {
+      item: f.item,
+      tipo: f.tipo_costo,
+      hasta: f.recurrente_hasta,
+      pendiente: f.estado === "pendiente",
+      creado_en: f.creado_en,
+      total: 0,
+      partes: new Map(),
+    };
     c.total += f.monto_clp;
     c.partes.set(f.proyecto_id, (c.partes.get(f.proyecto_id) ?? 0) + f.monto_clp);
     compras.set(f.id, c);
@@ -374,7 +389,10 @@ export function desgloseCostos(db: DB): DesgloseCostos {
   };
 
   // Costos recurrentes agrupados por clave: el más reciente es el vigente (las compras vienen en orden de registro)
-  const grupos = new Map<string, { ultima: { item: string; tipo: TipoCostoRecurrente; creado_en: string; total: number; partes: Map<string, number> }; registros: number; pagado: number }>();
+  const grupos = new Map<
+    string,
+    { ultima: { item: string; tipo: TipoCostoRecurrente; hasta: string | null; creado_en: string; total: number; partes: Map<string, number> }; registros: number; pagado: number }
+  >();
   let unico = 0;
   let recurrente = 0;
   let porValidar = 0;
@@ -406,6 +424,7 @@ export function desgloseCostos(db: DB): DesgloseCostos {
   const anualPorTipo = new Map<TipoCostoRecurrente, { costos: number; monto: number; anual: number }>();
   let anualTotal = 0;
   for (const { ultima, registros, pagado } of grupos.values()) {
+    if (ultima.hasta !== null && ultima.hasta < hoy) continue; // terminado: ya no es vigente
     const anual = anualDe(ultima.total, ultima.tipo);
     anualTotal += anual;
     const t = anualPorTipo.get(ultima.tipo) ?? { costos: 0, monto: 0, anual: 0 };
@@ -427,6 +446,7 @@ export function desgloseCostos(db: DB): DesgloseCostos {
       registros,
       pagado_clp: pagado,
       ultimo_registro: fechaLocal(ultima.creado_en),
+      hasta: ultima.hasta,
     });
   }
 
@@ -792,7 +812,7 @@ export function metricasExec(db: DB, hoy: string, metas: Metas = leerMetas(db)):
       pausados: enCurso.filter((p) => p.estado === "pausado"),
     },
     entregados,
-    desglose: desgloseCostos(db),
+    desglose: desgloseCostos(db, hoy),
     pagos: comprasPorPago(db),
     indefinido: gastosIndefinidos(db),
     personas_activas: equipoActivo(db).length,

@@ -836,6 +836,7 @@ export default async function Exec({ searchParams }: { searchParams: Promise<{ e
                               ))}
                               {" · "}último registro {fecha(c.ultimo_registro)}
                               {c.registros > 1 && ` · ${c.registros} registros (${clp(c.pagado_clp)} en total)`}
+                              {c.hasta && ` · termina el ${fecha(c.hasta)}`}
                             </span>
                           </span>
                           <span className="hidden sm:block">

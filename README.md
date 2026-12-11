@@ -78,6 +78,10 @@ rechazadas no cuentan).
 
 Cada compra tiene un **tipo de costo**: único / fijo, o recurrente **diario**, **mensual** o **anual** (el monto
 registrado es el de un día, un mes o un año, según el tipo). Gerencia lo usa en el **Desglose de costos**.
+Un costo recurrente se paga **sin fecha de término** (por defecto) o **hasta una fecha** (el último día en que se
+paga, inclusive), que se elige en «Más detalles» al registrar o editar la compra. Pasada esa fecha deja de contar en
+el costo recurrente vigente; lo ya pagado sigue en el costo total. Cambiar la fecha de término no reabre una compra
+aprobada.
 
 Cada compra tiene también un **estado de pago**, aparte de la validación: **por enviar a pago** (se enviará a
 procesar más adelante), **esperando pago** (ya enviada, falta pagarla) o **comprada** (ya pagada; es el valor por
@@ -143,7 +147,8 @@ por validar de **todos** los proyectos, también entregados y en pausa.
 - **Costos recurrentes**: la lista, a un clic, con proyectos, último registro y cuántas veces se registró.
 - Si el mismo costo recurrente (mismo nombre, sin distinguir mayúsculas ni tildes, y mismos proyectos) se registra
   varias veces —por ejemplo, el pago de cada mes—, para el costo por periodo cuenta **solo el registro más reciente**
-  (el precio vigente); todos los pagos suman al costo total.
+  (el precio vigente); todos los pagos suman al costo total. Si ese registro tiene una fecha de término ya pasada,
+  el costo sale de la lista y del costo por periodo; un pago nuevo sin fecha de término lo vuelve vigente.
 
 - El aviso del pipeline no es un tope ni bloquea nada: es un mensaje para gerencia («Pipeline cargado…
   sumar proyectos nuevos ahora retrasa la entrega de los que ya están en curso»). El umbral es fijo

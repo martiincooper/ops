@@ -44,6 +44,8 @@ export interface DatosGasto {
   impuesto_clp?: number | null;
   impuesto_usd?: number | null;
   tipo_costo?: TipoCosto;
+  /** Último día (YYYY-MM-DD, inclusive) de un costo recurrente; null = sin fecha de término. Una compra única no lleva. */
+  recurrente_hasta?: string | null;
   estado_pago?: EstadoPago;
   /**
    * Reparto por montos: cuánto de la compra (sin envío ni impuesto) va a cada proyecto, en la moneda del monto (pesos
@@ -242,8 +244,8 @@ export function crearGasto(
     db.prepare(
       `INSERT INTO gastos (id, usuario_id, bitacora_id, item, descripcion, monto_clp, envio_clp, impuesto_clp,
                            monto_usd, envio_usd, impuesto_usd, tipo_cambio, tipo_cambio_fecha, tipo_costo,
-                           estado_pago, estado, validado_por, validado_por_nombre, validado_en, de_jefatura)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+                           recurrente_hasta, estado_pago, estado, validado_por, validado_por_nombre, validado_en, de_jefatura)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     ).run(
       id,
       op.usuarioId,
@@ -259,6 +261,7 @@ export function crearGasto(
       m.tipo_cambio,
       m.tipo_cambio_fecha,
       g.tipo_costo ?? "unico",
+      (g.tipo_costo ?? "unico") === "unico" ? null : (g.recurrente_hasta ?? null),
       g.estado_pago ?? "comprada",
       a ? "aprobado" : "pendiente",
       a?.id ?? null,
@@ -283,10 +286,10 @@ function datosValidados(db: DB, gastoId: string): string {
 
 /**
  * Edita una compra en cualquier estado (el impuesto de aduana o el precio final pueden llegar después de aprobada).
- * Solo cambian los campos enviados (también el estado de pago). La validación se conserva, salvo con `editor.reabrir`
+ * Solo cambian los campos enviados (también el estado de pago y la fecha de término de un costo recurrente). La validación se conserva, salvo con `editor.reabrir`
  * (ediciones del equipo, que puede editar cualquier compra de la empresa): si la compra estaba aprobada y cambian sus
  * datos (nombre, descripción, montos, tipo de costo, proyectos o reparto), vuelve a «pendiente» para que la jefatura
- * la valide de nuevo. Cambiar solo el estado de pago no la reabre. Si se tocan los montos y
+ * la valide de nuevo. Cambiar solo el estado de pago o la fecha de término de un recurrente no la reabre. Si se tocan los montos y
  * alguno está en dólares, se convierten con `tipoCambio` (el dólar del día de la edición). Siempre se vuelve a repartir
  * entre los proyectos (ver `DatosGasto.reparto`).
  */
@@ -297,8 +300,8 @@ export function editarGasto(
   editor: { nombre: string; ahora: string; reabrir?: boolean },
   tipoCambio: TipoCambio | null = null,
 ): void {
-  const actual = db.prepare("SELECT item, descripcion, tipo_costo, estado_pago, estado FROM gastos WHERE id = ?").get(gastoId) as
-    | { item: string; descripcion: string | null; tipo_costo: TipoCosto; estado_pago: EstadoPago; estado: string }
+  const actual = db.prepare("SELECT item, descripcion, tipo_costo, recurrente_hasta, estado_pago, estado FROM gastos WHERE id = ?").get(gastoId) as
+    | { item: string; descripcion: string | null; tipo_costo: TipoCosto; recurrente_hasta: string | null; estado_pago: EstadoPago; estado: string }
     | undefined;
   if (!actual) throw new ErrorGasto(404, "Compra no encontrada");
   if (actual.estado === "rechazado" && c.estado_pago !== undefined && c.estado_pago !== actual.estado_pago) {
@@ -325,13 +328,16 @@ export function editarGasto(
     if (guardados) pesos = proyectos.map((id) => guardados[vinculados.indexOf(id)]);
   }
 
+  const tipo = c.tipo_costo ?? actual.tipo_costo;
+  const hasta = tipo === "unico" ? null : c.recurrente_hasta === undefined ? actual.recurrente_hasta : c.recurrente_hasta;
+
   db.transaction(() => {
     const reabrible = editor.reabrir && actual.estado === "aprobado";
     const antesDeEditar = datosValidados(db, gastoId);
     db.prepare(
       `UPDATE gastos SET item = ?, descripcion = ?, monto_clp = ?, envio_clp = ?, impuesto_clp = ?,
               monto_usd = ?, envio_usd = ?, impuesto_usd = ?, tipo_cambio = ?, tipo_cambio_fecha = ?, tipo_costo = ?,
-              estado_pago = ?
+              recurrente_hasta = ?, estado_pago = ?
         WHERE id = ?`,
     ).run(
       c.item ?? actual.item,
@@ -344,7 +350,8 @@ export function editarGasto(
       m.impuesto.usd,
       m.tipo_cambio,
       m.tipo_cambio_fecha,
-      c.tipo_costo ?? actual.tipo_costo,
+      tipo,
+      hasta,
       c.estado_pago ?? actual.estado_pago,
       gastoId,
     );

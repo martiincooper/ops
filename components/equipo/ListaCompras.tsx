@@ -3,7 +3,7 @@
 import { LoaderCircle, Pencil, Receipt, Repeat, Trash2 } from "lucide-react";
 import { useRef, useState } from "react";
 import { ConfirmarEnLinea } from "@/components/ConfirmarEnLinea";
-import FormGasto, { NOMBRE_TIPO_COSTO } from "@/components/FormGasto";
+import FormGasto, { NOMBRE_TIPO_COSTO, textoFinRecurrente } from "@/components/FormGasto";
 import { ESTADO_PAGO, SelectPago } from "@/components/EstadoPago";
 import NotaDolares from "@/components/NotaDolares";
 import { CodigosProyecto } from "@/components/SelectorProyectos";
@@ -106,6 +106,7 @@ export default function ListaCompras({
               {g.tipo_costo !== "unico" && (
                 <p className="mt-1 flex items-center gap-1 text-xs font-medium text-marca-tinta">
                   <Repeat size={12} /> {NOMBRE_TIPO_COSTO[g.tipo_costo]}
+          {g.recurrente_hasta && ` · ${textoFinRecurrente(g.recurrente_hasta)}`}
                 </p>
               )}
               <div className="mt-1.5 flex flex-wrap items-center gap-1.5">

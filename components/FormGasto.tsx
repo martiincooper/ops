@@ -10,6 +10,7 @@ import { ErrorApi, api, clp, cx, dia, tasa, usd } from "@/lib/cliente";
 import { TOPE_CLP, leerMonto, textoDeMonto } from "@/lib/montos";
 import { partesPorProyecto, repartirMonto } from "@/lib/reparto";
 import { campoDeErrorCompra, errorMontoNoPositivo } from "@/lib/errores-compra";
+import { hoyLocal } from "@/lib/tiempo";
 
 /** Compra existente a editar. monto_clp es el total (compra + envío + impuesto). */
 export interface GastoEditable {
@@ -26,6 +27,8 @@ export interface GastoEditable {
   tipo_cambio: number | null;
   tipo_cambio_fecha: string | null;
   tipo_costo: TipoCosto;
+  /** Último día (YYYY-MM-DD, inclusive) de un costo recurrente; null = sin fecha de término. */
+  recurrente_hasta: string | null;
   estado_pago: EstadoPago;
   /** parte_compra: lo asignado de la compra a ese proyecto (reparto por montos), en la moneda del monto; null = partes iguales. */
   proyecto_refs: (ProyectoActivo & { parte_compra?: number | null })[];
@@ -92,6 +95,9 @@ export const NOMBRE_TIPO_COSTO: Record<TipoCosto, string> = {
   mensual: "Recurrente mensual",
   anual: "Recurrente anual",
 };
+
+/** Fin de un costo recurrente, p. ej. «termina el 31 mar 2027» o, si ya pasó, «terminó el 31 mar 2027». */
+export const textoFinRecurrente = (hasta: string) => `${hasta < hoyLocal() ? "terminó" : "termina"} el ${dia(hasta)}`;
 
 /** Interruptor con icono, título y descripción (envío, impuesto). */
 function Interruptor({
@@ -411,6 +417,9 @@ export default function FormGasto({
   const [errorTc, setErrorTc] = useState(false);
   const [tipo, setTipo] = useState<TipoCosto>(inicial?.tipo_costo ?? "unico");
   const [pago, setPago] = useState<EstadoPago>(inicial?.estado_pago ?? "comprada");
+  // Fin de un costo recurrente: sin fecha de término (indefinido) o el último día en que se paga.
+  const [conFin, setConFin] = useState(Boolean(inicial?.recurrente_hasta));
+  const [hasta, setHasta] = useState(inicial?.recurrente_hasta ?? "");
   // Reparto por montos: lo que se escribe para cada proyecto, en la moneda del monto de la compra.
   const conReparto = !!inicial && inicial.proyecto_refs.length > 1 && inicial.proyecto_refs.every((r) => r.parte_compra != null);
   const [modo, setModo] = useState<ModoReparto>(conReparto ? "montos" : "igual");
@@ -472,7 +481,7 @@ export default function FormGasto({
   const extras = [vEnvio.n > 0 && `envío ${texto(vEnvio)}`, vImpuesto.n > 0 && `impuesto ${texto(vImpuesto)}`].filter(Boolean);
 
   /** Campo (id del control) de cada error, en el orden en que aparecen en el formulario. */
-  const ORDEN = ["item", "monto", "proyectos", "reparto", "envio", "impuesto", "total"];
+  const ORDEN = ["item", "monto", "proyectos", "reparto", "envio", "impuesto", "total", "hasta"];
   const idControl = (k: string) => `${uid}-${k === "reparto" ? "reparto-campo" : k}`;
 
   /** Pone los errores, enfoca el primer campo inválido y lo deja a la vista. */
@@ -500,6 +509,7 @@ export default function FormGasto({
       if (vImpuesto.error) e.impuesto = vImpuesto.error;
       else if (vImpuesto.n <= 0) e.impuesto = "Ingresa el monto del impuesto o desactívalo";
     }
+    if (tipo !== "unico" && conFin && !hasta) e.hasta = "Elige el último día del pago o déjalo sin fecha de término";
     if (pasaDelTope) e.total = `El total (compra + envío + impuesto) supera el máximo de $${TOPE_CLP.toLocaleString("es-CL")}`;
     if (porMontos) {
       const fmt = (u: number) => (enUsd ? usd(u / 100) : clp(u));
@@ -508,7 +518,10 @@ export default function FormGasto({
       else if (partesU.some((u) => u <= 0)) e.reparto = "Indica cuánto de la compra va a cada proyecto, o quita el que no corresponde";
       else if (totalU > 0 && faltaU !== 0) e.reparto = faltaU > 0 ? `Faltan ${fmt(faltaU)} por repartir entre los proyectos` : `Lo repartido se pasa del monto por ${fmt(-faltaU)}`;
     }
-    if (Object.keys(e).length) return mostrar(e);
+    if (Object.keys(e).length) {
+      if (e.hasta) setDetalles(true); // el campo está dentro de «Más detalles»
+      return mostrar(e);
+    }
     setErrores({});
     setOcupado(true);
     try {
@@ -529,6 +542,7 @@ export default function FormGasto({
             ? { impuesto_usd: vImpuesto.n }
             : { impuesto_clp: vImpuesto.n, impuesto_usd: null }),
         tipo_costo: tipo,
+        recurrente_hasta: tipo !== "unico" && conFin ? hasta : null,
         estado_pago: pago,
         // Reparto por montos (en la moneda del monto); null = partes iguales
         reparto: porMontos ? ids.map((id, i) => ({ proyecto_id: id, monto: enUsd ? partesU[i] / 100 : partesU[i] })) : null,
@@ -790,6 +804,52 @@ export default function FormGasto({
                 ))}
               </div>
             </div>
+            {tipo !== "unico" && (
+              <div>
+                <span className="etiqueta" id={`${uid}-fin`}>¿Hasta cuándo se paga?</span>
+                <div role="radiogroup" aria-labelledby={`${uid}-fin`} className="flex flex-wrap gap-2">
+                  {([
+                    [false, "Sin fecha de término"],
+                    [true, "Hasta una fecha"],
+                  ] as const).map(([valor, nombre]) => (
+                    <button
+                      key={nombre}
+                      type="button"
+                      role="radio"
+                      aria-checked={conFin === valor}
+                      onClick={() => (setConFin(valor), quitar("hasta"))}
+                      className={cx(
+                        "rounded-full px-3 py-1.5 text-xs font-semibold transition",
+                        conFin === valor ? "bg-marca text-white shadow-sm" : "bg-superficie text-tinta-2 ring-1 ring-linea hover:ring-marca/40",
+                      )}
+                    >
+                      {nombre}
+                    </button>
+                  ))}
+                </div>
+                {conFin && (
+                  <div className="mt-3">
+                    <label htmlFor={`${uid}-hasta`} className="etiqueta">Último día del pago</label>
+                    <input
+                      id={`${uid}-hasta`}
+                      type="date"
+                      className="campo"
+                      value={hasta}
+                      aria-invalid={Boolean(errores.hasta)}
+                      aria-describedby={errores.hasta ? `${uid}-hasta-error` : `${uid}-hasta-ayuda`}
+                      onChange={(e) => (setHasta(e.target.value), quitar("hasta"))}
+                    />
+                    {errores.hasta ? (
+                      <ErrorCampo id={`${uid}-hasta-error`} texto={errores.hasta} />
+                    ) : (
+                      <p id={`${uid}-hasta-ayuda`} className="mt-1.5 text-xs text-tinta-3">
+                        Después de ese día deja de contar en el costo recurrente de gerencia. Lo ya pagado sigue en el total.
+                      </p>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
           </div>
         )}
       </div>

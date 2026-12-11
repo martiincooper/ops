@@ -680,4 +680,11 @@ export const MIGRACIONES_EMPRESA: string[] = [
   `
   ALTER TABLE proyectos ADD COLUMN categoria TEXT NOT NULL DEFAULT 'proyecto' CHECK (categoria IN ('proyecto', 'indefinido'));
   `,
+
+  // v17 — fin de un costo recurrente: último día (YYYY-MM-DD, inclusive) en que se paga. NULL = sin fecha de término
+  //       (indefinido, como hasta ahora). Pasada esa fecha el costo deja de ser vigente en el costo recurrente por
+  //       periodo de gerencia; lo ya pagado sigue sumando al total. Solo aplica a compras recurrentes.
+  `
+  ALTER TABLE gastos ADD COLUMN recurrente_hasta TEXT CHECK (recurrente_hasta IS NULL OR recurrente_hasta GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]');
+  `,
 ];

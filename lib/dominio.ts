@@ -56,6 +56,8 @@ export interface GastoResumen {
   tipo_cambio: number | null;
   tipo_cambio_fecha: string | null;
   tipo_costo: TipoCosto;
+  /** Último día (YYYY-MM-DD, inclusive) de un costo recurrente; null = sin fecha de término. */
+  recurrente_hasta: string | null;
   /** Por enviar a pago, esperando pago o comprada (aparte de la validación). */
   estado_pago: EstadoPago;
   estado: "pendiente" | "aprobado" | "rechazado";
@@ -116,7 +118,7 @@ export function gastosRecientes(
   const filas = db
     .prepare(
       `SELECT g.id, g.item, g.descripcion, g.monto_clp, g.envio_clp, g.impuesto_clp, g.monto_usd, g.envio_usd, g.impuesto_usd,
-              g.tipo_cambio, g.tipo_cambio_fecha, g.tipo_costo, g.estado_pago, g.estado,
+              g.tipo_cambio, g.tipo_cambio_fecha, g.tipo_costo, g.recurrente_hasta, g.estado_pago, g.estado,
               g.creado_en, g.editado_en, g.editado_por_nombre, u.nombre AS persona, g.usuario_id = ? AS propia
          FROM gastos g JOIN usuarios u ON u.id = g.usuario_id
         WHERE (? = 1 OR g.usuario_id = ?) AND (? IS NULL OR g.estado_pago = ?)

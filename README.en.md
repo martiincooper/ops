@@ -103,7 +103,10 @@ the chosen period; one bar per project on a common scale (total cost, split one-
 cost for the period; and the collapsible list of recurring costs. When the same recurring cost (same name, ignoring
 case and accents, and same projects) is logged more than once — e.g. every monthly payment — only the most recent
 entry counts for the per-period figure; every payment still adds to the total. Each purchase's cost type (one-off, or
-recurring daily / monthly / yearly; the amount is for one day, month or year) is set when it is registered.
+recurring daily / monthly / yearly; the amount is for one day, month or year) is set when it is registered. A
+recurring cost runs with no end date (the default) or until a date (the last day it is paid, inclusive), set under
+"Más detalles" when registering or editing the purchase. After that date it no longer counts in the current recurring
+cost; what was paid stays in the total.
 
 Stage changes are recorded with the day's date (`proyecto_etapas`, schema v5) and can be
 corrected in `/admin` → Proyectos → Etapas. Daily objectives and blockers left the executive view (still in the
