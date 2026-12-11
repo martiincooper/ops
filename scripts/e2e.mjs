@@ -754,6 +754,11 @@ async function main() {
     const lv = (await admin.pedir(q("/api/admin/objetivos", A, "&alcance=todos") + "&desde=2026-11-23")).datos;
     assert.deepEqual([lv.desde, lv.hasta, lv.feriados.map((f) => f.fecha)], ["2026-11-23", "2026-12-20", ["2026-12-08"]]);
     assert.deepEqual((await admin.pedir(q("/api/admin/objetivos", A, "&alcance=todos") + "&desde=2026-01-05")).datos.objetivos, []); // ventana lejana: sin objetivos ni subtareas pendientes
+    // Sin ventana (`todo=1`): todos los objetivos y la carta empieza 2 días antes del primero
+    const lt = (await admin.pedir(q("/api/admin/objetivos", A, "&alcance=todos") + "&todo=1")).datos;
+    assert.deepEqual([lt.inicio, lt.desde, lt.objetivos.map((o) => o.nombre)], ["2026-11-21", undefined, ["Piloto Gantt"]]);
+    assert.ok(lt.feriados.some((f) => f.fecha === "2026-12-08"));
+    assert.equal((await admin.pedir(q("/api/admin/objetivos", D, "&alcance=todos") + "&todo=1")).datos.inicio, hoy); // sin objetivos: hoy
     assert.deepEqual(l.objetivos.map((o) => [o.nombre, o.fecha_inicio, o.fecha_termino, o.personas, o.subtareas.length]), [["Piloto Gantt", "2026-11-23", "2026-12-04", [anaId], 0]]);
     assert.ok(eqA.every((p) => ["cielo", "mango", "rosa", "menta", "violeta", "lima"].includes(p.color)));
     assert.deepEqual((await lista(D)).datos.objetivos, []); // aislado por empresa

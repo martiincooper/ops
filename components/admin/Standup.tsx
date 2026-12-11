@@ -1,13 +1,13 @@
 "use client";
 
 import { Check, ChevronLeft, ChevronRight, LoaderCircle, MessageSquare, Plus, Target, Trash2, X } from "lucide-react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from "react";
 import Dialogo from "@/components/Dialogo";
 import Toast, { type AvisoToast } from "@/components/Toast";
 import { ErrorApi, api, cuerpoRestaurarSubtarea, cx } from "@/lib/cliente";
 import type { ColorPersona, MensajeSubtarea, SubtareaBorrada } from "@/lib/gantt";
 import HiloNotas from "@/components/HiloNotas";
-import { diaSemana, fechaLocal, fechaNegocio, sumarDias } from "@/lib/tiempo";
+import { diaSemana, diasEntre, fechaLocal, fechaNegocio, sumarDias } from "@/lib/tiempo";
 import { AccionVacio, Cargando, Vacio, conEmpresa, escribirUrl, useDatos, type Alcance } from "./comun";
 
 type Color = ColorPersona;
@@ -59,12 +59,27 @@ interface Subtarea {
 
 interface Datos {
   hoy: string;
-  desde: string;
-  hasta: string;
+  /** Primer día de la carta: 2 días antes del primer objetivo (hoy si no hay). No se desplaza más a la izquierda. */
+  inicio: string;
+  /** Feriados desde `inicio` en adelante. */
   feriados: { fecha: string; nombre: string }[];
   equipo: Persona[];
   objetivos: Objetivo[];
   kpis: Kpis;
+}
+
+/** Eje de la carta: `dias` columnas de ANCHO_DIA px desde `inicio`; crece hacia la derecha al desplazarse. */
+interface Linea {
+  inicio: string;
+  dias: number;
+  hoy: string;
+  feriados: Map<string, string>;
+}
+
+/** Fechas visibles en la pista (primera y última columna a la vista). */
+interface Vista {
+  va: string;
+  vb: string;
 }
 
 // Clases completas (Tailwind solo genera las que ve escritas)
@@ -132,19 +147,15 @@ export default function Standup({
   inicial: { desde?: string; persona?: string };
   onAlcance: (a: Alcance) => void;
 }) {
-  // undefined = ventana por defecto del servidor. Ventana y persona viven también en la URL (`desde`, `persona`).
-  const [desde, setDesdeEstado] = useState<string | undefined>(inicial.desde);
-  const setDesde = (d: string | undefined) => {
-    setDesdeEstado(d);
-    escribirUrl({ desde: d });
-  };
+  // Posición (lunes de la primera columna visible) y persona viven también en la URL (`desde`, `persona`).
   const [filtro, setFiltroEstado] = useState<string | null>(inicial.persona ?? null);
   const setFiltro = (id: string | null) => {
     setFiltroEstado(id);
     escribirUrl({ persona: id });
   };
   const base = conEmpresa("/api/admin/objetivos", empresa, { alcance, ...(filtro ? { persona: filtro } : {}) });
-  const { datos, error, cargando, recargar } = useDatos<Datos>(desde ? `${base}${base.includes("?") ? "&" : "?"}desde=${desde}` : base);
+  // Todos los objetivos del alcance: la carta se desplaza en el cliente y muestra solo los que caen en la vista.
+  const { datos, error, cargando, recargar } = useDatos<Datos>(`${base}${base.includes("?") ? "&" : "?"}todo=1`);
   // undefined = cerrado, null = nuevo, Objetivo = edición
   const [editando, setEditando] = useState<Objetivo | null | undefined>(undefined);
   const [agregando, setAgregando] = useState<Objetivo | undefined>(undefined);
@@ -168,10 +179,102 @@ export default function Standup({
       },
     });
 
+  // ── Desplazamiento horizontal: izquierda hasta `inicio`, derecha sin fin (se agregan semanas al acercarse al borde).
+  const [extra, setExtra] = useState(0);
+  const [vista, setVista] = useState<Vista | null>(null);
+  const [, forzar] = useReducer((n: number) => n + 1, 0);
+  const marco = useRef<HTMLDivElement>(null);
+  const montado = useRef<HTMLDivElement | null>(null);
+  const inicioPrevio = useRef<string | null>(null);
+  const pendiente = useRef<{ fecha: string; suave: boolean } | null>(null);
+  const primeraVez = useRef(true);
+  const cuadro = useRef(0);
+  const reloj = useRef<ReturnType<typeof setTimeout>>(undefined);
+
+  const linea = useMemo<Linea | null>(() => {
+    if (!datos) return null;
+    // Hasta el último término (u hoy) más 60 días; el resto se agrega al desplazarse.
+    const ultimo = datos.objetivos.reduce((m, o) => (o.fecha_termino > m ? o.fecha_termino : m), datos.hoy);
+    return {
+      inicio: datos.inicio,
+      dias: Math.max(diasEntre(datos.inicio, ultimo), 0) + 61 + extra,
+      hoy: datos.hoy,
+      feriados: new Map(datos.feriados.map((f) => [f.fecha, f.nombre])),
+    };
+  }, [datos, extra]);
+  const lineaRef = useRef(linea);
+  lineaRef.current = linea;
+
+  const medir = useCallback(() => {
+    const el = marco.current;
+    const l = lineaRef.current;
+    if (!el || !l) return;
+    const nombres = el.querySelector<HTMLElement>("[data-nombres]")?.offsetWidth ?? 0;
+    const a = Math.min(l.dias - 1, Math.max(0, Math.floor(el.scrollLeft / ANCHO_DIA)));
+    const b = Math.min(l.dias - 1, Math.max(a, Math.floor((el.scrollLeft + el.clientWidth - nombres - 1) / ANCHO_DIA)));
+    const va = sumarDias(l.inicio, a);
+    const vb = sumarDias(l.inicio, b);
+    setVista((v) => (v && v.va === va && v.vb === vb ? v : { va, vb }));
+    if (el.scrollLeft + el.clientWidth > el.scrollWidth - 28 * ANCHO_DIA) setExtra((e) => e + 56);
+  }, []);
+
+  const alDesplazar = () => {
+    cancelAnimationFrame(cuadro.current);
+    cuadro.current = requestAnimationFrame(medir);
+    clearTimeout(reloj.current);
+    reloj.current = setTimeout(() => {
+      const el = marco.current;
+      const l = lineaRef.current;
+      if (el && l) escribirUrl({ desde: lunesDe(sumarDias(l.inicio, Math.floor(el.scrollLeft / ANCHO_DIA))) });
+    }, 400);
+  };
+  useEffect(() => () => (cancelAnimationFrame(cuadro.current), clearTimeout(reloj.current)), []);
+
+  /** Lleva la primera columna visible a `fecha` (o al tope izquierdo si es anterior a `inicio`). */
+  const irA = (fecha: string, suave = true) => {
+    pendiente.current = { fecha, suave };
+    forzar();
+  };
+  const desplazar = (dias: number) => marco.current?.scrollBy({ left: dias * ANCHO_DIA, behavior: "smooth" });
+
+  useLayoutEffect(() => {
+    const el = marco.current;
+    if (!el || !linea) return;
+    if (montado.current !== el) {
+      // Carta recién montada: la posición de la URL la primera vez; después, la de por defecto.
+      montado.current = el;
+      pendiente.current ??= { fecha: (primeraVez.current && inicial.desde) || porDefecto(linea.hoy), suave: false };
+      primeraVez.current = false;
+    } else if (inicioPrevio.current && inicioPrevio.current !== linea.inicio) {
+      // Cambió el primer día (objetivo nuevo más temprano, otro alcance): se conserva la fecha a la vista.
+      el.scrollLeft += diasEntre(linea.inicio, inicioPrevio.current) * ANCHO_DIA;
+    }
+    inicioPrevio.current = linea.inicio;
+    const p = pendiente.current;
+    if (p) {
+      const i = Math.max(0, diasEntre(linea.inicio, p.fecha));
+      const faltan = i + Math.ceil(el.clientWidth / ANCHO_DIA) - linea.dias;
+      if (faltan > 0) {
+        setExtra((e) => e + faltan);
+        return;
+      }
+      pendiente.current = null;
+      el.scrollTo({ left: i * ANCHO_DIA, behavior: p.suave ? "smooth" : "auto" });
+    }
+    medir();
+  });
+
   const porId = new Map((datos?.equipo ?? []).map((p) => [p.id, p]));
   // El filtro es del cliente: si la persona ya no está en el alcance, equivale a «Todos»
   const persona = filtro && porId.has(filtro) ? filtro : null;
-  const objetivos = (datos?.objetivos ?? [])
+  // Solo los objetivos que tocan las fechas a la vista (su barra o el atraso de alguna subtarea hasta hoy)
+  const hoy = datos?.hoy ?? "";
+  const enVista = (o: Objetivo) =>
+    !!vista &&
+    ((o.fecha_inicio <= vista.vb && o.fecha_termino >= vista.va) ||
+      (hoy >= vista.va && o.subtareas.some((x) => !x.hecha && x.fecha_termino < hoy && sumarDias(x.fecha_termino, 1) <= vista.vb)));
+  const aLaVista = (datos?.objetivos ?? []).filter(enVista);
+  const objetivos = aLaVista
     .filter((o) => !persona || o.personas.includes(persona) || o.subtareas.some((x) => x.usuario_id === persona))
     .map((o) => (persona ? { ...o, subtareas: o.subtareas.filter((x) => x.usuario_id === persona) } : o));
   // Una persona que ya no está en el alcance equivale a «Todos»: se limpia también de la URL
@@ -183,19 +286,19 @@ export default function Standup({
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-center gap-2">
-        {datos && (
+        {linea && vista && (
           <>
-            <button type="button" onClick={() => setDesde(sumarDias(datos.desde, -14))} className="boton-suave min-h-11">
+            <button type="button" onClick={() => desplazar(-14)} disabled={vista.va <= linea.inicio} className="boton-suave min-h-11 disabled:opacity-50">
               <ChevronLeft size={16} /> Anterior
             </button>
-            <button type="button" onClick={() => setDesde(undefined)} className="boton-suave min-h-11">
+            <button type="button" onClick={() => irA(porDefecto(linea.hoy))} className="boton-suave min-h-11">
               Hoy
             </button>
-            <button type="button" onClick={() => setDesde(sumarDias(datos.desde, 14))} className="boton-suave min-h-11">
+            <button type="button" onClick={() => desplazar(14)} className="boton-suave min-h-11">
               Siguiente <ChevronRight size={16} />
             </button>
             <p className="text-sm font-semibold text-tinta" aria-live="polite">
-              {corta(datos.desde)} – {corta(datos.hasta)}
+              {corta(vista.va)} – {corta(vista.vb)}
             </p>
           </>
         )}
@@ -223,27 +326,30 @@ export default function Standup({
           <AccionVacio onClick={() => onAlcance("todos")}>Ver todo el equipo</AccionVacio>
         </Vacio>
       ) : (
-        datos && (
+        datos &&
+        linea && (
           <div className="tarjeta p-0">
-            <Filtro equipo={datos.equipo} objetivos={datos.objetivos.length} elegida={persona} onElegir={setFiltro} />
-            {objetivos.length === 0 && (
+            <Filtro equipo={datos.equipo} objetivos={aLaVista.length} elegida={persona} onElegir={setFiltro} />
+            {vista && objetivos.length === 0 && (
               <div className="px-6 py-10 text-center text-sm text-tinta-3">
                 {persona ? (
                   <>
                     {porId.get(persona)!.nombre} no tiene objetivos en estas fechas.
                     <AccionVacio onClick={() => setFiltro(null)}>Quitar filtro</AccionVacio>
                   </>
+                ) : datos.objetivos.length === 0 ? (
+                  "Aún no hay objetivos. Crea el primero."
                 ) : (
-                  "Aún no hay objetivos en estas fechas. Crea el primero."
+                  "No hay objetivos en estas fechas."
                 )}
               </div>
             )}
-            <div className="overflow-x-auto">
-            <div className="min-w-[1040px]">
+            <div ref={marco} onScroll={alDesplazar} className="overflow-x-auto">
+            <div className="w-max min-w-full">
               <div className="flex border-b border-linea">
-                <div className={COLUMNA_NOMBRES} />
-                <Pista datos={datos}>
-                  <Cabecera datos={datos} />
+                <div data-nombres className={COLUMNA_NOMBRES} />
+                <Pista l={linea}>
+                  <Cabecera l={linea} />
                 </Pista>
               </div>
               <ul className="divide-y divide-linea">
@@ -277,8 +383,8 @@ export default function Standup({
                             </button>
                           </div>
                         </div>
-                        <Pista datos={datos} centrada>
-                          <Barra o={o} datos={datos} />
+                        <Pista l={linea} centrada>
+                          <Barra o={o} l={linea} />
                         </Pista>
                       </div>
                       {visibles.length === 0 ? (
@@ -292,7 +398,7 @@ export default function Standup({
                               key={x.id}
                               x={x}
                               persona={porId.get(x.usuario_id)}
-                              datos={datos}
+                              l={linea}
                               empresa={empresa}
                               abierta={abierta === x.id}
                               onAbrir={() => setAbierta(abierta === x.id ? null : x.id)}
@@ -339,11 +445,11 @@ export default function Standup({
           onGuardado={(g) => {
             setEditando(undefined);
             recargar();
-            // Fuera de la ventana el objetivo no se vería: se avisa con las fechas y un atajo para llegar a ellas.
-            if (g && (g.fecha_termino < datos.desde || g.fecha_inicio > datos.hasta))
+            // Fuera de la vista el objetivo no se vería: se avisa con las fechas y un atajo para llegar a ellas.
+            if (g && vista && (g.fecha_termino < vista.va || g.fecha_inicio > vista.vb))
               setToast({
                 texto: `Objetivo ${g.creado ? "creado" : "actualizado"} (${rango(g)})`,
-                accion: { etiqueta: "Ir a esas fechas", alHacer: () => setDesde(sumarDias(g.fecha_inicio, -((diaSemana(g.fecha_inicio) + 6) % 7))) },
+                accion: { etiqueta: "Ir a esas fechas", alHacer: () => irA(lunesDe(g.fecha_inicio)) },
               });
           }}
         />
@@ -425,42 +531,43 @@ function Filtro({
 /** Columna de nombres: se queda pegada a la izquierda mientras se desplazan los días; angosta en teléfono. */
 const COLUMNA_NOMBRES = "sticky left-0 z-10 w-36 shrink-0 bg-superficie sm:w-[380px]";
 
-const DIAS_VENTANA = 28;
-const ANCHO_DIA = 100 / DIAS_VENTANA;
+/** Ancho de un día en la carta, en px. */
+const ANCHO_DIA = 32;
 const INICIALES = ["D", "L", "M", "M", "J", "V", "S"];
 
-/** Las 28 fechas de la ventana. */
-const diasDe = (desde: string) => Array.from({ length: DIAS_VENTANA }, (_, i) => sumarDias(desde, i));
+const lunesDe = (f: string) => sumarDias(f, -((diaSemana(f) + 6) % 7));
+/** Posición por defecto: el lunes de dos semanas antes de la semana de hoy. */
+const porDefecto = (hoy: string) => sumarDias(lunesDe(hoy), -14);
+/** Columna de una fecha, acotada al eje. */
+const col = (l: Linea, f: string) => Math.min(l.dias - 1, Math.max(0, diasEntre(l.inicio, f)));
 
-/** Pista de 28 columnas: línea por día, línea fuerte por semana, fines de semana, feriados y hoy. */
-function Pista({ datos, centrada, children }: { datos: Datos; centrada?: boolean; children: React.ReactNode }) {
-  const feriados = new Set(datos.feriados.map((f) => f.fecha));
-  const dias = diasDe(datos.desde);
+/** Pista de `dias` columnas: línea por día, línea fuerte por semana (lunes), fines de semana, feriados y hoy. */
+function Pista({ l, centrada, children }: { l: Linea; centrada?: boolean; children: React.ReactNode }) {
+  const semana = 7 * ANCHO_DIA;
+  // Desfase del primer lunes: el patrón semanal (lunes a domingo) empieza ahí y se repite hacia ambos lados.
+  const lunes = ((8 - diaSemana(l.inicio)) % 7) * ANCHO_DIA;
+  const hoy = diasEntre(l.inicio, l.hoy);
   return (
     <div
-      className={cx("relative min-w-0 flex-1 border-l border-linea", centrada && "flex items-center")}
+      className={cx("relative shrink-0 border-l border-linea", centrada && "flex items-center")}
       style={{
-        backgroundImage: "linear-gradient(to right,#bcd6c8 1px,transparent 1px),linear-gradient(to right,#d8eee2 1px,transparent 1px)",
-        backgroundSize: `${ANCHO_DIA * 7}% 100%,${ANCHO_DIA}% 100%`,
+        width: l.dias * ANCHO_DIA,
+        backgroundImage: `linear-gradient(to right,transparent ${5 * ANCHO_DIA}px,#eef6f1 ${5 * ANCHO_DIA}px),linear-gradient(to right,#bcd6c8 1px,transparent 1px),linear-gradient(to right,#d8eee2 1px,transparent 1px)`,
+        backgroundSize: `${semana}px 100%,${semana}px 100%,${ANCHO_DIA}px 100%`,
+        backgroundPosition: `${lunes}px 0,${lunes}px 0,0 0`,
       }}
     >
-      {dias.map((f, i) => {
-        const fer = feriados.has(f);
-        const finde = diaSemana(f) === 0 || diaSemana(f) === 6;
-        return fer || finde ? (
-          <div
-            key={f}
-            aria-hidden="true"
-            className="absolute bottom-0 top-0"
-            style={{ left: `${i * ANCHO_DIA}%`, width: `${ANCHO_DIA}%`, background: fer ? "var(--color-amber-100)" : "#eef6f1" }}
-          />
+      {[...l.feriados.keys()].map((f) => {
+        const i = diasEntre(l.inicio, f);
+        return i >= 0 && i < l.dias ? (
+          <div key={f} aria-hidden="true" className="absolute bottom-0 top-0" style={{ left: i * ANCHO_DIA, width: ANCHO_DIA, background: "var(--color-amber-100)" }} />
         ) : null;
       })}
-      {dias.includes(datos.hoy) && (
+      {hoy >= 0 && hoy < l.dias && (
         <div
           aria-hidden="true"
           className="absolute bottom-0 top-0 box-border border-x-2 border-marca bg-marca/10"
-          style={{ left: `${dias.indexOf(datos.hoy) * ANCHO_DIA}%`, width: `${ANCHO_DIA}%` }}
+          style={{ left: hoy * ANCHO_DIA, width: ANCHO_DIA }}
         />
       )}
       <div className="relative w-full">{children}</div>
@@ -468,9 +575,8 @@ function Pista({ datos, centrada, children }: { datos: Datos; centrada?: boolean
   );
 }
 
-function Cabecera({ datos }: { datos: Datos }) {
-  const feriados = new Map(datos.feriados.map((f) => [f.fecha, f.nombre]));
-  const dias = diasDe(datos.desde);
+function Cabecera({ l }: { l: Linea }) {
+  const dias = Array.from({ length: l.dias }, (_, i) => sumarDias(l.inicio, i));
   // Meses: tramos consecutivos con el mismo mes
   const meses: { clave: string; mes: number; n: number; inicio: boolean }[] = [];
   dias.forEach((f, i) => {
@@ -479,9 +585,10 @@ function Cabecera({ datos }: { datos: Datos }) {
     if (ult && ult.clave === clave) ult.n++;
     else meses.push({ clave, mes: Number(f.slice(5, 7)) - 1, n: 1, inicio: i > 0 });
   });
+  const columnas = `repeat(${l.dias}, ${ANCHO_DIA}px)`;
   return (
     <div>
-      <div className="grid" style={{ gridTemplateColumns: `repeat(${DIAS_VENTANA}, minmax(0, 1fr))` }}>
+      <div className="grid" style={{ gridTemplateColumns: columnas }}>
         {meses.map((m) => (
           <div
             key={m.clave}
@@ -492,9 +599,9 @@ function Cabecera({ datos }: { datos: Datos }) {
           </div>
         ))}
       </div>
-      <div className="grid" style={{ gridTemplateColumns: `repeat(${DIAS_VENTANA}, minmax(0, 1fr))` }}>
+      <div className="grid" style={{ gridTemplateColumns: columnas }}>
         {dias.map((f) => {
-          const nombre = feriados.get(f);
+          const nombre = l.feriados.get(f);
           const finde = diaSemana(f) === 0 || diaSemana(f) === 6;
           return (
             <div
@@ -502,7 +609,7 @@ function Cabecera({ datos }: { datos: Datos }) {
               title={nombre ? `Feriado: ${nombre}` : undefined}
               className={cx(
                 "flex flex-col py-1.5 text-center text-[11px] leading-tight",
-                f === datos.hoy ? "font-bold text-marca-tinta" : nombre ? "font-semibold text-amber-700" : finde ? "font-medium text-[#5b7368]" : "font-semibold text-tinta-2",
+                f === l.hoy ? "font-bold text-marca-tinta" : nombre ? "font-semibold text-amber-700" : finde ? "font-medium text-[#5b7368]" : "font-semibold text-tinta-2",
               )}
             >
               <span>{INICIALES[diaSemana(f)]}</span>
@@ -515,31 +622,20 @@ function Cabecera({ datos }: { datos: Datos }) {
   );
 }
 
-/** Barra del objetivo recortada a la ventana; sin barra si queda fuera. */
-function Barra({ o, datos }: { o: Objetivo; datos: Datos }) {
-  if (o.fecha_termino < datos.desde || o.fecha_inicio > datos.hasta)
-    return <p className="px-3 py-2 text-xs text-tinta-2">Fuera de estas fechas · {rango(o)}</p>;
-  const dias = diasDe(datos.desde);
-  const ini = o.fecha_inicio < datos.desde ? 0 : dias.indexOf(o.fecha_inicio);
-  const fin = o.fecha_termino > datos.hasta ? DIAS_VENTANA - 1 : dias.indexOf(o.fecha_termino);
-  const recIzq = o.fecha_inicio < datos.desde;
-  const recDer = o.fecha_termino > datos.hasta;
+/** Barra del objetivo. */
+function Barra({ o, l }: { o: Objetivo; l: Linea }) {
+  const ini = col(l, o.fecha_inicio);
+  const fin = col(l, o.fecha_termino);
   return (
     <div
       role="img"
-      aria-label={`${o.nombre}: ${rango(o)}${continua(recIzq, recDer)}`}
-      title={`${o.nombre}: ${rango(o)}${continua(recIzq, recDer)}`}
-      className={cx("flex h-[18px] items-center justify-between bg-marca text-white", recIzq ? "rounded-l-none" : "rounded-l-md", recDer ? "rounded-r-none" : "rounded-r-md")}
-      style={{ marginLeft: `${ini * ANCHO_DIA}%`, width: `${(fin - ini + 1) * ANCHO_DIA}%` }}
-    >
-      {recIzq ? <ChevronLeft size={14} strokeWidth={3} aria-hidden="true" /> : <span />}
-      {recDer ? <ChevronRight size={14} strokeWidth={3} aria-hidden="true" /> : <span />}
-    </div>
+      aria-label={`${o.nombre}: ${rango(o)}`}
+      title={`${o.nombre}: ${rango(o)}`}
+      className="h-[18px] rounded-md bg-marca"
+      style={{ marginLeft: ini * ANCHO_DIA, width: (fin - ini + 1) * ANCHO_DIA }}
+    />
   );
 }
-
-/** Aviso de que la barra sigue más allá de la ventana visible. */
-const continua = (izq: boolean, der: boolean) => (izq && der ? " (continúa antes y después de estas fechas)" : izq ? " (continúa desde antes de estas fechas)" : der ? " (continúa después de estas fechas)" : "");
 
 const plural = (n: number, a: string, b: string) => `${n} ${n === 1 ? a : b}`;
 
@@ -554,41 +650,28 @@ function detalle(x: Subtarea, hoy: string): { texto: string; tarde: boolean } {
   return { texto: `${corta(x.fecha_inicio)} al ${corta(x.fecha_termino)}`, tarde: false };
 }
 
-/** Barra de la subtarea (sólida si está hecha, suave con borde si es plan) y, si está atrasada, tramo coral hasta hoy. Recortada a la ventana. */
-function BarraSubtarea({ x, color, datos }: { x: Subtarea; color: Color; datos: Datos }) {
-  const dias = diasDe(datos.desde);
-  const idx = (f: string) => (f < datos.desde ? 0 : f > datos.hasta ? DIAS_VENTANA - 1 : dias.indexOf(f));
-  const visible = (a: string, b: string) => b >= datos.desde && a <= datos.hasta;
-  const retraso = !x.hecha && x.fecha_termino < datos.hoy;
-  const ini = idx(x.fecha_inicio);
-  const fin = idx(x.fecha_termino);
-  const iniAtraso = idx(sumarDias(x.fecha_termino, 1));
-  const finAtraso = idx(datos.hoy);
-  const propia = visible(x.fecha_inicio, x.fecha_termino);
-  const recIzq = x.fecha_inicio < datos.desde;
-  const recDer = x.fecha_termino > datos.hasta;
-  const tramo = retraso && visible(sumarDias(x.fecha_termino, 1), datos.hoy);
-  if (!propia && !tramo) return null;
+/** Barra de la subtarea (sólida si está hecha, suave con borde si es plan) y, si está atrasada, tramo coral hasta hoy. */
+function BarraSubtarea({ x, color, l }: { x: Subtarea; color: Color; l: Linea }) {
+  const retraso = !x.hecha && x.fecha_termino < l.hoy;
+  const ini = col(l, x.fecha_inicio);
+  const fin = col(l, x.fecha_termino);
+  const iniAtraso = col(l, sumarDias(x.fecha_termino, 1));
+  const finAtraso = col(l, l.hoy);
   return (
     <>
-      {propia && (
-        <div
-          role="img"
-          aria-label={`${x.nombre}: ${corta(x.fecha_inicio)} al ${corta(x.fecha_termino)}${continua(recIzq, recDer)}`}
-          title={`${x.nombre}: ${corta(x.fecha_inicio)} al ${corta(x.fecha_termino)}${continua(recIzq, recDer)}`}
-          className={cx("absolute top-1/2 flex h-3.5 -translate-y-1/2 items-center justify-between", x.hecha ? "text-white" : "text-tinta", x.hecha ? BARRA_FUERTE[color] : cx("box-border border-2", BARRA_PLAN[color]), retraso ? "rounded-l-full" : "rounded-full")}
-          style={{ left: `${ini * ANCHO_DIA}%`, width: `${(fin - ini + 1) * ANCHO_DIA}%` }}
-        >
-          {recIzq ? <ChevronLeft size={12} strokeWidth={3} aria-hidden="true" /> : <span />}
-          {recDer ? <ChevronRight size={12} strokeWidth={3} aria-hidden="true" /> : <span />}
-        </div>
-      )}
-      {tramo && (
+      <div
+        role="img"
+        aria-label={`${x.nombre}: ${corta(x.fecha_inicio)} al ${corta(x.fecha_termino)}`}
+        title={`${x.nombre}: ${corta(x.fecha_inicio)} al ${corta(x.fecha_termino)}`}
+        className={cx("absolute top-1/2 h-3.5 -translate-y-1/2", x.hecha ? BARRA_FUERTE[color] : cx("box-border border-2", BARRA_PLAN[color]), retraso ? "rounded-l-full" : "rounded-full")}
+        style={{ left: ini * ANCHO_DIA, width: (fin - ini + 1) * ANCHO_DIA }}
+      />
+      {retraso && (
         <div
           role="img"
           aria-label={`Atraso hasta hoy: ${plural(x.atraso_dias, "día hábil", "días hábiles")}`}
           className="absolute top-1/2 h-3.5 -translate-y-1/2 rounded-r-full bg-atraso"
-          style={{ left: `${iniAtraso * ANCHO_DIA}%`, width: `${(finAtraso - iniAtraso + 1) * ANCHO_DIA}%` }}
+          style={{ left: iniAtraso * ANCHO_DIA, width: (finAtraso - iniAtraso + 1) * ANCHO_DIA }}
         />
       )}
     </>
@@ -598,7 +681,7 @@ function BarraSubtarea({ x, color, datos }: { x: Subtarea; color: Color; datos: 
 function FilaSubtarea({
   x,
   persona,
-  datos,
+  l,
   empresa,
   abierta,
   onAbrir,
@@ -608,7 +691,7 @@ function FilaSubtarea({
 }: {
   x: Subtarea;
   persona: Persona | undefined;
-  datos: Datos;
+  l: Linea;
   empresa: string;
   abierta: boolean;
   onAbrir: () => void;
@@ -619,7 +702,7 @@ function FilaSubtarea({
   const [ocupado, setOcupado] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const color = persona?.color ?? "cielo";
-  const d = detalle(x, datos.hoy);
+  const d = detalle(x, l.hoy);
   const enPlan = x.fase === "plan";
 
   async function llamar(fn: () => Promise<unknown>, alTerminar?: () => void) {
@@ -698,9 +781,9 @@ function FilaSubtarea({
             )}
           </button>
         </div>
-        <Pista datos={datos} centrada>
+        <Pista l={l} centrada>
           <div className="relative h-11">
-            <BarraSubtarea x={x} color={color} datos={datos} />
+            <BarraSubtarea x={x} color={color} l={l} />
           </div>
         </Pista>
       </div>
