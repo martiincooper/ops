@@ -1,6 +1,7 @@
 import { z } from "zod";
 import "./errores-zod";
 import { esFechaValida, hoyLocal } from "./tiempo";
+import { AREAS_GERENCIA } from "./area-gerencia";
 
 const texto = (max: number, quien = "El nombre") =>
   z.string().trim().min(1, `${quien} es obligatorio`).max(max, `${quien} puede tener hasta ${max} caracteres`);
@@ -134,6 +135,8 @@ export const esquemaUsuarioNuevo = z.object({
   nombre: texto(80),
   rol: z.enum(["team", "executive"]),
   supervisores: supervisoresEquipo.optional(),
+  /** Solo gerencia: qué bloque del panel va primero. Por defecto, finanzas. */
+  area: z.enum(AREAS_GERENCIA).optional(),
 });
 
 export const esquemaUsuarioCambio = z.object({
@@ -142,6 +145,7 @@ export const esquemaUsuarioCambio = z.object({
   activo: z.boolean().optional(),
   resetear_pin: z.literal(true).optional(),
   supervisores: supervisoresEquipo.optional(),
+  area: z.enum(AREAS_GERENCIA).optional(),
 });
 
 /** Administrador (jefatura intermedia): email de cualquier dominio, ve todas las empresas. */

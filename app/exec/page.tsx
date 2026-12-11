@@ -21,6 +21,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import BotonSalir from "@/components/BotonSalir";
 import EditorMetas from "@/components/EditorMetas";
+import { AREA_POR_DEFECTO, AREAS_GERENCIA, NOMBRE_AREA, esAreaGerencia, type AreaGerencia } from "@/lib/area-gerencia";
 import { ESTADO_PAGO } from "@/components/EstadoPago";
 import Marca from "@/components/Marca";
 import { Avatar } from "@/components/ui";
@@ -312,7 +313,7 @@ function Seccion({ id, icono: Icono, tono, titulo, chip, accion, children }: { i
   );
 }
 
-export default async function Exec({ searchParams }: { searchParams: Promise<{ empresa?: string; periodo?: string }> }) {
+export default async function Exec({ searchParams }: { searchParams: Promise<{ empresa?: string; periodo?: string; vista?: string }> }) {
   const u = await requirePagina(["executive", "admin"]);
   const q = await searchParams;
   // Parámetros inválidos → URL canónica (empresa desconocida del administrador; periodo que no existe)
@@ -326,7 +327,11 @@ export default async function Exec({ searchParams }: { searchParams: Promise<{ e
   }
   const empresa = empresaDe(u, q.empresa); // gerencia: siempre la propia; admin: la elegida
   const hoy = hoyLocal();
-  const m = metricasExec(getDbEmpresa(empresa.clave), hoy);
+  const db = getDbEmpresa(empresa.clave);
+  const m = metricasExec(db, hoy);
+  // Gerencia: el área de su cuenta. Administradores: la vista elegida (?vista=finanzas|administracion).
+  const areaCuenta = u.rol === "admin" ? q.vista : (db.prepare("SELECT area FROM usuarios WHERE id = ?").get(u.id) as { area: string | null } | undefined)?.area;
+  const area: AreaGerencia = esAreaGerencia(areaCuenta) ? areaCuenta : AREA_POR_DEFECTO;
   const { tiempo, pipeline, entregados, metas, desglose, pagos, indefinido } = m;
   const escalaEntregados = escalaCosto(metas.tolerancia_costo_pct, entregados.map((p) => p.pct_costo));
 
@@ -337,12 +342,14 @@ export default async function Exec({ searchParams }: { searchParams: Promise<{ e
   const partesRec = desgloseRecurrente(rec[periodo], desglose.recurrente.por_tipo.map((t) => t.por_periodo.anio));
   const pctTipo = porcentajes(desglose.unico_clp, desglose.recurrente_clp);
   const maxProyecto = Math.max(1, ...desglose.proyectos.map((p) => p.total_clp));
-  /** Enlace a esta vista conservando la empresa (administradores) y el periodo del costo recurrente. */
-  const hrefExec = (op: { empresa?: string; periodo?: PeriodoCosto }) => {
+  /** Enlace a esta vista conservando la empresa y la vista de área (administradores) y el periodo del costo recurrente. */
+  const hrefExec = (op: { empresa?: string; periodo?: PeriodoCosto; vista?: AreaGerencia }) => {
     const s = new URLSearchParams();
     if (u.rol === "admin") s.set("empresa", op.empresa ?? empresa.clave);
     const p = op.periodo ?? periodo;
     if (p !== "mes") s.set("periodo", p);
+    const v = op.vista ?? area;
+    if (u.rol === "admin" && v !== AREA_POR_DEFECTO) s.set("vista", v);
     return s.size ? `/exec?${s}` : "/exec";
   };
 
@@ -376,13 +383,187 @@ export default async function Exec({ searchParams }: { searchParams: Promise<{ e
       <span className="whitespace-nowrap text-xs text-tinta-3">faltan {p.dias_restantes} d</span>
     );
 
+  // Estado de pago: por enviar, esperando pago y compradas
+  const bloquePagos = (
+    <Seccion id="pagos" icono={Receipt} tono="bg-pastel-menta text-ok-tinta" titulo="Estado de pago de las compras">
+      <div className="grid gap-4 lg:grid-cols-3">
+        {pagos.map((g) => {
+          const { nombre, ayuda, clase, Icono } = ESTADO_PAGO[g.estado_pago];
+          return (
+            <div key={g.estado_pago} className="flex min-w-0 flex-col rounded-3xl bg-suave p-4">
+              <div className="flex items-center gap-3">
+                <span className={cx("flex h-9 w-9 shrink-0 items-center justify-center rounded-xl", clase)}>
+                  <Icono size={18} aria-hidden />
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block text-sm font-semibold text-tinta">{nombre}</span>
+                  <span className="block text-xs text-tinta-3">{ayuda}</span>
+                </span>
+              </div>
+              <p className="mt-3 flex flex-wrap items-baseline gap-x-2">
+                <span className="text-2xl font-bold tracking-tight text-tinta">{clp(g.total_clp)}</span>
+                <span className="text-sm text-tinta-3">
+                  {g.compras} {g.compras === 1 ? "compra" : "compras"}
+                </span>
+              </p>
+              {g.por_validar_clp > 0 && <p className="text-xs text-tinta-3">Incluye {clp(g.por_validar_clp)} por validar</p>}
+              {g.items.length === 0 ? (
+                <p className="mt-3 text-sm text-tinta-3">Sin compras.</p>
+              ) : (
+                <ul className="mt-3 max-h-96 divide-y divide-linea overflow-y-auto rounded-2xl bg-superficie">
+                  {g.items.map((c) => (
+                    <li key={c.id} className="flex items-start gap-3 px-3 py-2.5">
+                      <span className="min-w-0 flex-1">
+                        <span className="flex items-start gap-1.5 text-sm font-medium text-tinta">
+                          <span className="line-clamp-2 min-w-0" title={c.item}>
+                            {c.item}
+                          </span>
+                          {c.tipo_costo !== "unico" && <Repeat size={12} className="mt-1 shrink-0 text-recurrente-tinta" aria-label="Recurrente" />}
+                        </span>
+                        <span className="block text-xs text-tinta-3">
+                          {c.proyectos.map((p, j) => (
+                            <span key={p.codigo}>
+                              {j > 0 && " · "}
+                              <span className="whitespace-nowrap font-mono font-semibold text-marca-tinta" title={p.nombre}>
+                                {p.codigo}
+                              </span>
+                            </span>
+                          ))}
+                          {" · "}
+                          {c.persona} · <span className="whitespace-nowrap">{fecha(c.fecha)}</span>
+                        </span>
+                      </span>
+                      <span className="shrink-0 text-right">
+                        <b className="block text-sm font-semibold tabular-nums text-tinta">{clp(c.monto_clp)}</b>
+                        {c.por_validar && <span className="block text-[11px] text-alerta-tinta">por validar</span>}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    </Seccion>
+  );
+
+  // Concepto → cliente: línea de tiempo
+  const bloquePlazo = (
+    <Seccion id="plazo" icono={Clock} tono="bg-pastel-azul text-pastel-azul-tinta" titulo="Concepto → cliente" chip={<Chip e={tiempo.estado} />}>
+      {proyectosT.length === 0 ? (
+        <p className="text-sm text-tinta-3">Sin proyectos en desarrollo.</p>
+      ) : (
+        <>
+          {/* «Hoy» sobre el eje, en su propia fila: nunca tapa un mes */}
+          <div className={FILA} aria-hidden>
+            <span className="hidden sm:block" />
+            <div className="relative col-span-2 h-5 text-[11px] sm:col-span-1">
+              <span className="absolute z-10 -translate-x-1/2 rounded-full bg-tinta px-1.5 font-semibold text-white" style={{ left: `${pos(hoy)}%` }}>
+                Hoy
+              </span>
+            </div>
+          </div>
+          {/* eje de meses: el año en la primera etiqueta y en cada enero */}
+          <div className={cx(FILA, "mb-1")} aria-hidden>
+            <span className="hidden sm:block" />
+            <div className="relative col-span-2 h-5 text-[11px] text-tinta-3 sm:col-span-1">
+              {[
+                { eje: ejeCelular, clase: "sm:hidden" },
+                { eje: ejeEscritorio, clase: "hidden sm:inline" },
+              ].flatMap(({ eje, clase }) =>
+                eje.map((x) => (
+                  <span key={`${clase}${x.f}`} className={cx("absolute whitespace-nowrap", anclaje(x.f), clase)} style={{ left: `${pos(x.f)}%` }}>
+                    {x.etiqueta}
+                  </span>
+                )),
+              )}
+            </div>
+          </div>
+          <ul className="space-y-3 sm:space-y-2">
+            {proyectosT.map((p) => (
+              <li key={p.id} className={FILA}>
+                <span className="min-w-0 truncate text-sm" title={p.nombre}>
+                  <span className="whitespace-nowrap font-mono text-xs font-semibold text-marca-tinta">{p.codigo}</span>
+                  <span className="block truncate text-xs text-tinta-2 sm:ml-1.5 sm:inline sm:text-sm">{p.nombre}</span>
+                </span>
+                <div
+                  className="relative order-last col-span-2 h-6 sm:order-none sm:col-span-1"
+                  role="img"
+                  aria-label={`${p.codigo}: ${p.tramos.map((t) => `${NOMBRE_ESTADO[t.estado]} ${t.dias} d`).join(", ")}; entrega estimada ${fecha(p.fecha_entrega_estimada)}${p.hitos.length ? `; hitos: ${p.hitos.map((h) => `${h.titulo} (${NOMBRE_ESTADO[h.etapa]}, ${fecha(h.fecha)})`).join(", ")}` : ""}`}
+                >
+                  {meses.map((x) => (
+                    <span key={x.f} aria-hidden className="absolute inset-y-0 w-px bg-linea" style={{ left: `${pos(x.f)}%` }} />
+                  ))}
+                  {/* plan: inicio → entrega estimada */}
+                  <span
+                    className="absolute inset-y-[5px] rounded-full bg-marca-suave ring-1 ring-inset ring-marca/15"
+                    style={{ left: `${pos(p.fecha_inicio)}%`, width: `${pos(p.fecha_entrega_estimada) - pos(p.fecha_inicio)}%` }}
+                    title={`Plan: ${fecha(p.fecha_inicio)} → ${fecha(p.fecha_entrega_estimada)} (${p.dias_estimados} días)`}
+                  />
+                  {/* avance real por etapa, hasta hoy */}
+                  <span
+                    className="absolute inset-y-[5px] flex gap-[2px] overflow-hidden rounded-full"
+                    style={{ left: `${pos(p.fecha_inicio)}%`, width: `${Math.max(0.6, pos(hoy) - pos(p.fecha_inicio))}%` }}
+                  >
+                    {p.tramos
+                      .filter((t) => t.dias > 0)
+                      .map((t, i) => (
+                        <span
+                          key={i}
+                          title={`${NOMBRE_ESTADO[t.estado]}: ${fecha(t.desde)} → ${t.hasta === hoy ? "hoy" : fecha(t.hasta)} (${t.dias} días)`}
+                          style={{ flexGrow: t.dias, flexBasis: 0, background: colorDe(t.estado) }}
+                        />
+                      ))}
+                  </span>
+                  <span aria-hidden className="absolute inset-y-0 w-0.5 -translate-x-1/2 rounded-full bg-tinta/60" style={{ left: `${pos(hoy)}%` }} />
+                  {p.hitos.map((h) => (
+                    <span
+                      key={h.id}
+                      className="absolute top-1/2 z-10 h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rotate-45 rounded-[2px] bg-white ring-2 ring-tinta"
+                      style={{ left: `${pos(h.fecha)}%` }}
+                      title={`${h.titulo} · ${NOMBRE_ESTADO[h.etapa]} · ${fecha(h.fecha)}`}
+                    />
+                  ))}
+                  {p.situacion === "atrasado" && (
+                    <span
+                      className="absolute inset-y-0 w-[3px] rounded-full bg-error ring-2 ring-white"
+                      style={{ left: `calc(${pos(p.fecha_entrega_estimada)}% - 1.5px)` }}
+                      title={`Entrega estimada: ${fecha(p.fecha_entrega_estimada)}`}
+                    />
+                  )}
+                </div>
+                <span className="text-right">{estadoPlazo(p)}</span>
+              </li>
+            ))}
+          </ul>
+          <div className="mt-5 flex flex-wrap items-center gap-x-4 gap-y-2">
+            <Leyenda conPlan />
+            <span className="flex items-center gap-1.5 text-xs text-tinta-3">
+              <AlertTriangle size={13} className="text-alerta-tinta" aria-hidden /> vence en ≤14 días
+            </span>
+            <span className="flex items-center gap-1.5 text-xs text-tinta-3">
+              <span aria-hidden className="inline-block h-3 w-[3px] rounded-full bg-error" /> Entrega estimada vencida
+            </span>
+            <span className="flex items-center gap-1.5 text-xs text-tinta-3">
+              <span aria-hidden className="inline-block h-2.5 w-2.5 rotate-45 rounded-[2px] bg-white ring-2 ring-tinta" /> Hito logrado
+            </span>
+          </div>
+        </>
+      )}
+    </Seccion>
+  );
+
+  // Finanzas abre con el estado de pago; administración, con Concepto → cliente (lib/area-gerencia.ts).
+  const primeros = area === "administracion" ? [bloquePlazo, bloquePagos] : [bloquePagos, bloquePlazo];
+
   return (
     <div className="min-h-dvh">
       <header className="sticky top-0 z-30 border-b border-linea/70 bg-fondo/85 backdrop-blur">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-3 px-4 py-3 lg:px-8">
           <Marca conTexto={false} />
           <div className="min-w-0">
-            <p className="text-base font-semibold text-tinta">Gerencia General</p>
+            <p className="text-base font-semibold text-tinta">Gerencia General · {NOMBRE_AREA[area]}</p>
             <p className="text-xs text-tinta-3">
               {empresa.nombre} · {fechaLarga(hoy)}
             </p>
@@ -397,6 +578,20 @@ export default async function Exec({ searchParams }: { searchParams: Promise<{ e
                   className={cx("segmento", e.clave === empresa.clave && "bg-marca text-white shadow-sm hover:text-white")}
                 >
                   {e.nombre}
+                </Link>
+              ))}
+            </nav>
+          )}
+          {u.rol === "admin" && (
+            <nav aria-label="Vista de gerencia" className="segmentos bg-superficie shadow-tarjeta">
+              {AREAS_GERENCIA.map((a) => (
+                <Link
+                  key={a}
+                  href={hrefExec({ vista: a })}
+                  aria-current={a === area ? "page" : undefined}
+                  className={cx("segmento", a === area && "bg-marca text-white shadow-sm hover:text-white")}
+                >
+                  {NOMBRE_AREA[a]}
                 </Link>
               ))}
             </nav>
@@ -478,172 +673,9 @@ export default async function Exec({ searchParams }: { searchParams: Promise<{ e
           />
         </div>
 
-        {/* ── 1. Estado de pago: por enviar, esperando pago y compradas */}
-        <Seccion id="pagos" icono={Receipt} tono="bg-pastel-menta text-ok-tinta" titulo="Estado de pago de las compras">
-          <div className="grid gap-4 lg:grid-cols-3">
-            {pagos.map((g) => {
-              const { nombre, ayuda, clase, Icono } = ESTADO_PAGO[g.estado_pago];
-              return (
-                <div key={g.estado_pago} className="flex min-w-0 flex-col rounded-3xl bg-suave p-4">
-                  <div className="flex items-center gap-3">
-                    <span className={cx("flex h-9 w-9 shrink-0 items-center justify-center rounded-xl", clase)}>
-                      <Icono size={18} aria-hidden />
-                    </span>
-                    <span className="min-w-0 flex-1">
-                      <span className="block text-sm font-semibold text-tinta">{nombre}</span>
-                      <span className="block text-xs text-tinta-3">{ayuda}</span>
-                    </span>
-                  </div>
-                  <p className="mt-3 flex flex-wrap items-baseline gap-x-2">
-                    <span className="text-2xl font-bold tracking-tight text-tinta">{clp(g.total_clp)}</span>
-                    <span className="text-sm text-tinta-3">
-                      {g.compras} {g.compras === 1 ? "compra" : "compras"}
-                    </span>
-                  </p>
-                  {g.por_validar_clp > 0 && <p className="text-xs text-tinta-3">Incluye {clp(g.por_validar_clp)} por validar</p>}
-                  {g.items.length === 0 ? (
-                    <p className="mt-3 text-sm text-tinta-3">Sin compras.</p>
-                  ) : (
-                    <ul className="mt-3 max-h-96 divide-y divide-linea overflow-y-auto rounded-2xl bg-superficie">
-                      {g.items.map((c) => (
-                        <li key={c.id} className="flex items-start gap-3 px-3 py-2.5">
-                          <span className="min-w-0 flex-1">
-                            <span className="flex items-start gap-1.5 text-sm font-medium text-tinta">
-                              <span className="line-clamp-2 min-w-0" title={c.item}>
-                                {c.item}
-                              </span>
-                              {c.tipo_costo !== "unico" && <Repeat size={12} className="mt-1 shrink-0 text-recurrente-tinta" aria-label="Recurrente" />}
-                            </span>
-                            <span className="block text-xs text-tinta-3">
-                              {c.proyectos.map((p, j) => (
-                                <span key={p.codigo}>
-                                  {j > 0 && " · "}
-                                  <span className="whitespace-nowrap font-mono font-semibold text-marca-tinta" title={p.nombre}>
-                                    {p.codigo}
-                                  </span>
-                                </span>
-                              ))}
-                              {" · "}
-                              {c.persona} · <span className="whitespace-nowrap">{fecha(c.fecha)}</span>
-                            </span>
-                          </span>
-                          <span className="shrink-0 text-right">
-                            <b className="block text-sm font-semibold tabular-nums text-tinta">{clp(c.monto_clp)}</b>
-                            {c.por_validar && <span className="block text-[11px] text-alerta-tinta">por validar</span>}
-                          </span>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        </Seccion>
-
-        {/* ── 2. Concepto → cliente: línea de tiempo */}
-        <Seccion id="plazo" icono={Clock} tono="bg-pastel-azul text-pastel-azul-tinta" titulo="Concepto → cliente" chip={<Chip e={tiempo.estado} />}>
-          {proyectosT.length === 0 ? (
-            <p className="text-sm text-tinta-3">Sin proyectos en desarrollo.</p>
-          ) : (
-            <>
-              {/* «Hoy» sobre el eje, en su propia fila: nunca tapa un mes */}
-              <div className={FILA} aria-hidden>
-                <span className="hidden sm:block" />
-                <div className="relative col-span-2 h-5 text-[11px] sm:col-span-1">
-                  <span className="absolute z-10 -translate-x-1/2 rounded-full bg-tinta px-1.5 font-semibold text-white" style={{ left: `${pos(hoy)}%` }}>
-                    Hoy
-                  </span>
-                </div>
-              </div>
-              {/* eje de meses: el año en la primera etiqueta y en cada enero */}
-              <div className={cx(FILA, "mb-1")} aria-hidden>
-                <span className="hidden sm:block" />
-                <div className="relative col-span-2 h-5 text-[11px] text-tinta-3 sm:col-span-1">
-                  {[
-                    { eje: ejeCelular, clase: "sm:hidden" },
-                    { eje: ejeEscritorio, clase: "hidden sm:inline" },
-                  ].flatMap(({ eje, clase }) =>
-                    eje.map((x) => (
-                      <span key={`${clase}${x.f}`} className={cx("absolute whitespace-nowrap", anclaje(x.f), clase)} style={{ left: `${pos(x.f)}%` }}>
-                        {x.etiqueta}
-                      </span>
-                    )),
-                  )}
-                </div>
-              </div>
-              <ul className="space-y-3 sm:space-y-2">
-                {proyectosT.map((p) => (
-                  <li key={p.id} className={FILA}>
-                    <span className="min-w-0 truncate text-sm" title={p.nombre}>
-                      <span className="whitespace-nowrap font-mono text-xs font-semibold text-marca-tinta">{p.codigo}</span>
-                      <span className="block truncate text-xs text-tinta-2 sm:ml-1.5 sm:inline sm:text-sm">{p.nombre}</span>
-                    </span>
-                    <div
-                      className="relative order-last col-span-2 h-6 sm:order-none sm:col-span-1"
-                      role="img"
-                      aria-label={`${p.codigo}: ${p.tramos.map((t) => `${NOMBRE_ESTADO[t.estado]} ${t.dias} d`).join(", ")}; entrega estimada ${fecha(p.fecha_entrega_estimada)}${p.hitos.length ? `; hitos: ${p.hitos.map((h) => `${h.titulo} (${NOMBRE_ESTADO[h.etapa]}, ${fecha(h.fecha)})`).join(", ")}` : ""}`}
-                    >
-                      {meses.map((x) => (
-                        <span key={x.f} aria-hidden className="absolute inset-y-0 w-px bg-linea" style={{ left: `${pos(x.f)}%` }} />
-                      ))}
-                      {/* plan: inicio → entrega estimada */}
-                      <span
-                        className="absolute inset-y-[5px] rounded-full bg-marca-suave ring-1 ring-inset ring-marca/15"
-                        style={{ left: `${pos(p.fecha_inicio)}%`, width: `${pos(p.fecha_entrega_estimada) - pos(p.fecha_inicio)}%` }}
-                        title={`Plan: ${fecha(p.fecha_inicio)} → ${fecha(p.fecha_entrega_estimada)} (${p.dias_estimados} días)`}
-                      />
-                      {/* avance real por etapa, hasta hoy */}
-                      <span
-                        className="absolute inset-y-[5px] flex gap-[2px] overflow-hidden rounded-full"
-                        style={{ left: `${pos(p.fecha_inicio)}%`, width: `${Math.max(0.6, pos(hoy) - pos(p.fecha_inicio))}%` }}
-                      >
-                        {p.tramos
-                          .filter((t) => t.dias > 0)
-                          .map((t, i) => (
-                            <span
-                              key={i}
-                              title={`${NOMBRE_ESTADO[t.estado]}: ${fecha(t.desde)} → ${t.hasta === hoy ? "hoy" : fecha(t.hasta)} (${t.dias} días)`}
-                              style={{ flexGrow: t.dias, flexBasis: 0, background: colorDe(t.estado) }}
-                            />
-                          ))}
-                      </span>
-                      <span aria-hidden className="absolute inset-y-0 w-0.5 -translate-x-1/2 rounded-full bg-tinta/60" style={{ left: `${pos(hoy)}%` }} />
-                      {p.hitos.map((h) => (
-                        <span
-                          key={h.id}
-                          className="absolute top-1/2 z-10 h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rotate-45 rounded-[2px] bg-white ring-2 ring-tinta"
-                          style={{ left: `${pos(h.fecha)}%` }}
-                          title={`${h.titulo} · ${NOMBRE_ESTADO[h.etapa]} · ${fecha(h.fecha)}`}
-                        />
-                      ))}
-                      {p.situacion === "atrasado" && (
-                        <span
-                          className="absolute inset-y-0 w-[3px] rounded-full bg-error ring-2 ring-white"
-                          style={{ left: `calc(${pos(p.fecha_entrega_estimada)}% - 1.5px)` }}
-                          title={`Entrega estimada: ${fecha(p.fecha_entrega_estimada)}`}
-                        />
-                      )}
-                    </div>
-                    <span className="text-right">{estadoPlazo(p)}</span>
-                  </li>
-                ))}
-              </ul>
-              <div className="mt-5 flex flex-wrap items-center gap-x-4 gap-y-2">
-                <Leyenda conPlan />
-                <span className="flex items-center gap-1.5 text-xs text-tinta-3">
-                  <AlertTriangle size={13} className="text-alerta-tinta" aria-hidden /> vence en ≤14 días
-                </span>
-                <span className="flex items-center gap-1.5 text-xs text-tinta-3">
-                  <span aria-hidden className="inline-block h-3 w-[3px] rounded-full bg-error" /> Entrega estimada vencida
-                </span>
-                <span className="flex items-center gap-1.5 text-xs text-tinta-3">
-                  <span aria-hidden className="inline-block h-2.5 w-2.5 rotate-45 rounded-[2px] bg-white ring-2 ring-tinta" /> Hito logrado
-                </span>
-              </div>
-            </>
-          )}
-        </Seccion>
+        {/* ── 1 y 2. Estado de pago y Concepto → cliente, en el orden del área */}
+        {primeros[0]}
+        {primeros[1]}
 
         {/* ── 3. Desglose de costos: total (único vs recurrente), recurrente por periodo y por proyecto */}
         <Seccion id="desglose" icono={Coins} tono="bg-recurrente-fondo text-recurrente-tinta" titulo="Desglose de costos">

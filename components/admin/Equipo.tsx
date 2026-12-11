@@ -8,6 +8,7 @@ import { ConfirmarEnLinea } from "@/components/ConfirmarEnLinea";
 import { api, cx } from "@/lib/cliente";
 import { NombreEditable } from "./NombreEditable";
 import { instanteAlmacenado } from "@/lib/tiempo";
+import { AREA_POR_DEFECTO, AREAS_GERENCIA, NOMBRE_AREA, type AreaGerencia } from "@/lib/area-gerencia";
 import { Aviso, AvisoFila, Cargando, conEmpresa, fechaHora, useAccion, useDatos, type EmpresaPublica, type Yo } from "./comun";
 
 interface Cuenta {
@@ -15,6 +16,7 @@ interface Cuenta {
   nombre: string;
   email: string;
   rol: "team" | "executive";
+  area: AreaGerencia | null;
   activo: number;
   debe_cambiar_pin: number;
   ultimo_acceso: string | null;
@@ -172,6 +174,7 @@ export default function Equipo({ empresa, yo }: { empresa: EmpresaPublica; yo: Y
   const [nombre, setNombre] = useBorrador(`equipo:${empresa.clave}:nombre`, "");
   const [rol, setRol] = useBorrador<Cuenta["rol"]>(`equipo:${empresa.clave}:rol`, "team");
   const [sup, setSup] = useBorrador<string[]>(`equipo:${empresa.clave}:sup`, [yo.id]);
+  const [area, setArea] = useBorrador<AreaGerencia>(`equipo:${empresa.clave}:area`, AREA_POR_DEFECTO);
 
   const usuarios = datos?.usuarios ?? [];
   const url = (id: string) => conEmpresa(`/api/admin/usuarios/${id}`, empresa.clave);
@@ -195,7 +198,7 @@ export default function Equipo({ empresa, yo }: { empresa: EmpresaPublica; yo: Y
           ejecutar("nuevo", async () => {
             const r = await api<{ pin_inicial: string }>(conEmpresa("/api/admin/usuarios", empresa.clave), {
               method: "POST",
-              json: { email, nombre, rol, ...(rol === "team" ? { supervisores: sup } : {}) },
+              json: { email, nombre, rol, ...(rol === "team" ? { supervisores: sup } : { area }) },
             });
             await recargar();
             const e2 = email.trim().toLowerCase();
@@ -234,7 +237,16 @@ export default function Equipo({ empresa, yo }: { empresa: EmpresaPublica; yo: Y
             <SelectorSupervisores yoId={yo.id} admins={admins} valor={sup} onCambio={setSup} />
           </div>
         ) : (
-          <p className="text-sm text-tinta-3">Gerencia ve el tablero de {empresa.nombre} completo; no tiene supervisores.</p>
+          <div className="flex flex-wrap items-center gap-3">
+            <label htmlFor="n-area" className="etiqueta mb-0 shrink-0">Área</label>
+            <select id="n-area" value={area} onChange={(e) => setArea(e.target.value as AreaGerencia)} className="campo w-auto text-base sm:text-sm">
+              {AREAS_GERENCIA.map((a) => <option key={a} value={a}>{NOMBRE_AREA[a]}</option>)}
+            </select>
+            <p className="text-sm text-tinta-3">
+              Gerencia ve el tablero de {empresa.nombre} completo; no tiene supervisores. Finanzas abre con el estado de pago de las compras;
+              Administración, con Concepto → cliente.
+            </p>
+          </div>
         )}
       </form>
 
@@ -289,6 +301,21 @@ export default function Equipo({ empresa, yo }: { empresa: EmpresaPublica; yo: Y
                       >
                         {Object.entries(ROLES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
                       </select>
+                      {u.rol === "executive" && (
+                        <select
+                          aria-label={`Área de ${u.nombre}`}
+                          value={u.area ?? AREA_POR_DEFECTO}
+                          disabled={!u.activo || ocupado !== null}
+                          onChange={(e) => {
+                            limpiarAviso();
+                            const a = e.target.value as AreaGerencia;
+                            patch(u, { area: a }, `${u.nombre} ahora es de ${NOMBRE_AREA[a]}.`);
+                          }}
+                          className="mt-1.5 block min-h-11 rounded-full border-0 bg-suave px-3 py-1.5 text-base text-tinta sm:text-sm"
+                        >
+                          {AREAS_GERENCIA.map((a) => <option key={a} value={a}>{NOMBRE_AREA[a]}</option>)}
+                        </select>
+                      )}
                     </td>
                     <td data-etiqueta="Supervisado por">
                       {u.rol !== "team" ? (

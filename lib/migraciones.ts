@@ -687,4 +687,11 @@ export const MIGRACIONES_EMPRESA: string[] = [
   `
   ALTER TABLE gastos ADD COLUMN recurrente_hasta TEXT CHECK (recurrente_hasta IS NULL OR recurrente_hasta GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]');
   `,
+
+  // v18 — área de la gerencia: 'finanzas' (el panel abre con el estado de pago de las compras) o 'administracion' (abre
+  //       con Concepto → cliente). Solo aplica a cuentas de gerencia; las existentes quedan en finanzas, el orden de hoy.
+  `
+  ALTER TABLE usuarios ADD COLUMN area TEXT CHECK (area IS NULL OR area IN ('finanzas', 'administracion'));
+  UPDATE usuarios SET area = 'finanzas' WHERE rol = 'executive';
+  `,
 ];

@@ -125,6 +125,9 @@ Tres focos, en este orden. Los proyectos **entregados no entran** en los indicad
 Pensada para entenderse de un vistazo: dos números grandes arriba y, en este orden, estado de pago de las compras, una línea de tiempo por proyecto (Concepto → cliente: etapas reales sobre el plan hasta la entrega estimada, con la
 marca de «Hoy»), el desglose de costos y los entregados. El costo vs BOM por proyecto y el pipeline por etapa no se muestran como bloque:
 siguen en `/api/exec` (el costo vs BOM también en el detalle de cada entregado) y el aviso de etapa cargada sigue arriba.
+Cada cuenta de gerencia tiene un **área** (Equipo → Rol → Área): **Finanzas** (por defecto) abre con el estado de pago de las
+compras y **Administración** con Concepto → cliente; el resto no cambia de orden. Los administradores eligen la vista arriba
+(`?vista=finanzas|administracion`).
 Las definiciones quedan en «¿Cómo se calcula?», al final.
 
 | # | Indicador | Meta | Alcance |

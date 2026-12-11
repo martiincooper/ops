@@ -7,6 +7,7 @@ import { esquemaUsuarioNuevo } from "@/lib/esquemas";
 import { HttpError, leerJson, manejar } from "@/lib/http";
 import { colorParaNuevoUsuario } from "@/lib/gantt";
 import { fijarSupervisores, supervisoresPorUsuario } from "@/lib/supervision";
+import { AREA_POR_DEFECTO } from "@/lib/area-gerencia";
 
 export const dynamic = "force-dynamic";
 
@@ -17,7 +18,7 @@ export const GET = manejar(async (req: NextRequest) => {
   const usuarios = (
     db
       .prepare(
-        `SELECT u.id, u.nombre, u.email, u.rol, u.activo, u.debe_cambiar_pin, u.ultimo_acceso, u.bloqueado_hasta,
+        `SELECT u.id, u.nombre, u.email, u.rol, u.area, u.activo, u.debe_cambiar_pin, u.ultimo_acceso, u.bloqueado_hasta,
                 (SELECT COUNT(*) FROM objetivo_personas op WHERE op.usuario_id = u.id) AS objetivos,
                 (SELECT COUNT(*) FROM subtareas s WHERE s.usuario_id = u.id) AS subtareas,
                 EXISTS (SELECT 1 FROM bitacoras b WHERE b.usuario_id = u.id) AS con_jornadas,
@@ -45,12 +46,13 @@ export const POST = manejar(async (req: NextRequest) => {
   if (enUso) throw new HttpError(409, `Ese email ya existe (${enUso})`);
 
   const id = randomUUID();
-  db.prepare("INSERT INTO usuarios (id, nombre, email, rol, color) VALUES (?, ?, ?, ?, ?)").run(
+  db.prepare("INSERT INTO usuarios (id, nombre, email, rol, color, area) VALUES (?, ?, ?, ?, ?, ?)").run(
     id,
     datos.nombre,
     datos.email,
     datos.rol,
     datos.rol === "team" ? colorParaNuevoUsuario(db) : null,
+    datos.rol === "executive" ? (datos.area ?? AREA_POR_DEFECTO) : null,
   );
   if (datos.rol === "team") fijarSupervisores(empresa.clave, id, datos.supervisores ?? [u.id]);
   return NextResponse.json({ id, pin_inicial: PIN_INICIAL }, { status: 201 });

@@ -251,6 +251,37 @@ async function main() {
     assert.equal((await admin.pedir(q("/api/exec", A))).datos.empresa.clave, A);
     assert.equal((await admin.pedir(q("/api/exec", D))).datos.empresa.clave, D);
   });
+  await prueba("área de gerencia: finanzas abre con el estado de pago, administración con Concepto → cliente", async () => {
+    const primero = (html) => (html.indexOf('id="pagos"') < html.indexOf('id="plazo"') ? "pagos" : "plazo");
+    const html = async (c, ruta = "/exec") => new TextDecoder().decode((await c.pedir(ruta)).datos);
+    // las cuentas existentes y las nuevas sin área quedan en finanzas
+    const lista = async () => (await admin.pedir(q("/api/admin/usuarios", A))).datos.usuarios;
+    assert.equal((await lista()).find((x) => x.id === ggA.id).area, "finanzas");
+    assert.equal(primero(await html(ggA.cliente)), "pagos");
+    assert.match(await html(ggA.cliente), /Gerencia General · (<!-- -->)?Finanzas/);
+    const adm = await cuenta(admin, A, "adm@aether-tech.dev", "Admin Aether", "executive", "583017");
+    const r = await admin.pedir(q(`/api/admin/usuarios/${adm.id}`, A), { metodo: "PATCH", json: { area: "administracion" } });
+    assert.equal(r.status, 200, JSON.stringify(r.datos));
+    assert.equal((await lista()).find((x) => x.id === adm.id).area, "administracion");
+    // el cambio de área no cierra la sesión
+    const h = await html(adm.cliente);
+    assert.equal(primero(h), "plazo");
+    assert.match(h, /Gerencia General · (<!-- -->)?Administración/);
+    // la gerencia no elige el orden por URL
+    assert.equal(primero(await html(ggA.cliente, "/exec?vista=administracion")), "pagos");
+    // los administradores eligen la vista
+    assert.equal(primero(await html(admin, q("/exec", A))), "pagos");
+    assert.equal(primero(await html(admin, q("/exec", A, "&vista=administracion"))), "plazo");
+    assert.equal(primero(await html(admin, q("/exec", A, "&vista=otra"))), "pagos");
+    // solo gerencia tiene área; un valor desconocido se rechaza
+    assert.equal((await admin.pedir(q(`/api/admin/usuarios/${ana.id}`, A), { metodo: "PATCH", json: { area: "finanzas" } })).status, 400);
+    assert.equal((await admin.pedir(q(`/api/admin/usuarios/${adm.id}`, A), { metodo: "PATCH", json: { area: "ventas" } })).status, 400);
+    const nueva = await admin.pedir(q("/api/admin/usuarios", A), { metodo: "POST", json: { email: "adm2@aether-tech.dev", nombre: "Otra Admin", rol: "executive", area: "administracion" } });
+    assert.equal(nueva.status, 201);
+    assert.equal((await lista()).find((x) => x.id === nueva.datos.id).area, "administracion");
+    assert.equal((await lista()).find((x) => x.id === ana.id).area, null);
+    for (const id of [adm.id, nueva.datos.id]) assert.equal((await admin.pedir(q(`/api/admin/usuarios/${id}`, A), { metodo: "DELETE" })).status, 200);
+  });
   await prueba("/exec con parámetros inválidos redirige a la URL canónica y muestra el nombre de quien entra", async () => {
     let r = await ggA.cliente.pedir("/exec?periodo=semana");
     assert.equal(r.status, 307);

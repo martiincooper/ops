@@ -94,7 +94,7 @@ progress (a deterrent, not a cap; threshold `AVISO_PROYECTOS_POR_ETAPA` in `lib/
 project expands to its own KPIs: real concept-to-customer days by stage, delivery vs its estimated date, final cost
 vs its BOM estimate.
 
-**Cost breakdown** ("Desglose de costos"; panel order: payment status, concept → customer, cost breakdown, delivered; the per-project Costo vs BOM and pipeline blocks are no longer shown, the busy-stage warning stays on top; headline number: total cost): every
+**Cost breakdown** ("Desglose de costos"; panel order: payment status, concept → customer, cost breakdown, delivered; the per-project Costo vs BOM and pipeline blocks are no longer shown, the busy-stage warning stays on top; each management account has an area: Finanzas (default) opens with payment status, Administración with concept → customer, and admins switch with `?vista=`; headline number: total cost): every
 approved and pending purchase of **all** projects, delivered and paused included. Total cost split into one-off
 (emerald) and recurring (indigo, always with the ↻ icon); the current recurring cost **per day, month or year**
 (Día · Mes · Año switch, default month, `?periodo=dia|mes|anio`): daily × 365 and monthly × 12 give the yearly

@@ -6,6 +6,7 @@ import { getDbControl } from "@/lib/db";
 import { HttpError, leerJson, manejar } from "@/lib/http";
 import { eliminarCuenta, tieneRegistros } from "@/lib/registros";
 import { borrarSupervisionDe, fijarSupervisores } from "@/lib/supervision";
+import { AREA_POR_DEFECTO } from "@/lib/area-gerencia";
 
 type Ctx = { params: Promise<{ id: string }> };
 
@@ -17,6 +18,7 @@ export const PATCH = manejar<Ctx>(async (req, { params }) => {
     | { id: string; rol: string; activo: number }
     | undefined;
   if (!u) throw new HttpError(404, "Cuenta no encontrada");
+  if (c.area && (c.rol ?? u.rol) !== "executive") throw new HttpError(400, "El área es solo para cuentas de gerencia");
 
   db.transaction(() => {
     if (c.nombre) db.prepare("UPDATE usuarios SET nombre = ? WHERE id = ?").run(c.nombre, id);
@@ -25,7 +27,11 @@ export const PATCH = manejar<Ctx>(async (req, { params }) => {
       db.prepare("UPDATE usuarios SET rol = ?, version_sesion = version_sesion + 1 WHERE id = ?").run(c.rol, id);
       // Quien pasa a ser del equipo y nunca tuvo color lo recibe ahora, y lo conserva (también si vuelve a cambiar de rol).
       db.prepare("UPDATE usuarios SET color = ? WHERE id = ? AND color IS NULL AND rol = 'team'").run(colorParaNuevoUsuario(db), id);
+      // Quien pasa a gerencia sin área recibe la de por defecto; la conserva si vuelve al equipo y luego a gerencia.
+      db.prepare("UPDATE usuarios SET area = ? WHERE id = ? AND area IS NULL AND rol = 'executive'").run(AREA_POR_DEFECTO, id);
     }
+    // El área solo cambia el orden del panel: no cierra sesiones.
+    if (c.area) db.prepare("UPDATE usuarios SET area = ? WHERE id = ?").run(c.area, id);
     if (c.activo !== undefined && (c.activo ? 1 : 0) !== u.activo) {
       db.prepare("UPDATE usuarios SET activo = ?, version_sesion = version_sesion + 1 WHERE id = ?").run(c.activo ? 1 : 0, id);
     }
