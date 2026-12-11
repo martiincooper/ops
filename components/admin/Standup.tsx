@@ -1,7 +1,7 @@
 "use client";
 
 import { Check, ChevronLeft, ChevronRight, LoaderCircle, MessageSquare, Plus, Target, Trash2, X } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Dialogo from "@/components/Dialogo";
 import Toast, { type AvisoToast } from "@/components/Toast";
 import { ErrorApi, api, cuerpoRestaurarSubtarea, cx } from "@/lib/cliente";
@@ -295,6 +295,7 @@ export default function Standup({
                               empresa={empresa}
                               abierta={abierta === x.id}
                               onAbrir={() => setAbierta(abierta === x.id ? null : x.id)}
+                              onCerrar={() => setAbierta((a) => (a === x.id ? null : a))}
                               onCambio={recargar}
                               onBorrada={subtareaBorrada}
                             />
@@ -600,6 +601,7 @@ function FilaSubtarea({
   empresa,
   abierta,
   onAbrir,
+  onCerrar,
   onCambio,
   onBorrada,
 }: {
@@ -609,6 +611,7 @@ function FilaSubtarea({
   empresa: string;
   abierta: boolean;
   onAbrir: () => void;
+  onCerrar: () => void;
   onCambio: () => void;
   onBorrada: (fila: SubtareaBorrada) => void;
 }) {
@@ -618,6 +621,24 @@ function FilaSubtarea({
   const color = persona?.color ?? "cielo";
   const d = detalle(x, datos.hoy);
   const enPlan = x.fase === "plan";
+  const fila = useRef<HTMLLIElement>(null);
+
+  // La nota abierta se cierra al pulsar fuera de su fila o con Escape.
+  useEffect(() => {
+    if (!abierta) return;
+    const fuera = (e: PointerEvent) => {
+      if (!fila.current?.contains(e.target as Node)) onCerrar();
+    };
+    const tecla = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onCerrar();
+    };
+    document.addEventListener("pointerdown", fuera);
+    document.addEventListener("keydown", tecla);
+    return () => {
+      document.removeEventListener("pointerdown", fuera);
+      document.removeEventListener("keydown", tecla);
+    };
+  }, [abierta, onCerrar]);
 
   async function llamar(fn: () => Promise<unknown>, alTerminar?: () => void) {
     setOcupado(true);
@@ -636,7 +657,7 @@ function FilaSubtarea({
   const patch = (json: object, alTerminar?: () => void) => llamar(() => api(url, { method: "PATCH", json }), alTerminar);
 
   return (
-    <li>
+    <li ref={fila}>
       <div className="flex items-stretch">
         <div className={cx(COLUMNA_NOMBRES, "flex items-center gap-2 py-1 pl-4 pr-2")}>
           <button
