@@ -103,9 +103,16 @@ export function ausenciasDesde(db: DB, usuarioId: string, desde: string): Ausenc
 
 /**
  * Compras de la persona (o, con `todas`, de toda la empresa), de la más reciente a la más antigua; con `pago`, solo las
- * de ese estado de pago.
+ * de ese estado de pago; con `proyectoId`, solo las de ese proyecto.
  */
-export function gastosRecientes(db: DB, usuarioId: string, limite = 30, pago: EstadoPago | null = null, todas = false): GastoResumen[] {
+export function gastosRecientes(
+  db: DB,
+  usuarioId: string,
+  limite = 30,
+  pago: EstadoPago | null = null,
+  todas = false,
+  proyectoId: string | null = null,
+): GastoResumen[] {
   const filas = db
     .prepare(
       `SELECT g.id, g.item, g.descripcion, g.monto_clp, g.envio_clp, g.impuesto_clp, g.monto_usd, g.envio_usd, g.impuesto_usd,
@@ -113,10 +120,11 @@ export function gastosRecientes(db: DB, usuarioId: string, limite = 30, pago: Es
               g.creado_en, g.editado_en, g.editado_por_nombre, u.nombre AS persona, g.usuario_id = ? AS propia
          FROM gastos g JOIN usuarios u ON u.id = g.usuario_id
         WHERE (? = 1 OR g.usuario_id = ?) AND (? IS NULL OR g.estado_pago = ?)
+          AND (? IS NULL OR EXISTS (SELECT 1 FROM gasto_proyectos x WHERE x.gasto_id = g.id AND x.proyecto_id = ?))
         ORDER BY g.creado_en DESC
         LIMIT ?`,
     )
-    .all(usuarioId, todas ? 1 : 0, usuarioId, pago, pago, limite) as Omit<GastoResumen, "proyectos" | "proyecto_refs">[];
+    .all(usuarioId, todas ? 1 : 0, usuarioId, pago, pago, proyectoId, proyectoId, limite) as Omit<GastoResumen, "proyectos" | "proyecto_refs">[];
   const qProyectos = db.prepare(
     `SELECT p.id, p.codigo, p.nombre, gp.monto_clp, gp.parte_compra FROM gasto_proyectos gp JOIN proyectos p ON p.id = gp.proyecto_id
       WHERE gp.gasto_id = ? ORDER BY p.codigo`,

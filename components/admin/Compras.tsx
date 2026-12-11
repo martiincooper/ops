@@ -29,37 +29,54 @@ function useEsTabla() {
 
 const ESTADO: Record<FilaGasto["estado"], Tono> = { pendiente: "alerta", aprobado: "ok", rechazado: "error" };
 
+/**
+ * Compras de la empresa para validar, editar y agregar. Con `proyecto` (legado: un proyecto entregado), solo las de ese
+ * proyecto, todas por defecto, sin tocar la URL, y al agregar queda preseleccionado; `onCambio` avisa cada cambio (p. ej.
+ * para recalcular el costo del proyecto).
+ */
 export default function Compras({
   empresa,
   alcance,
   inicial,
   onAlcance,
+  proyecto,
+  onCambio,
 }: {
   empresa: string;
   alcance: Alcance;
   /** Filtros que traía la URL (`estado`, `pago`). */
-  inicial: { estado: "pendiente" | "todos"; pago: EstadoPago | "todos" };
-  onAlcance: (a: Alcance) => void;
+  inicial?: { estado: "pendiente" | "todos"; pago: EstadoPago | "todos" };
+  onAlcance?: (a: Alcance) => void;
+  proyecto?: ProyectoActivo;
+  onCambio?: () => void;
 }) {
-  const [estado, setEstadoEstado] = useState<"pendiente" | "todos">(inicial.estado);
-  const [pago, setPagoEstado] = useState<EstadoPago | "todos">(inicial.pago);
+  const [estado, setEstadoEstado] = useState<"pendiente" | "todos">(inicial?.estado ?? (proyecto ? "todos" : "pendiente"));
+  const [pago, setPagoEstado] = useState<EstadoPago | "todos">(inicial?.pago ?? "todos");
   const setEstado = (e: "pendiente" | "todos") => {
     setEstadoEstado(e);
-    escribirUrl({ estado: e === "pendiente" ? null : e });
+    if (!proyecto) escribirUrl({ estado: e === "pendiente" ? null : e });
   };
   const setPago = (p: EstadoPago | "todos") => {
     setPagoEstado(p);
-    escribirUrl({ pago: p === "todos" ? null : p });
+    if (!proyecto) escribirUrl({ pago: p === "todos" ? null : p });
   };
-  const { datos, error, cargando, recargar } = useDatos<{ gastos: FilaGasto[]; sin_supervisados?: boolean }>(
-    conEmpresa("/api/admin/gastos", empresa, { alcance, estado, ...(pago === "todos" ? {} : { pago }) }),
+  const { datos, error, cargando, recargar: recargarLista } = useDatos<{ gastos: FilaGasto[]; sin_supervisados?: boolean }>(
+    conEmpresa("/api/admin/gastos", empresa, { alcance, estado, ...(pago === "todos" ? {} : { pago }), ...(proyecto ? { proyecto: proyecto.id } : {}) }),
   );
+  const recargar = async () => {
+    await recargarLista();
+    onCambio?.();
+  };
   const { ocupado, aviso, setAviso, ejecutar } = useAccion();
-  // Proyectos activos (para agregar o editar compras desde aquí, con el mismo formulario del equipo)
+  // Proyectos activos (para agregar o editar compras desde aquí, con el mismo formulario del equipo); en legado, también
+  // el proyecto entregado, primero.
   const { datos: datosProyectos } = useDatos<{ proyectos: (ProyectoActivo & { estado: string })[] }>(conEmpresa("/api/admin/proyectos", empresa));
-  const activos = (datosProyectos?.proyectos ?? [])
-    .filter((p) => ["concepto", "prototipado", "pruebas"].includes(p.estado))
-    .map(({ id, codigo, nombre }) => ({ id, codigo, nombre }));
+  const activos = [
+    ...(proyecto ? [proyecto] : []),
+    ...(datosProyectos?.proyectos ?? [])
+      .filter((p) => ["concepto", "prototipado", "pruebas"].includes(p.estado))
+      .map(({ id, codigo, nombre }) => ({ id, codigo, nombre })),
+  ];
   const [formulario, setFormulario] = useState<"nuevo" | string | null>(null);
   const [rechazando, setRechazando] = useState<{ id: string; motivo: string } | null>(null);
   const [errorMotivo, setErrorMotivo] = useState<string | null>(null);
@@ -293,8 +310,9 @@ export default function Compras({
       {formulario === "nuevo" && (
         <div className="mb-4 max-w-xl">
           <FormGasto
-            titulo="Agregar compra (queda aprobada)"
+            titulo={proyecto ? `Agregar compra a ${proyecto.codigo} (queda aprobada)` : "Agregar compra (queda aprobada)"}
             proyectos={activos}
+            proyectosIniciales={proyecto ? [proyecto.id] : undefined}
             url={conEmpresa("/api/admin/gastos", empresa)}
             onCancelar={() => setFormulario(null)}
             onGuardado={async () => {
@@ -311,7 +329,7 @@ export default function Compras({
       {datos && sinSupervisados && (
         <Vacio>
           No supervisas a nadie en esta empresa.
-          <AccionVacio onClick={() => onAlcance("todos")}>Ver todo el equipo</AccionVacio>
+          <AccionVacio onClick={() => onAlcance?.("todos")}>Ver todo el equipo</AccionVacio>
         </Vacio>
       )}
       {datos && !sinSupervisados && gastos.length === 0 && (

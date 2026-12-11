@@ -1,6 +1,6 @@
 "use client";
 
-import { ListChecks, Receipt } from "lucide-react";
+import { Archive, ListChecks, Receipt } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import Toast, { type AvisoToast } from "@/components/Toast";
 import ModalNoDisponible from "@/components/ModalNoDisponible";
@@ -8,17 +8,19 @@ import type { EstadoDia } from "@/lib/dominio";
 import { api, cx } from "@/lib/cliente";
 import Cabecera from "./Cabecera";
 import Compras from "./Compras";
+import Legado from "./Legado";
 import Tablero from "./Tablero";
 
 const PESTANAS = [
   { clave: "objetivos", nombre: "Objetivos", Icono: ListChecks },
   { clave: "compras", nombre: "Compras", Icono: Receipt },
+  { clave: "legado", nombre: "Legado", Icono: Archive },
 ] as const;
 type Pestana = (typeof PESTANAS)[number]["clave"];
 
 /**
- * Inicio del integrante: «Mis objetivos» es todo el tablero. Abajo, dos pestañas: «Objetivos» y «Compras» (agregar una
- * compra y ver las propias).
+ * Inicio del integrante: «Mis objetivos» es todo el tablero. Abajo, tres pestañas: «Objetivos», «Compras» (agregar una
+ * compra y ver las propias) y «Legado» (proyectos entregados, con lo que hizo cada persona y sus compras editables).
  */
 export default function Jornada({ inicial, nombre }: { inicial: EstadoDia; nombre: string }) {
   const [estado, setEstado] = useState(inicial);
@@ -51,6 +53,8 @@ export default function Jornada({ inicial, nombre }: { inicial: EstadoDia; nombr
       {pestana === "objetivos" && <Tablero />}
 
       {pestana === "compras" && <Compras estado={estado} onCambio={setEstado} onAviso={(texto) => setAviso({ texto })} />}
+
+      {pestana === "legado" && <Legado onAviso={(texto) => setAviso({ texto })} />}
 
       <Toast aviso={aviso} onCerrar={cerrarAviso} />
 

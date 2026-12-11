@@ -17,6 +17,7 @@ import { etiquetasEje } from "../lib/eje-tiempo";
 import { FOTO_MAX_BYTES } from "../lib/chat/adjuntos";
 import { archivoDelError, contadorTexto, planificarAdjuntos, textoQuedan } from "../lib/chat/cupo";
 import { ErrorGasto, crearGasto, editarGasto, eliminarGasto, necesitaTipoCambio, recalcularReparto } from "../lib/gastos";
+import { proyectosLegado } from "../lib/legado";
 import { AVISO_PROYECTOS_POR_ETAPA, type EstadoProyecto, leerEtapas, registrarCambioEtapa } from "../lib/etapas";
 import { borradorCambio, borradorCompleto, etiquetaDia, INICIAL_DIA, mesesDelRango, tocarDia } from "../lib/calendario";
 import { ErrorGantt, objetivoAtrasado, faseObjetivo, objetivosEntregados, anteriorPendiente, cartaStandup, cerrarObjetivo, comenzarObjetivo, marcarSubtarea, cambiarBloqueoSubtarea, borrarSubtareaAdmin, cambiarSubtareaAdmin, crearSubtareaAdmin, borrarObjetivo, cambiarObjetivo as cambiarObjetivoGantt, borrarSubtarea, cambiarSubtarea, colorDeUsuario, crearSubtarea, objetivosDePersona, resumenObjetivos, validarSubtarea, COLORES_PERSONA, asignarColor, colorParaNuevoUsuario, crearObjetivo, diasHabilesEntre, feriadosEntre, leerObjetivos, ventana } from "../lib/gantt";
@@ -969,6 +970,31 @@ async function main() {
     assert.equal(esquemaGastoCambio.safeParse({ impuesto_clp: 5000 }).success, true);
     assert.equal(esquemaGastoCambio.safeParse({}).success, false);
   });
+  await prueba("legado: proyectos entregados con fecha de entrega, costo sin rechazadas, aporte por persona e hitos", () => {
+    const d = dbNueva();
+    db2(d);
+    d.prepare("INSERT INTO proyectos (id, codigo, nombre, presupuesto_clp, fecha_inicio, fecha_entrega_objetivo, estado) VALUES ('p2','AETH-02','Gateway',20000,'2026-09-01','2026-12-31','entregado')").run();
+    d.prepare("INSERT INTO proyectos (id, codigo, nombre, presupuesto_clp, fecha_inicio, fecha_entrega_objetivo, estado) VALUES ('p3','AETH-03','Pausa',1,'2026-09-01','2026-12-31','pausado')").run();
+    d.prepare("INSERT INTO proyecto_etapas (proyecto_id, estado, desde) VALUES ('p2','concepto','2026-09-01'), ('p2','entregado','2026-10-20')").run();
+    d.prepare("INSERT INTO proyecto_hitos (proyecto_id, etapa, titulo, fecha, creado_por_nombre) VALUES ('p2','pruebas','Piloto','2026-10-10','Jefa')").run();
+    const nueva = (u: string, ids: string[], monto: number) => crearGasto(d, { usuarioId: u, bitacoraId: null, datos: { proyecto_ids: ids, item: "x", monto_clp: monto }, ahora: "2026-10-21T12:00:00Z" });
+    // entregado recibe compras (legado); en pausa no
+    nueva("u1", ["p2"], 8000);
+    nueva("u2", ["p1", "p2"], 10000); // 5000 a cada uno
+    const rechazada = nueva("u2", ["p2"], 99999);
+    d.prepare("UPDATE gastos SET estado = 'rechazado' WHERE id = ?").run(rechazada);
+    d.prepare("UPDATE gastos SET estado = 'aprobado' WHERE monto_clp = 8000").run();
+    assert.throws(() => nueva("u1", ["p3"], 1000), /en pausa/);
+    const l = proyectosLegado(d);
+    assert.deepEqual(l.map((p) => p.id), ["p2"]);
+    const p = l[0];
+    assert.deepEqual([p.fecha_entregado, p.estimado_clp, p.costo_clp, p.por_validar_clp, p.compras], ["2026-10-20", 20000, 13000, 5000, 2]);
+    assert.deepEqual(p.aportes, [
+      { persona: "Ana", compras: 1, total_clp: 8000, por_validar_clp: 0 },
+      { persona: "Beto", compras: 1, total_clp: 5000, por_validar_clp: 5000 },
+    ]);
+    assert.deepEqual(p.hitos.map((h) => [h.titulo, h.etapa, h.creado_por_nombre]), [["Piloto", "pruebas", "Jefa"]]);
+  });
   await prueba("el equipo edita una compra aprobada: suma el impuesto, vuelve a repartir y queda pendiente de validar otra vez", () => {
     const d = dbNueva();
     d.prepare("INSERT INTO proyectos (id, codigo, nombre, presupuesto_clp, fecha_inicio, fecha_entrega_objetivo) VALUES ('p2','AETH-02','Gateway',1,'2026-09-01','2026-12-31')").run();
@@ -987,7 +1013,8 @@ async function main() {
     editarGasto(d, id, { monto_clp: 20000, envio_clp: null, proyecto_ids: ["p1"] }, { nombre: "Jefa", ahora: "2026-10-05T13:00:00Z" });
     assert.deepEqual(d.prepare("SELECT monto_clp, envio_clp, impuesto_clp FROM gastos").get(), { monto_clp: 24001, envio_clp: 0, impuesto_clp: 4001 });
     assert.deepEqual(d.prepare("SELECT proyecto_id, monto_clp FROM gasto_proyectos").all(), [{ proyecto_id: "p1", monto_clp: 24001 }]);
-    // p2 ya no está vinculado ni activo: no se puede volver a agregar
+    // p2 ya no está vinculado y está en pausa: no se puede volver a agregar (entregado sí: legado)
+    d.prepare("UPDATE proyectos SET estado = 'pausado' WHERE id = 'p2'").run();
     assert.throws(() => editarGasto(d, id, { proyecto_ids: ["p1", "p2"] }, { nombre: "Ana", ahora: "x", reabrir: true }), ErrorGasto);
     assert.throws(() => editarGasto(d, "no-existe", { item: "x" }, { nombre: "Ana", ahora: "x", reabrir: true }), /no encontrada/);
     // Reabrir: solo las aprobadas, solo con ediciones del equipo y solo si cambian los datos

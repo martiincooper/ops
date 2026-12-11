@@ -98,6 +98,23 @@ que se vuelvan a editar los montos (entonces toda la compra se reconvierte con e
 obtener el dólar, la compra en dólares no se guarda (se puede reintentar o ingresar en pesos). Los tres tableros
 muestran siempre pesos; equipo y jefatura ven además una nota con los montos en US$ y el dólar usado.
 
+## Legado (proyectos entregados)
+
+Un proyecto marcado **entregado** sale de los formularios de compra y de los indicadores de gerencia, pero no se
+pierde: pasa al **Legado**.
+
+- **Equipo**: pestaña **Legado** en `/checkin` (barra inferior: Objetivos · Compras · Legado). Cada proyecto entregado
+  muestra inicio, fecha de entrega (real y estimada), costo total frente al BOM, **quién aportó** (compras y monto por
+  persona) y sus hitos. Abierto, lista **todas sus compras** (de cualquiera del equipo) para editarlas, y permite
+  **agregar una compra** que llegó después de la entrega. Igual que en «Compras»: lo nuevo queda **pendiente** y una
+  compra aprobada que cambia vuelve a pendiente; la jefatura la valida en `/admin` → **Compras** o en **Legado**.
+- **Jefatura**: `/admin` → **Legado**, con las mismas cifras y, por proyecto, sus compras con las acciones de
+  «Compras» (aprobar, rechazar, editar, agregar —queda aprobada—, eliminar). Nombre, fechas, BOM, etapas e hitos se
+  editan en **Proyectos**.
+- **Gerencia**: la sección **Entregados** de `/exec` (fechas, días de concepto a cliente y costo final vs BOM).
+- Un proyecto entregado acepta compras nuevas (API: `exigirProyectos`); uno **en pausa**, no. API: `GET /api/legado`
+  (equipo), `GET /api/admin/legado?empresa=` (jefatura) y `?proyecto=id` en `GET /api/gastos` y `GET /api/admin/gastos`.
+
 ## Vista de gerencia (`/exec`)
 
 Tres focos, en este orden. Los proyectos **entregados no entran** en los indicadores: se listan al final.

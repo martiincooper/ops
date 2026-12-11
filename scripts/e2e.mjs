@@ -2055,6 +2055,38 @@ async function main() {
     assert.match(html, /\+10% tolerancia/);
   });
 
+  console.log("Legado");
+  await prueba("legado: el equipo ve el proyecto entregado y quién aportó, le agrega una compra (pendiente); la jefatura la ve por proyecto", async () => {
+    const leo = await cuenta(admin, D, "leo@datasheq.com", "Leo Legado", "team", "482915");
+    const id = await proyectoD("DSQ-LEG-01");
+    const antes = await leo.cliente.pedir("/api/gastos", { metodo: "POST", json: compra({ proyecto_ids: [id], item: "Antes de entregar", monto_clp: 10000 }) });
+    assert.equal(antes.status, 201, JSON.stringify(antes.datos));
+    await estadoD(id, "entregado");
+    // fuera de las opciones de los formularios, pero en el legado (equipo y jefatura)
+    assert.ok(!(await leo.cliente.pedir("/api/jornada")).datos.proyectos.some((p) => p.id === id));
+    const leg = await leo.cliente.pedir("/api/legado");
+    assert.equal(leg.status, 200);
+    let p = leg.datos.proyectos.find((x) => x.id === id);
+    assert.equal(p.fecha_entregado, hoy);
+    assert.deepEqual([p.costo_clp, p.compras, p.aportes.map((a) => a.persona)], [10000, 1, ["Leo Legado"]]);
+    assert.ok(!leg.datos.activos.some((x) => x.id === id));
+    // compra después de la entrega: queda pendiente, como cualquier compra del equipo
+    const r = await leo.cliente.pedir("/api/gastos", { metodo: "POST", json: compra({ proyecto_ids: [id], item: "Después de entregar", monto_clp: 5000 }) });
+    assert.equal(r.status, 201, JSON.stringify(r.datos));
+    const del = (await leo.cliente.pedir(`/api/gastos?de=todos&proyecto=${id}`)).datos.gastos;
+    assert.deepEqual(del.map((g) => [g.item, g.estado]), [["Después de entregar", "pendiente"], ["Antes de entregar", "pendiente"]]);
+    p = (await admin.pedir(q("/api/admin/legado", D))).datos.proyectos.find((x) => x.id === id);
+    assert.deepEqual([p.costo_clp, p.por_validar_clp, p.compras], [15000, 15000, 2]);
+    const filas = (await admin.pedir(q("/api/admin/gastos", D, `&alcance=todos&estado=todos&proyecto=${id}`))).datos.gastos;
+    assert.equal(filas.length, 2);
+    // en pausa no recibe compras nuevas
+    await estadoD(id, "pausado");
+    assert.equal((await leo.cliente.pedir("/api/gastos", { metodo: "POST", json: compra({ proyecto_ids: [id] }) })).status, 400);
+    assert.ok(!(await leo.cliente.pedir("/api/legado")).datos.proyectos.some((x) => x.id === id));
+    // solo el equipo y la jefatura
+    assert.equal((await ggD.cliente.pedir("/api/legado")).status, 403);
+  });
+
   console.log(`\n${ok} pruebas OK, ${fallos} fallidas`);
   process.exitCode = fallos ? 1 : 0;
 }

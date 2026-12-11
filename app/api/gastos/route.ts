@@ -13,12 +13,14 @@ const HISTORIAL = 1000;
 
 /**
  * Historial de compras (hasta HISTORIAL): las propias o, con ?de=todos, las de toda la empresa (cualquiera del equipo
- * las ve y las edita). ?pago=por_enviar|esperando_pago|comprada filtra por estado de pago.
+ * las ve y las edita). ?pago=por_enviar|esperando_pago|comprada filtra por estado de pago; ?proyecto=id, por proyecto
+ * (legado).
  */
 export const GET = manejar(async (req: NextRequest) => {
   const { u, db } = await contexto(req, ["team"]);
-  const pago = ESTADOS_PAGO.find((e) => e === req.nextUrl.searchParams.get("pago")) ?? null;
-  return NextResponse.json({ gastos: gastosRecientes(db, u.id, HISTORIAL, pago, req.nextUrl.searchParams.get("de") === "todos") });
+  const q = req.nextUrl.searchParams;
+  const pago = ESTADOS_PAGO.find((e) => e === q.get("pago")) ?? null;
+  return NextResponse.json({ gastos: gastosRecientes(db, u.id, HISTORIAL, pago, q.get("de") === "todos", q.get("proyecto") || null) });
 });
 
 /**

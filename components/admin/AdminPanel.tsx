@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  Archive,
   ChartGantt,
   ChevronRight,
   FolderKanban,
@@ -24,18 +25,20 @@ import ChatGerencia from "./ChatGerencia";
 import ModulosPropuestos from "./ModulosPropuestos";
 import Compras from "./Compras";
 import Equipo from "./Equipo";
+import Legado from "./Legado";
 import Proyectos from "./Proyectos";
 import Standup from "./Standup";
 import { leerFiltros, type FiltrosAdmin } from "@/lib/urlAdmin";
 import { escribirUrl, type Alcance, type EmpresaPublica, type Yo } from "./comun";
 
-export type Vista = "standup" | "compras" | "equipo" | "proyectos" | "admins" | "chat" | "propuestos";
+export type Vista = "standup" | "compras" | "equipo" | "proyectos" | "legado" | "admins" | "chat" | "propuestos";
 
 const VISTAS: { clave: Vista; titulo: string; icono: typeof Users; conAlcance?: boolean; global?: boolean }[] = [
   { clave: "standup", titulo: "Standup", icono: ChartGantt, conAlcance: true },
   { clave: "compras", titulo: "Compras", icono: Receipt, conAlcance: true },
   { clave: "equipo", titulo: "Equipo", icono: Users },
   { clave: "proyectos", titulo: "Proyectos", icono: FolderKanban },
+  { clave: "legado", titulo: "Legado", icono: Archive },
   { clave: "admins", titulo: "Administradores", icono: ShieldCheck, global: true },
   { clave: "chat", titulo: "Portal gerencial", icono: MessagesSquare, global: true },
   { clave: "propuestos", titulo: "Módulos propuestos", icono: Lightbulb, global: true },
@@ -335,6 +338,8 @@ export default function AdminPanel({
                     ? "Lo que gerencia quiere construir · especificaciones, CONTEXT.md y ADRs"
                     : vista === "chat"
                     ? "Chatbot de requerimientos de gerencia · salas, historial e Issues de GitHub"
+                    : vista === "legado"
+                    ? `${emp.nombre} · proyectos entregados, quién aportó y sus compras`
                     : `${emp.nombre} · ${emp.dominios.map((d) => "@" + d).join(", ")}`}
               </p>
             </div>
@@ -353,6 +358,7 @@ export default function AdminPanel({
           {vista === "compras" && <Compras key={`${empresa}-${rev}`} empresa={empresa} alcance={alcance} inicial={filtros} onAlcance={setAlcance} />}
           {vista === "equipo" && <Equipo key={empresa} empresa={emp} yo={yo} />}
           {vista === "proyectos" && <Proyectos key={empresa} empresa={emp} hoy={hoy} />}
+          {vista === "legado" && <Legado key={empresa} empresa={emp} irAProyectos={() => setVista("proyectos")} />}
           {vista === "admins" && <Administradores yo={yo} />}
           {vista === "chat" && actual.clave === "chat" && <ChatGerencia />}
           {vista === "propuestos" && <ModulosPropuestos irASalas={() => navegar({ vista: "chat" })} clave={filtros.modulo ?? null} onAbrir={abrirModulo} />}

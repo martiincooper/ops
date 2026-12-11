@@ -12,9 +12,19 @@ import ListaCompras from "./ListaCompras";
 /**
  * Compras propias o, con `alcance="todas"`, las de toda la empresa (cualquiera del equipo las ve y las edita),
  * filtrables por estado de pago. Cada una se edita completa, en cualquier estado de validación, y su estado de pago se
- * cambia en la misma lista.
+ * cambia en la misma lista. Con `proyectoId`, solo las de ese proyecto (legado); `onCambio` avisa cada edición.
  */
-export default function HistorialCompras({ proyectos, alcance = "mias" }: { proyectos: ProyectoActivo[]; alcance?: "mias" | "todas" }) {
+export default function HistorialCompras({
+  proyectos,
+  alcance = "mias",
+  proyectoId,
+  onCambio,
+}: {
+  proyectos: ProyectoActivo[];
+  alcance?: "mias" | "todas";
+  proyectoId?: string;
+  onCambio?: () => void;
+}) {
   const [pago, setPago] = useState<EstadoPago | "todos">("todos");
   const [gastos, setGastos] = useState<GastoResumen[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -23,14 +33,16 @@ export default function HistorialCompras({ proyectos, alcance = "mias" }: { proy
 
   const cargar = useCallback(async () => {
     try {
-      const filtros = [alcance === "todas" && "de=todos", pago !== "todos" && `pago=${pago}`].filter(Boolean).join("&");
+      const filtros = [alcance === "todas" && "de=todos", pago !== "todos" && `pago=${pago}`, proyectoId && `proyecto=${encodeURIComponent(proyectoId)}`]
+        .filter(Boolean)
+        .join("&");
       const r = await api<{ gastos: GastoResumen[] }>(filtros ? `/api/gastos?${filtros}` : "/api/gastos");
       setGastos(r.gastos);
       setError(null);
     } catch (e) {
       setError(e instanceof ErrorApi ? e.message : "No se pudieron cargar tus compras. Revisa tu conexión.");
     }
-  }, [pago, alcance]);
+  }, [pago, alcance, proyectoId]);
 
   useEffect(() => {
     cargar();
@@ -69,7 +81,17 @@ export default function HistorialCompras({ proyectos, alcance = "mias" }: { proy
           <p className="mb-2 text-xs text-tinta-3">
             {gastos.length} {gastos.length === 1 ? "compra" : "compras"} · <b className="font-semibold text-tinta-2">{clp(total)}</b>
           </p>
-          <ListaCompras gastos={gastos} proyectos={proyectos} conFecha filtroPago={pago} onCambio={cargar} onAviso={(texto) => setAviso({ texto })} />
+          <ListaCompras
+            gastos={gastos}
+            proyectos={proyectos}
+            conFecha
+            filtroPago={pago}
+            onCambio={async () => {
+              await cargar();
+              onCambio?.();
+            }}
+            onAviso={(texto) => setAviso({ texto })}
+          />
         </>
       )}
       <Toast aviso={aviso} onCerrar={cerrarAviso} />

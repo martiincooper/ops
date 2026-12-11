@@ -82,7 +82,7 @@ export interface FilaGasto {
 
 export function gastosEmpresa(
   db: DB,
-  op: { estado?: "pendiente" | "todos"; pago?: EstadoPago | null; ids?: Set<string> | null; limite?: number } = {},
+  op: { estado?: "pendiente" | "todos"; pago?: EstadoPago | null; ids?: Set<string> | null; proyectoId?: string | null; limite?: number } = {},
 ): FilaGasto[] {
   const filas = (
     db
@@ -93,10 +93,11 @@ export function gastosEmpresa(
                 g.validado_en, g.observacion, g.rechazo_motivo, g.rechazo_por_nombre, g.creado_en, g.editado_en, g.editado_por_nombre
            FROM gastos g JOIN usuarios u ON u.id = g.usuario_id
           WHERE (? = 'todos' OR g.estado = 'pendiente') AND (? IS NULL OR g.estado_pago = ?)
+            AND (? IS NULL OR EXISTS (SELECT 1 FROM gasto_proyectos x WHERE x.gasto_id = g.id AND x.proyecto_id = ?))
           ORDER BY g.estado = 'pendiente' DESC, g.creado_en DESC
           LIMIT ?`,
       )
-      .all(op.estado ?? "pendiente", op.pago ?? null, op.pago ?? null, op.limite ?? 500) as Omit<FilaGasto, "proyectos">[]
+      .all(op.estado ?? "pendiente", op.pago ?? null, op.pago ?? null, op.proyectoId ?? null, op.proyectoId ?? null, op.limite ?? 500) as Omit<FilaGasto, "proyectos">[]
   ).filter((f) => !op.ids || op.ids.has(f.usuario_id));
   const qProyectos = db.prepare(
     `SELECT p.id, p.codigo, p.nombre, gp.monto_clp, gp.parte_compra FROM gasto_proyectos gp JOIN proyectos p ON p.id = gp.proyecto_id

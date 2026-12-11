@@ -12,6 +12,7 @@ import { tipoCambioHoy } from "@/lib/tipoCambio";
 export const dynamic = "force-dynamic";
 
 // ?empresa=clave&alcance=mios|todos&estado=pendiente|todos&pago=por_enviar|esperando_pago|comprada (sin pago = todos)
+// &proyecto=id (solo las compras de ese proyecto: legado)
 export const GET = manejar(async (req: NextRequest) => {
   const { u, empresa, db } = await contexto(req, ["admin"]);
   const q = req.nextUrl.searchParams;
@@ -20,6 +21,7 @@ export const GET = manejar(async (req: NextRequest) => {
   const gastos = gastosEmpresa(db, {
     estado: q.get("estado") === "todos" ? "todos" : "pendiente",
     pago: ESTADOS_PAGO.find((e) => e === q.get("pago")) ?? null,
+    proyectoId: q.get("proyecto") || null,
     // Mis supervisados + los registros que heredé al eliminar cuentas
     ids,
   });

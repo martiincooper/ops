@@ -137,10 +137,13 @@ function exigirMontos(m: Montos) {
   if (m.monto.clp + m.envio.clp + m.impuesto.clp > 1_000_000_000) throw new ErrorGasto(400, "Monto fuera de rango");
 }
 
-/** Proyectos que pueden recibir costo: activos, o (al editar) los que la compra ya tenía aunque ya no estén activos. */
+/**
+ * Proyectos que pueden recibir costo: activos o entregados (legado: compras que llegan después de la entrega), o (al
+ * editar) los que la compra ya tenía aunque estén en pausa.
+ */
 function exigirProyectos(db: DB, ids: string[], yaVinculados: Set<string> = new Set()) {
-  const activo = db.prepare("SELECT 1 FROM proyectos WHERE id = ? AND estado IN ('concepto', 'prototipado', 'pruebas')");
-  if (ids.some((id) => !yaVinculados.has(id) && !activo.get(id))) throw new ErrorGasto(400, "Proyecto inexistente o no activo");
+  const activo = db.prepare("SELECT 1 FROM proyectos WHERE id = ? AND estado IN ('concepto', 'prototipado', 'pruebas', 'entregado')");
+  if (ids.some((id) => !yaVinculados.has(id) && !activo.get(id))) throw new ErrorGasto(400, "Proyecto inexistente, en pausa o no activo");
 }
 
 /** El monto de la compra en su unidad entera: centavos de dólar si se ingresó en dólares; si no, pesos. */

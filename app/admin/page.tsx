@@ -7,7 +7,7 @@ import { leerFiltros } from "@/lib/urlAdmin";
 
 export const dynamic = "force-dynamic";
 
-const VISTAS: Vista[] = ["standup", "compras", "equipo", "proyectos", "admins", "chat", "propuestos"];
+const VISTAS: Vista[] = ["standup", "compras", "equipo", "proyectos", "legado", "admins", "chat", "propuestos"];
 
 export default async function Admin({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const u = await requirePagina(["admin"]);
