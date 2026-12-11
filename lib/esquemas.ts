@@ -77,6 +77,8 @@ const camposGasto = {
   impuesto_clp: montoClp.optional().nullable(),
   impuesto_usd: montoUsd.optional().nullable(),
   tipo_costo: z.enum(TIPOS_COSTO, { error: "Elige un tipo de costo válido" }).optional(),
+  // Último día (inclusive) de un costo recurrente; null = sin fecha de término. En una compra única se ignora.
+  recurrente_hasta: fecha.optional().nullable(),
   estado_pago: z.enum(ESTADOS_PAGO, { error: "Elige un estado de pago válido" }).optional(),
   // Reparto por montos: lo asignado de la compra a cada proyecto, en la moneda del monto (null = partes iguales).
   // Que traiga los proyectos de la compra y sume el monto se valida al guardar (lib/gastos).

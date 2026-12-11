@@ -1278,6 +1278,27 @@ async function main() {
     assert.match(html, /Servidor e2e/);
     assert.match(html, /\/ año/);
   });
+  await prueba("fin de un costo recurrente: con fecha de término pasada sale del costo por periodo, no del total", async () => {
+    const desglose = async () => (await ggA.cliente.pedir("/api/exec")).datos.desglose;
+    const antes = await desglose();
+    const r = await admin.pedir(q("/api/admin/gastos", A), {
+      metodo: "POST",
+      json: { proyecto_ids: [pA], item: "Suscripción e2e", monto_clp: 6000, tipo_costo: "mensual", recurrente_hasta: "2099-12-31" },
+    });
+    assert.equal(r.status, 201, JSON.stringify(r.datos));
+    let d = await desglose();
+    assert.equal(d.recurrente.costos.find((x) => x.item === "Suscripción e2e").hasta, "2099-12-31");
+    assert.equal(d.recurrente.por_periodo.mes, antes.recurrente.por_periodo.mes + 6000);
+    const fila = async () => (await admin.pedir(q("/api/admin/gastos", A, "&alcance=todos&estado=todos"))).datos.gastos.find((x) => x.id === r.datos.id);
+    assert.equal((await fila()).recurrente_hasta, "2099-12-31");
+    assert.equal((await admin.pedir(q(`/api/admin/gastos/${r.datos.id}/datos`, A), { metodo: "PATCH", json: { recurrente_hasta: "31-12-2020" } })).status, 400);
+    assert.equal((await admin.pedir(q(`/api/admin/gastos/${r.datos.id}/datos`, A), { metodo: "PATCH", json: { recurrente_hasta: "2020-12-31" } })).status, 200);
+    d = await desglose();
+    assert.equal(d.recurrente.costos.some((x) => x.item === "Suscripción e2e"), false, "terminado: ya no es vigente");
+    assert.equal(d.recurrente.por_periodo.mes, antes.recurrente.por_periodo.mes);
+    assert.equal(d.recurrente_clp, antes.recurrente_clp + 6000, "lo pagado sigue en el total");
+    assert.equal((await fila()).recurrente_hasta, "2020-12-31");
+  });
   await prueba("rutas del standup antiguo y de la agenda: 404; la carta sigue en /api/admin/objetivos", async () => {
     for (const [ruta, metodo] of [["/api/admin/standup", "GET"], [`/api/admin/standup/${fer.id}/objetivos`, "POST"], ["/api/admin/capacidad", "GET"], ["/api/admin/bloqueos/x", "POST"], ["/api/admin/tareas", "POST"], ["/api/admin/tareas/x", "DELETE"]]) {
       assert.equal((await admin.pedir(q(ruta, A), { metodo, ...(metodo === "POST" ? { json: {} } : {}) })).status, 404, `${metodo} ${ruta}`);

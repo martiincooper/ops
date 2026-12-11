@@ -4,7 +4,7 @@ import { Check, LoaderCircle, Pencil, Plus, Repeat, RotateCcw, Trash2, X } from 
 import { Fragment, useCallback, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { ConfirmarEnLinea } from "@/components/ConfirmarEnLinea";
 import { ESTADO_PAGO, SelectPago } from "@/components/EstadoPago";
-import FormGasto, { NOMBRE_TIPO_COSTO } from "@/components/FormGasto";
+import FormGasto, { NOMBRE_TIPO_COSTO, textoFinRecurrente } from "@/components/FormGasto";
 import NotaDolares from "@/components/NotaDolares";
 import Toast from "@/components/Toast";
 import { Avatar, Insignia, type Tono } from "@/components/ui";
@@ -233,6 +233,7 @@ export default function Compras({
       {g.tipo_costo !== "unico" && (
         <p className="mt-1 flex items-center gap-1 text-xs font-medium text-marca-tinta">
           <Repeat size={12} /> {NOMBRE_TIPO_COSTO[g.tipo_costo]}
+          {g.recurrente_hasta && ` · ${textoFinRecurrente(g.recurrente_hasta)}`}
         </p>
       )}
       {g.editado_por_nombre && (

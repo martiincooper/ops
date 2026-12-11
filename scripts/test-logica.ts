@@ -1406,6 +1406,47 @@ async function main() {
     assert.equal(y.recurrente.costos.find((c) => c.proyectos[0].codigo === "AETH-01")!.monto_clp, 18000);
     assert.deepEqual([y.unico_clp, y.recurrente_clp], [20000, 125000]);
   });
+  await prueba("fin de un costo recurrente: pasada su fecha de término deja de ser vigente, lo pagado sigue en el total", () => {
+    const { d, compra } = dbCostos();
+    compra("g1", "Licencia CAD", "mensual", "aprobado", "2026-08-01", [["p1", 18000]]);
+    compra("g2", "Hosting", "mensual", "aprobado", "2026-09-01", [["p1", 5000]]);
+    const fin = d.prepare("UPDATE gastos SET recurrente_hasta = ? WHERE id = ?");
+    fin.run(hoy, "g1"); // termina hoy: todavía vigente (inclusive)
+    let x = metricasExec(d, hoy).desglose;
+    assert.deepEqual(x.recurrente.costos.map((c) => [c.item, c.hasta]), [["Licencia CAD", hoy], ["Hosting", null]]);
+    assert.equal(x.recurrente.por_periodo.mes, 23000);
+    fin.run("2026-09-30", "g1"); // terminó ayer
+    x = metricasExec(d, hoy).desglose;
+    assert.deepEqual(x.recurrente.costos.map((c) => c.item), ["Hosting"]);
+    assert.equal(x.recurrente.por_periodo.mes, 5000);
+    assert.deepEqual(x.recurrente.por_tipo.map((t) => [t.tipo, t.costos]), [["mensual", 1]]);
+    assert.equal(x.proyectos[0].recurrente_por_periodo.mes, 5000);
+    assert.equal(x.recurrente_clp, 23000, "lo pagado sigue sumando");
+    // Un pago nuevo del mismo costo, sin fecha de término, lo vuelve vigente
+    compra("g3", "Licencia CAD", "mensual", "aprobado", "2026-10-01", [["p1", 19000]]);
+    x = metricasExec(d, hoy).desglose;
+    assert.equal(x.recurrente.por_periodo.mes, 24000);
+  });
+  await prueba("fin de un costo recurrente: se guarda al crear y editar, y una compra única no lo lleva", () => {
+    const d = dbNueva();
+    const hastaDe = (id: string) => (d.prepare("SELECT recurrente_hasta AS h FROM gastos WHERE id = ?").get(id) as { h: string | null }).h;
+    const ahora = "2026-10-01T12:00:00Z";
+    const id = crearGasto(d, { usuarioId: "u1", bitacoraId: null, datos: { proyecto_ids: ["p1"], item: "Licencia", monto_clp: 1000, tipo_costo: "mensual", recurrente_hasta: "2027-03-31" }, ahora });
+    assert.equal(hastaDe(id), "2027-03-31");
+    const unica = crearGasto(d, { usuarioId: "u1", bitacoraId: null, datos: { proyecto_ids: ["p1"], item: "Cable", monto_clp: 1000, recurrente_hasta: "2027-03-31" }, ahora });
+    assert.equal(hastaDe(unica), null);
+    d.prepare("UPDATE gastos SET estado = 'aprobado' WHERE id = ?").run(id);
+    editarGasto(d, id, { recurrente_hasta: "2026-12-31" }, { nombre: "Ana", ahora, reabrir: true });
+    const g = d.prepare("SELECT recurrente_hasta, estado, editado_en FROM gastos WHERE id = ?").get(id);
+    assert.deepEqual(g, { recurrente_hasta: "2026-12-31", estado: "aprobado", editado_en: null }, "terminar el pago no la reabre");
+    editarGasto(d, id, { monto_clp: 1200 }, { nombre: "Jefa", ahora });
+    assert.equal(hastaDe(id), "2026-12-31", "sin enviarla, se conserva");
+    editarGasto(d, id, { recurrente_hasta: null }, { nombre: "Jefa", ahora });
+    assert.equal(hastaDe(id), null, "vuelve a ser indefinido");
+    editarGasto(d, id, { recurrente_hasta: "2026-12-31" }, { nombre: "Jefa", ahora });
+    editarGasto(d, id, { tipo_costo: "unico" }, { nombre: "Jefa", ahora });
+    assert.equal(hastaDe(id), null, "al pasar a único se borra");
+  });
   await prueba("sin compras: todo en cero y sin proyectos", () => {
     const x = metricasExec(dbCostos().d, hoy).desglose;
     assert.deepEqual([x.total_clp, x.recurrente.por_periodo, x.recurrente.por_tipo, x.proyectos], [0, { dia: 0, mes: 0, anio: 0 }, [], []]);
