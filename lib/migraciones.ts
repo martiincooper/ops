@@ -694,4 +694,23 @@ export const MIGRACIONES_EMPRESA: string[] = [
   ALTER TABLE usuarios ADD COLUMN area TEXT CHECK (area IS NULL OR area IN ('finanzas', 'administracion'));
   UPDATE usuarios SET area = 'finanzas' WHERE rol = 'executive';
   `,
+
+  // v19 — notas de una subtarea como hilo: la jefatura escribe varias y la persona asignada responde. de_jefatura = 1 si
+  //       la escribió un administrador (vive en control.db, por eso solo se guarda su nombre). La nota única de antes
+  //       (subtareas.nota) pasa a ser el primer mensaje del hilo y la columna deja de usarse.
+  `
+  CREATE TABLE subtarea_mensajes (
+    id TEXT PRIMARY KEY,
+    subtarea_id TEXT NOT NULL REFERENCES subtareas(id) ON DELETE CASCADE,
+    autor_nombre TEXT NOT NULL,
+    de_jefatura INTEGER NOT NULL CHECK (de_jefatura IN (0, 1)),
+    texto TEXT NOT NULL CHECK (length(texto) BETWEEN 1 AND 500),
+    creado_en TEXT NOT NULL DEFAULT ${ISO_AHORA}
+  );
+  CREATE INDEX idx_subtarea_mensajes ON subtarea_mensajes (subtarea_id, creado_en);
+  INSERT INTO subtarea_mensajes (id, subtarea_id, autor_nombre, de_jefatura, texto, creado_en)
+    SELECT lower(hex(randomblob(16))), id, COALESCE(nota_por_nombre, 'Jefatura'), 1, nota, COALESCE(nota_en, ${ISO_AHORA})
+    FROM subtareas WHERE nota IS NOT NULL AND length(nota) BETWEEN 1 AND 500;
+  UPDATE subtareas SET nota = NULL, nota_por_nombre = NULL, nota_en = NULL;
+  `,
 ];

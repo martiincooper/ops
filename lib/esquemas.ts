@@ -263,11 +263,12 @@ export const esquemaRestaurarSubtarea = z.object({
   hecha_por_nombre: z.string().nullable(),
   bloqueo: z.string().nullable(),
   bloqueo_en: z.string().nullable(),
-  nota: z.string().nullable(),
-  nota_por_nombre: z.string().nullable(),
-  nota_en: z.string().nullable(),
   creado_por_nombre: z.string(),
   de_jefatura: z.number().int().min(0).max(1),
+  mensajes: z
+    .array(z.object({ autor_nombre: z.string().min(1).max(200), de_jefatura: z.boolean(), texto: z.string().min(1).max(500), creado_en: z.string() }))
+    .max(500)
+    .optional(),
 });
 
 export const esquemaSubtarea = z.object({
@@ -292,8 +293,10 @@ export const esquemaSubtareaAdmin = z.object({
   restaurar: esquemaRestaurarSubtarea.optional(),
 });
 
-/** Cambio de una subtarea desde el admin: marcarla o guardar / quitar su nota. */
+/** Cambio de una subtarea desde el admin: marcarla o desmarcarla. */
 export const esquemaCambioSubtareaAdmin = z.object({
   hecha: z.boolean().optional(),
-  nota: z.string().nullable().optional(),
 });
+
+/** Mensaje nuevo en el hilo de notas de una subtarea (jefatura o persona asignada). Las reglas las valida lib/gantt. */
+export const esquemaMensajeSubtarea = z.object({ texto: z.string() });

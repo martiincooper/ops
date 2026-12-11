@@ -7,6 +7,7 @@ import CalendarioRango from "./CalendarioRango";
 import { ErrorApi, api, cuerpoRestaurarSubtarea, cx } from "@/lib/cliente";
 import Toast, { type AvisoToast } from "../Toast";
 import Anillo from "../Anillo";
+import HiloNotas from "../HiloNotas";
 import { ConfirmarEnLinea } from "../ConfirmarEnLinea";
 import type { ColorPersona, SubtareaBorrada, ObjetivoPersona, ResumenObjetivos, SubtareaPersona } from "@/lib/gantt";
 import { diaSemana, diasEntre, esFinDeSemana, fechaCorta, fechaEnPalabras, sumarDias } from "@/lib/tiempo";
@@ -484,11 +485,19 @@ function Tarjeta({ o, d, abierta, onAlternar, onRecargar, onBorrada }: { o: Obje
                       </span>
                   </div>
                   <div className="col-start-2 row-start-3">
-                    {s.nota && (
-                      <p className="m-0 mt-1 rounded-2xl bg-marca-suave px-3 py-2 text-xs text-marca-tinta">
-                        <span className="flex items-center gap-1 font-semibold"><StickyNote size={14} aria-hidden="true" />Nota de {s.nota_por_nombre}</span>
-                        {s.nota}
-                      </p>
+                    {s.mensajes.length > 0 && (
+                      <section aria-label={`Notas de «${s.nombre}»`} className="mt-1 space-y-2 rounded-2xl bg-suave px-3 py-2">
+                        <p className="m-0 flex items-center gap-1 text-xs font-semibold text-marca-tinta"><StickyNote size={14} aria-hidden="true" />Notas de tu jefatura</p>
+                        <HiloNotas
+                          mensajes={s.mensajes}
+                          url={`/api/subtareas/${s.id}/mensajes`}
+                          soyJefatura={false}
+                          idCampo={`respuesta-${s.id}`}
+                          etiqueta="Tu respuesta"
+                          enviar="Responder"
+                          onEnviado={onRecargar}
+                        />
+                      </section>
                     )}
                     {confirmandoMarca === s.id && (
                       <ConfirmarEnLinea etiqueta="Marcar como lista" ocupado={ocupado} onConfirmar={() => marcar(s)} onCancelar={() => setConfirmandoMarca(null)}>

@@ -5,7 +5,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import Dialogo from "@/components/Dialogo";
 import Toast, { type AvisoToast } from "@/components/Toast";
 import { ErrorApi, api, cuerpoRestaurarSubtarea, cx } from "@/lib/cliente";
-import type { ColorPersona, SubtareaBorrada } from "@/lib/gantt";
+import type { ColorPersona, MensajeSubtarea, SubtareaBorrada } from "@/lib/gantt";
+import HiloNotas from "@/components/HiloNotas";
 import { diaSemana, fechaLocal, fechaNegocio, sumarDias } from "@/lib/tiempo";
 import { AccionVacio, Cargando, Vacio, conEmpresa, escribirUrl, useDatos, type Alcance } from "./comun";
 
@@ -51,7 +52,7 @@ interface Subtarea {
   hecha_en: string | null;
   atraso_dias: number;
   bloqueo: string | null;
-  nota: string | null;
+  mensajes: MensajeSubtarea[];
   de_jefatura: boolean;
   fase: "plan" | "curso" | "cerrado";
 }
@@ -615,7 +616,6 @@ function FilaSubtarea({
   onCambio: () => void;
   onBorrada: (fila: SubtareaBorrada) => void;
 }) {
-  const [nota, setNota] = useState(x.nota ?? "");
   const [ocupado, setOcupado] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const color = persona?.color ?? "cielo";
@@ -702,10 +702,16 @@ function FilaSubtarea({
               )}
               {x.bloqueo && !x.hecha && <span className="block text-xs text-error-tinta">Bloqueo: {x.bloqueo}</span>}
             </span>
-            {x.nota && (
-              <span className="flex shrink-0 items-center gap-1 text-xs font-semibold text-marca-tinta">
+            {x.mensajes.length > 0 && (
+              // Si lo último lo escribió la persona, la respuesta espera a la jefatura: se destaca.
+              <span
+                className={cx(
+                  "flex shrink-0 items-center gap-1 rounded-full text-xs font-semibold",
+                  x.mensajes[x.mensajes.length - 1].de_jefatura ? "text-marca-tinta" : "bg-marca px-2 py-0.5 text-white",
+                )}
+              >
                 <MessageSquare size={14} aria-hidden="true" />
-                Nota
+                {!x.mensajes[x.mensajes.length - 1].de_jefatura ? "Respuesta" : x.mensajes.length === 1 ? "Nota" : `${x.mensajes.length} notas`}
               </span>
             )}
           </button>
@@ -717,33 +723,22 @@ function FilaSubtarea({
         </Pista>
       </div>
       {abierta && (
-        <form
-          className="space-y-2 border-t border-linea bg-suave/60 px-4 py-3"
-          onSubmit={(e) => {
-            e.preventDefault();
-            patch({ nota: nota.trim() || null });
-          }}
-        >
-          <label htmlFor={`nota-${x.id}`} className="block text-sm font-semibold text-tinta">
-            Nota para {persona?.nombre.split(" ")[0] ?? "la persona"}
-          </label>
-          <p className="text-xs text-tinta-2">
-            Una sola nota por subtarea. {persona?.nombre.split(" ")[0] ?? "La persona"} la ve en su subtarea; no puede responder.
-          </p>
-          <input id={`nota-${x.id}`} className="campo border-linea bg-superficie focus:border-marca" maxLength={500} value={nota} onChange={(e) => setNota(e.target.value)} />
-          {error && (
-            <p role="alert" className="rounded-2xl bg-error-fondo px-4 py-2 text-sm text-error-tinta">
-              {error}
-            </p>
-          )}
-          <div className="flex flex-wrap items-center gap-2">
-            <button type="submit" disabled={ocupado} className="boton-primario !w-auto min-h-11 !py-2">
-              Guardar nota
-            </button>
-            {x.nota && (
-              <button type="button" disabled={ocupado} onClick={() => patch({ nota: null }, () => setNota(""))} className="boton-suave min-h-11">
-                Quitar nota
-              </button>
+        <div className="border-t border-linea bg-suave/60 px-4 py-3">
+          {/* La fila es tan ancha como la carta: el hilo se queda a la izquierda y con ancho de lectura */}
+          <div className="sticky left-4 max-w-xl space-y-3">
+            <HiloNotas
+              mensajes={x.mensajes}
+              url={conEmpresa(`/api/admin/subtareas/${x.id}/mensajes`, empresa)}
+              soyJefatura
+              idCampo={`nota-${x.id}`}
+              etiqueta={`${x.mensajes.length ? "Otra nota" : "Nota"} para ${persona?.nombre.split(" ")[0] ?? "la persona"}`}
+              ayuda={`${persona?.nombre.split(" ")[0] ?? "La persona"} la ve en su subtarea y puede responder aquí.`}
+              onEnviado={onCambio}
+            />
+            {error && (
+              <p role="alert" className="rounded-2xl bg-error-fondo px-4 py-2 text-sm text-error-tinta">
+                {error}
+              </p>
             )}
             <button
               type="button"
@@ -754,7 +749,7 @@ function FilaSubtarea({
               <Trash2 size={16} /> Eliminar subtarea
             </button>
           </div>
-        </form>
+        </div>
       )}
       {!abierta && error && (
         <p role="alert" className="bg-error-fondo px-4 py-2 text-sm text-error-tinta">

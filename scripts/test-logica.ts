@@ -20,7 +20,7 @@ import { ErrorGasto, crearGasto, editarGasto, eliminarGasto, necesitaTipoCambio,
 import { proyectosLegado } from "../lib/legado";
 import { AVISO_PROYECTOS_POR_ETAPA, type EstadoProyecto, leerEtapas, registrarCambioEtapa } from "../lib/etapas";
 import { borradorCambio, borradorCompleto, etiquetaDia, INICIAL_DIA, mesesDelRango, tocarDia } from "../lib/calendario";
-import { ErrorGantt, objetivoAtrasado, faseObjetivo, objetivosEntregados, anteriorPendiente, cartaStandup, cerrarObjetivo, comenzarObjetivo, marcarSubtarea, cambiarBloqueoSubtarea, borrarSubtareaAdmin, cambiarSubtareaAdmin, crearSubtareaAdmin, borrarObjetivo, cambiarObjetivo as cambiarObjetivoGantt, borrarSubtarea, cambiarSubtarea, colorDeUsuario, crearSubtarea, objetivosDePersona, resumenObjetivos, validarSubtarea, COLORES_PERSONA, asignarColor, colorParaNuevoUsuario, crearObjetivo, diasHabilesEntre, feriadosEntre, leerObjetivos, ventana } from "../lib/gantt";
+import { ErrorGantt, objetivoAtrasado, faseObjetivo, objetivosEntregados, anteriorPendiente, cartaStandup, cerrarObjetivo, comenzarObjetivo, marcarSubtarea, cambiarBloqueoSubtarea, borrarSubtareaAdmin, cambiarSubtareaAdmin, crearSubtareaAdmin, escribirMensajeSubtarea, borrarObjetivo, cambiarObjetivo as cambiarObjetivoGantt, borrarSubtarea, cambiarSubtarea, colorDeUsuario, crearSubtarea, objetivosDePersona, resumenObjetivos, validarSubtarea, COLORES_PERSONA, asignarColor, colorParaNuevoUsuario, crearObjetivo, diasHabilesEntre, feriadosEntre, leerObjetivos, ventana } from "../lib/gantt";
 import { errorDeHito, leerHitos } from "../lib/hitos";
 import { esquemaHito } from "../lib/esquemas";
 import { MIGRACIONES_CONTROL, MIGRACIONES_EMPRESA } from "../lib/migraciones";
@@ -546,7 +546,7 @@ async function main() {
     assert.equal(anteriorPendiente(g, "u1", o2), null);
   });
 
-  await prueba("subtareas del admin: reglas, de_jefatura, tick por fase, reapertura de cerrado, nota y atraso en días hábiles", () => {
+  await prueba("subtareas del admin: reglas, de_jefatura, tick por fase, reapertura de cerrado y atraso en días hábiles", () => {
     const g = dbNueva();
     db2(g);
     const adm = { id: "a1", nombre: "Adm" };
@@ -581,15 +581,60 @@ async function main() {
     g.prepare("UPDATE objetivo_personas SET fase = 'cerrado', cerrado_en = '2026-12-07T12:00:00.000Z'").run();
     crearSubtareaAdmin(g, id, "u1", ok, adm);
     assert.equal((g.prepare("SELECT fase FROM objetivo_personas").get() as { fase: string }).fase, "curso");
-    // nota
-    assert.equal(cod(() => cambiarSubtareaAdmin(g, s2, { nota: "x".repeat(501) }, adm, "x")), 400);
-    cambiarSubtareaAdmin(g, s2, { nota: "  Ojo con el plazo " }, adm, "2026-12-07T11:00:00.000Z");
-    assert.deepEqual(g.prepare("SELECT nota, nota_por_nombre, nota_en FROM subtareas WHERE id = ?").get(s2), { nota: "Ojo con el plazo", nota_por_nombre: "Adm", nota_en: "2026-12-07T11:00:00.000Z" });
-    cambiarSubtareaAdmin(g, s2, { nota: "  " }, adm, "x");
-    assert.deepEqual(g.prepare("SELECT nota, nota_por_nombre, nota_en FROM subtareas WHERE id = ?").get(s2), { nota: null, nota_por_nombre: null, nota_en: null });
     assert.equal(cod(() => cambiarSubtareaAdmin(g, "nada", { hecha: true }, adm, "x")), 404);
     borrarSubtareaAdmin(g, s2);
     assert.equal(cod(() => borrarSubtareaAdmin(g, s2)), 404);
+  });
+
+  await prueba("hilo de notas: la jefatura escribe varias, la persona responde solo en las suyas, orden y «Deshacer» lo conserva", () => {
+    const g = dbNueva();
+    db2(g);
+    const adm = { id: "a1", nombre: "Adm" };
+    const ana = { id: "u1", nombre: "Ana" };
+    const oid = crearObjetivo(g, { nombre: "Piloto", fecha_inicio: "2026-11-23", fecha_termino: "2026-12-20", personas: ["u1", "u2"] }, adm);
+    const cod = (f: () => void) => { try { f(); } catch (e) { return e instanceof ErrorGantt ? e.status : -1; } return 0; };
+    const sid = crearSubtareaAdmin(g, oid, "u1", { nombre: "Cablear", fecha_inicio: "2026-11-30", fecha_termino: "2026-12-04" }, adm);
+    // reglas
+    assert.equal(cod(() => escribirMensajeSubtarea(g, sid, adm, true, "  ", "x")), 400);
+    assert.equal(cod(() => escribirMensajeSubtarea(g, sid, adm, true, "x".repeat(501), "x")), 400);
+    assert.equal(cod(() => escribirMensajeSubtarea(g, "nada", adm, true, "Hola", "x")), 404);
+    assert.equal(cod(() => escribirMensajeSubtarea(g, sid, { nombre: "Beto" }, false, "Ajena", "x", "u2")), 404);
+    // varias notas y una respuesta, en orden
+    escribirMensajeSubtarea(g, sid, adm, true, " Ojo con el plazo ", "2026-12-07T10:00:00.000Z");
+    escribirMensajeSubtarea(g, sid, adm, true, "Y revisa el cable", "2026-12-07T10:05:00.000Z");
+    const r = escribirMensajeSubtarea(g, sid, ana, false, "Listo, lo reviso", "2026-12-07T11:00:00.000Z", "u1");
+    assert.deepEqual([r.autor_nombre, r.de_jefatura, r.texto], ["Ana", false, "Listo, lo reviso"]);
+    const hilo = (l: { mensajes: { autor_nombre: string; de_jefatura: boolean; texto: string }[] }) => l.mensajes.map((m) => [m.autor_nombre, m.de_jefatura, m.texto]);
+    const esperado = [["Adm", true, "Ojo con el plazo"], ["Adm", true, "Y revisa el cable"], ["Ana", false, "Listo, lo reviso"]];
+    assert.deepEqual(hilo(leerObjetivos(g, "2026-12-07")[0].subtareas[0]), esperado);
+    assert.deepEqual(hilo(objetivosDePersona(g, "u1", "2026-12-07T12:00:00.000Z")[0].subtareas[0]), esperado);
+    assert.deepEqual(objetivosDePersona(g, "u2", "2026-12-07T12:00:00.000Z")[0].subtareas, []);
+    // borrar y deshacer: el hilo vuelve igual (ids nuevos); sin deshacer, el hilo se va con la subtarea
+    const b = borrarSubtareaAdmin(g, sid);
+    assert.equal((g.prepare("SELECT COUNT(*) AS n FROM subtarea_mensajes").get() as { n: number }).n, 0);
+    const { id: _i, objetivo_id: _o, usuario_id: _u, nombre, fecha_inicio, fecha_termino, ...restaurar } = b;
+    const nueva = crearSubtareaAdmin(g, oid, "u1", { nombre, fecha_inicio, fecha_termino }, adm, restaurar);
+    const vuelta = leerObjetivos(g, "2026-12-07")[0].subtareas[0];
+    assert.equal(vuelta.id, nueva);
+    assert.deepEqual(vuelta.mensajes.map(({ id: _x, ...m }) => m), b.mensajes);
+    assert.deepEqual(hilo(vuelta), esperado);
+  });
+  await prueba("migración v19: la nota única de cada subtarea pasa a ser el primer mensaje de su hilo", () => {
+    const db = new Database(":memory:");
+    db.pragma("foreign_keys = ON");
+    MIGRACIONES_EMPRESA.slice(0, 18).forEach((m) => db.exec(m));
+    db.prepare("INSERT INTO usuarios (id, nombre, email, rol, color, creado_en) VALUES ('u1','Ana','ana@aether.cl','team','cielo','2026-09-01T12:00:00.000Z')").run();
+    db.prepare("INSERT INTO objetivos (id, nombre, fecha_inicio, fecha_termino, creado_por, creado_por_nombre) VALUES ('o1','Piloto','2026-12-01','2026-12-20','a1','Adm')").run();
+    db.prepare("INSERT INTO objetivo_personas (objetivo_id, usuario_id) VALUES ('o1','u1')").run();
+    const ins = db.prepare("INSERT INTO subtareas (id, objetivo_id, usuario_id, nombre, fecha_inicio, fecha_termino, nota, nota_por_nombre, nota_en, creado_por_nombre) VALUES (?, 'o1', 'u1', ?, '2026-12-02', '2026-12-04', ?, ?, ?, 'Adm')");
+    ins.run("s1", "Con nota", "Ojo con el plazo", "Adm", "2026-12-07T11:00:00.000Z");
+    ins.run("s2", "Sin nota", null, null, null);
+    db.exec(MIGRACIONES_EMPRESA[18]);
+    assert.deepEqual(
+      db.prepare("SELECT subtarea_id, autor_nombre, de_jefatura, texto, creado_en FROM subtarea_mensajes").all(),
+      [{ subtarea_id: "s1", autor_nombre: "Adm", de_jefatura: 1, texto: "Ojo con el plazo", creado_en: "2026-12-07T11:00:00.000Z" }],
+    );
+    assert.equal((db.prepare("SELECT COUNT(*) AS n FROM subtareas WHERE nota IS NOT NULL").get() as { n: number }).n, 0);
   });
 
   const hoy = "2026-10-01"; // jueves
@@ -2946,7 +2991,7 @@ async function main() {
     assert.equal(a.cierres.length, 0);
   });
   await prueba("resumenObjetivos (#73): solo objetivos en curso, próxima, atrasadas y desglose", async () => {
-    const sub = (nombre: string, fin: string, hecha: boolean) => ({ id: nombre, nombre, fecha_inicio: "2026-12-01", fecha_termino: fin, hecha, bloqueo: null as string | null, nota: null, nota_por_nombre: null, de_jefatura: false, creado_por_nombre: "x" });
+    const sub = (nombre: string, fin: string, hecha: boolean) => ({ id: nombre, nombre, fecha_inicio: "2026-12-01", fecha_termino: fin, hecha, bloqueo: null as string | null, mensajes: [], de_jefatura: false, creado_por_nombre: "x" });
     const obj = (nombre: string, fase: "plan" | "curso" | "cerrado", subtareas: ReturnType<typeof sub>[]) =>
       ({ id: nombre, nombre, fecha_inicio: "2026-12-01", fecha_termino: "2026-12-31", fase, comenzado_en: null, cerrado_en: null, subtareas, anterior_pendiente: null, compartido_con: [] });
     const hoy = "2026-12-07";

@@ -230,20 +230,50 @@ export interface SubtareaAdmin {
   hecha_en: string | null;
   atraso_dias: number;
   bloqueo: string | null;
-  nota: string | null;
+  /** Hilo de notas: la jefatura escribe y la persona responde; del más antiguo al más reciente. */
+  mensajes: MensajeSubtarea[];
   de_jefatura: boolean;
   fase: "plan" | "curso" | "cerrado";
+}
+
+export interface MensajeSubtarea {
+  id: string;
+  autor_nombre: string;
+  /** true: lo escribió un administrador; false: la persona asignada. */
+  de_jefatura: boolean;
+  texto: string;
+  creado_en: string;
+}
+
+/** Hilos de las subtareas que devuelve `filtro` (SQL sobre subtareas s), por subtarea. */
+function mensajesPorSubtarea(db: DB, filtro: string, ...params: unknown[]): Map<string, MensajeSubtarea[]> {
+  const filas = db
+    .prepare(
+      `SELECT m.id, m.subtarea_id, m.autor_nombre, m.de_jefatura, m.texto, m.creado_en
+       FROM subtarea_mensajes m JOIN subtareas s ON s.id = m.subtarea_id WHERE ${filtro}
+       ORDER BY m.creado_en, m.rowid`,
+    )
+    .all(...params) as (Omit<MensajeSubtarea, "de_jefatura"> & { subtarea_id: string; de_jefatura: number })[];
+  const por = new Map<string, MensajeSubtarea[]>();
+  for (const { subtarea_id, de_jefatura, ...m } of filas) {
+    const fila = { ...m, de_jefatura: de_jefatura === 1 };
+    const l = por.get(subtarea_id);
+    if (l) l.push(fila);
+    else por.set(subtarea_id, [fila]);
+  }
+  return por;
 }
 
 /** Subtareas de todos los objetivos, por objetivo y ordenadas por inicio. Atraso: sin hacer y término pasado, en días hábiles. */
 function leerSubtareasAdmin(db: DB, hoy: string): Map<string, SubtareaAdmin[]> {
   const filas = db
     .prepare(
-      `SELECT s.id, s.objetivo_id, s.usuario_id, s.nombre, s.fecha_inicio, s.fecha_termino, s.hecha_en, s.bloqueo, s.nota, s.de_jefatura, op.fase
+      `SELECT s.id, s.objetivo_id, s.usuario_id, s.nombre, s.fecha_inicio, s.fecha_termino, s.hecha_en, s.bloqueo, s.de_jefatura, op.fase
        FROM subtareas s JOIN objetivo_personas op ON op.objetivo_id = s.objetivo_id AND op.usuario_id = s.usuario_id
        ORDER BY s.fecha_inicio, s.fecha_termino, s.creado_en, s.id`,
     )
-    .all() as (Omit<SubtareaAdmin, "hecha" | "atraso_dias" | "de_jefatura"> & { objetivo_id: string; de_jefatura: number })[];
+    .all() as (Omit<SubtareaAdmin, "hecha" | "atraso_dias" | "de_jefatura" | "mensajes"> & { objetivo_id: string; de_jefatura: number })[];
+  const hilos = mensajesPorSubtarea(db, "1");
   const tarde = filas.filter((s) => s.hecha_en === null && s.fecha_termino < hoy);
   const feriados = new Set(
     tarde.length ? feriadosEntre(db, tarde.reduce((m, s) => (s.fecha_termino < m ? s.fecha_termino : m), hoy), hoy).map((f) => f.fecha) : [],
@@ -254,6 +284,7 @@ function leerSubtareasAdmin(db: DB, hoy: string): Map<string, SubtareaAdmin[]> {
       ...s,
       hecha: s.hecha_en !== null,
       atraso_dias: s.hecha_en === null && s.fecha_termino < hoy ? diasHabilesEntre(s.fecha_termino, hoy, feriados) : 0,
+      mensajes: hilos.get(s.id) ?? [],
       de_jefatura: de_jefatura === 1,
     };
     const l = por.get(objetivo_id);
@@ -271,11 +302,10 @@ export interface EstadoSubtarea {
   hecha_por_nombre: string | null;
   bloqueo: string | null;
   bloqueo_en: string | null;
-  nota: string | null;
-  nota_por_nombre: string | null;
-  nota_en: string | null;
   creado_por_nombre: string;
   de_jefatura: number;
+  /** El hilo de notas; al restaurar cada mensaje recibe un id nuevo. */
+  mensajes: Omit<MensajeSubtarea, "id">[];
 }
 
 export interface SubtareaBorrada extends EstadoSubtarea, EntradaSubtarea {
@@ -284,13 +314,65 @@ export interface SubtareaBorrada extends EstadoSubtarea, EntradaSubtarea {
   usuario_id: string;
 }
 
-const COLUMNAS_ESTADO = ["hecha_en", "hecha_por_nombre", "bloqueo", "bloqueo_en", "nota", "nota_por_nombre", "nota_en", "de_jefatura"] as const;
+const COLUMNAS_ESTADO = ["hecha_en", "hecha_por_nombre", "bloqueo", "bloqueo_en", "de_jefatura"] as const;
 
-/** Devuelve la fila a su estado anterior (hecha, bloqueo, nota) tras crearla de nuevo. */
+/** Devuelve la fila a su estado anterior (hecha, bloqueo, hilo de notas) tras crearla de nuevo. */
 function aplicarEstado(db: DB, id: string, r: Partial<EstadoSubtarea>): void {
   const cols = COLUMNAS_ESTADO.filter((c) => r[c] !== undefined);
-  if (cols.length === 0) return;
-  db.prepare(`UPDATE subtareas SET ${cols.map((c) => `${c} = @${c}`).join(", ")} WHERE id = @id`).run({ ...r, id });
+  if (cols.length > 0) {
+    const valores = Object.fromEntries(cols.map((c) => [c, r[c]]));
+    db.prepare(`UPDATE subtareas SET ${cols.map((c) => `${c} = @${c}`).join(", ")} WHERE id = @id`).run({ ...valores, id });
+  }
+  const insertar = db.prepare("INSERT INTO subtarea_mensajes (id, subtarea_id, autor_nombre, de_jefatura, texto, creado_en) VALUES (?, ?, ?, ?, ?, ?)");
+  for (const m of r.mensajes ?? []) insertar.run(randomUUID(), id, m.autor_nombre, m.de_jefatura ? 1 : 0, m.texto, m.creado_en);
+}
+
+/** La fila que «Deshacer» necesita para volver a crear la subtarea, con su hilo. undefined si no existe. */
+function leerBorrada(db: DB, id: string, usuarioId?: string): SubtareaBorrada | undefined {
+  const fila = db
+    .prepare(
+      `SELECT id, objetivo_id, usuario_id, nombre, fecha_inicio, fecha_termino, hecha_en, hecha_por_nombre, bloqueo, bloqueo_en, creado_por_nombre, de_jefatura
+       FROM subtareas WHERE id = ?${usuarioId === undefined ? "" : " AND usuario_id = ?"}`,
+    )
+    .get(...(usuarioId === undefined ? [id] : [id, usuarioId])) as Omit<SubtareaBorrada, "mensajes"> | undefined;
+  if (!fila) return undefined;
+  const mensajes = (mensajesPorSubtarea(db, "s.id = ?", id).get(id) ?? []).map(({ id: _id, ...m }) => m);
+  return { ...fila, mensajes };
+}
+
+/** Largo máximo de un mensaje del hilo de notas. */
+export const MAX_MENSAJE = 500;
+
+/**
+ * Agrega un mensaje al hilo de la subtarea. La jefatura escribe en cualquiera; la persona (`usuarioId`) solo en las suyas.
+ * Devuelve el mensaje creado.
+ */
+export function escribirMensajeSubtarea(
+  db: DB,
+  id: string,
+  autor: { nombre: string },
+  deJefatura: boolean,
+  texto: string,
+  ahora: string,
+  usuarioId?: string,
+): MensajeSubtarea {
+  const existe = usuarioId === undefined
+    ? db.prepare("SELECT 1 FROM subtareas WHERE id = ?").get(id)
+    : db.prepare("SELECT 1 FROM subtareas WHERE id = ? AND usuario_id = ?").get(id, usuarioId);
+  if (!existe) throw new ErrorGantt(404, "Subtarea no encontrada");
+  const t = texto.trim();
+  if (t === "") throw new ErrorGantt(400, "Escribe el mensaje");
+  if (t.length > MAX_MENSAJE) throw new ErrorGantt(400, `El mensaje admite hasta ${MAX_MENSAJE} caracteres`);
+  const m: MensajeSubtarea = { id: randomUUID(), autor_nombre: autor.nombre, de_jefatura: deJefatura, texto: t, creado_en: ahora };
+  db.prepare("INSERT INTO subtarea_mensajes (id, subtarea_id, autor_nombre, de_jefatura, texto, creado_en) VALUES (?, ?, ?, ?, ?, ?)").run(
+    m.id,
+    id,
+    m.autor_nombre,
+    deJefatura ? 1 : 0,
+    m.texto,
+    m.creado_en,
+  );
+  return m;
 }
 
 export interface EntradaSubtarea {
@@ -318,8 +400,8 @@ export interface SubtareaPersona {
   fecha_termino: string;
   hecha: boolean;
   bloqueo: string | null;
-  nota: string | null;
-  nota_por_nombre: string | null;
+  /** Hilo de notas con la jefatura; del más antiguo al más reciente. */
+  mensajes: MensajeSubtarea[];
   de_jefatura: boolean;
   creado_por_nombre: string;
 }
@@ -355,13 +437,14 @@ export function objetivosDePersona(db: DB, usuarioId: string, ahora: string): Ob
     .all(usuarioId, limite) as Omit<ObjetivoPersona, "subtareas" | "anterior_pendiente" | "compartido_con">[];
   const subs = db
     .prepare(
-      `SELECT id, objetivo_id, nombre, fecha_inicio, fecha_termino, hecha_en, bloqueo, nota, nota_por_nombre, de_jefatura, creado_por_nombre
+      `SELECT id, objetivo_id, nombre, fecha_inicio, fecha_termino, hecha_en, bloqueo, de_jefatura, creado_por_nombre
        FROM subtareas WHERE usuario_id = ? ORDER BY fecha_inicio, fecha_termino, creado_en, id`,
     )
-    .all(usuarioId) as (Omit<SubtareaPersona, "hecha" | "de_jefatura"> & { objetivo_id: string; hecha_en: string | null; de_jefatura: number })[];
+    .all(usuarioId) as (Omit<SubtareaPersona, "hecha" | "de_jefatura" | "mensajes"> & { objetivo_id: string; hecha_en: string | null; de_jefatura: number })[];
+  const hilos = mensajesPorSubtarea(db, "s.usuario_id = ?", usuarioId);
   const porObjetivo = new Map<string, SubtareaPersona[]>();
   for (const { objetivo_id, hecha_en, de_jefatura, ...s } of subs) {
-    const fila = { ...s, hecha: hecha_en !== null, de_jefatura: de_jefatura === 1 };
+    const fila = { ...s, hecha: hecha_en !== null, de_jefatura: de_jefatura === 1, mensajes: hilos.get(s.id) ?? [] };
     const l = porObjetivo.get(objetivo_id);
     if (l) l.push(fila);
     else porObjetivo.set(objetivo_id, [fila]);
@@ -466,7 +549,7 @@ export function cambiarSubtarea(db: DB, id: string, usuarioId: string, e: Entrad
 /** Borra una subtarea propia y devuelve la fila borrada, para poder deshacer. */
 export function borrarSubtarea(db: DB, id: string, usuarioId: string): SubtareaBorrada {
   asignacion(db, subtareaPropia(db, id, usuarioId), usuarioId);
-  const fila = db.prepare("SELECT * FROM subtareas WHERE id = ?").get(id) as SubtareaBorrada;
+  const fila = leerBorrada(db, id, usuarioId)!;
   db.prepare("DELETE FROM subtareas WHERE id = ?").run(id);
   return fila;
 }
@@ -640,10 +723,9 @@ function reabrirSiCerrado(db: DB, objetivoId: string, usuarioId: string): void {
 
 export interface CambioSubtareaAdmin {
   hecha?: boolean;
-  nota?: string | null;
 }
 
-/** Marca o desmarca la subtarea y guarda o quita su nota (una por subtarea). */
+/** Marca o desmarca la subtarea. Las notas van en su hilo (escribirMensajeSubtarea). */
 export function cambiarSubtareaAdmin(db: DB, id: string, c: CambioSubtareaAdmin, admin: { nombre: string }, ahora: string): void {
   const s = db
     .prepare(
@@ -652,11 +734,6 @@ export function cambiarSubtareaAdmin(db: DB, id: string, c: CambioSubtareaAdmin,
     )
     .get(id) as { objetivo_id: string; usuario_id: string; fase: string } | undefined;
   if (!s) throw new ErrorGantt(404, "Subtarea no encontrada");
-  let nota: string | null | undefined;
-  if (c.nota !== undefined) {
-    nota = c.nota === null ? null : c.nota.trim() || null;
-    if (nota !== null && nota.length > 500) throw new ErrorGantt(400, "La nota admite hasta 500 caracteres");
-  }
   if (c.hecha === true && s.fase === "plan") throw new ErrorGantt(409, "Aún no comienza este objetivo");
   db.transaction(() => {
     if (c.hecha === true) {
@@ -667,14 +744,12 @@ export function cambiarSubtareaAdmin(db: DB, id: string, c: CambioSubtareaAdmin,
       db.prepare("UPDATE subtareas SET hecha_en = NULL, hecha_por_nombre = NULL WHERE id = ?").run(id);
       reabrirSiCerrado(db, s.objetivo_id, s.usuario_id);
     }
-    if (nota === null) db.prepare("UPDATE subtareas SET nota = NULL, nota_por_nombre = NULL, nota_en = NULL WHERE id = ?").run(id);
-    else if (nota !== undefined) db.prepare("UPDATE subtareas SET nota = ?, nota_por_nombre = ?, nota_en = ? WHERE id = ?").run(nota, admin.nombre, ahora, id);
   })();
 }
 
 /** Borra la subtarea y devuelve la fila borrada, para poder deshacer. */
 export function borrarSubtareaAdmin(db: DB, id: string): SubtareaBorrada {
-  const fila = db.prepare("SELECT * FROM subtareas WHERE id = ?").get(id) as SubtareaBorrada | undefined;
+  const fila = leerBorrada(db, id);
   if (!fila) throw new ErrorGantt(404, "Subtarea no encontrada");
   db.prepare("DELETE FROM subtareas WHERE id = ?").run(id);
   return fila;

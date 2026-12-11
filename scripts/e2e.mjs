@@ -831,7 +831,7 @@ async function main() {
       for (const id of [oAna, oBeto, oAmbos]) await admin.pedir(q(`/api/admin/objetivos/${id}`, A), { metodo: "DELETE" });
     }
   });
-  await prueba("subtareas desde el admin: agregar, nota, tick, borrar; el GET lo refleja; no admin → 403", async () => {
+  await prueba("subtareas desde el admin: agregar, hilo de notas, tick, borrar; el GET lo refleja; no admin → 403", async () => {
     const eq = (await admin.pedir(q("/api/admin/objetivos", A, "&alcance=todos"))).datos.equipo;
     const anaId = eq.find((p) => p.nombre.startsWith("Ana")).id;
     const betoId = eq.find((p) => p.nombre.startsWith("Beto")).id;
@@ -850,18 +850,28 @@ async function main() {
     const sid = c.datos.id;
     const sub = q(`/api/admin/subtareas/${sid}`, A);
     let s = (await mias())[0];
-    assert.deepEqual([s.nombre, s.usuario_id, s.hecha, s.de_jefatura, s.fase, s.nota], ["Cablear", anaId, false, true, "plan", null]);
+    assert.deepEqual([s.nombre, s.usuario_id, s.hecha, s.de_jefatura, s.fase, s.mensajes], ["Cablear", anaId, false, true, "plan", []]);
     assert.ok(s.atraso_dias >= 1, "vencida: atraso en días hábiles (el valor exacto lo cubre la prueba lógica con hoy fijo)");
-    assert.equal((await ana.cliente.pedir(sub, { metodo: "PATCH", json: { nota: "x" } })).status, 403);
-    assert.equal((await admin.pedir(q("/api/admin/subtareas/no-existe", A), { metodo: "PATCH", json: { nota: "x" } })).status, 404);
+    const hiloAdmin = q(`/api/admin/subtareas/${sid}/mensajes`, A);
+    const hiloAna = `/api/subtareas/${sid}/mensajes`;
+    assert.equal((await ana.cliente.pedir(hiloAdmin, { metodo: "POST", json: { texto: "x" } })).status, 403);
+    assert.equal((await admin.pedir(q("/api/admin/subtareas/no-existe/mensajes", A), { metodo: "POST", json: { texto: "x" } })).status, 404);
     assert.equal((await admin.pedir(sub, { metodo: "PATCH", json: { hecha: true } })).status, 409); // el objetivo aún no comienza
-    assert.equal((await admin.pedir(sub, { metodo: "PATCH", json: { nota: "x".repeat(501) } })).status, 400);
-    assert.equal((await admin.pedir(sub, { metodo: "PATCH", json: { nota: " Ojo " } })).status, 200);
-    assert.equal((await mias())[0].nota, "Ojo");
-    assert.equal((await admin.pedir(sub, { metodo: "PATCH", json: { nota: "Otra" } })).status, 200);
-    assert.equal((await mias())[0].nota, "Otra");
-    assert.equal((await admin.pedir(sub, { metodo: "PATCH", json: { nota: null } })).status, 200);
-    assert.equal((await mias())[0].nota, null);
+    assert.equal((await admin.pedir(hiloAdmin, { metodo: "POST", json: { texto: "x".repeat(501) } })).status, 400);
+    assert.equal((await admin.pedir(hiloAdmin, { metodo: "POST", json: { texto: " " } })).status, 400);
+    assert.equal((await admin.pedir(hiloAdmin, { metodo: "POST", json: { texto: " Ojo " } })).status, 201);
+    assert.equal((await admin.pedir(hiloAdmin, { metodo: "POST", json: { texto: "Otra" } })).status, 201);
+    // la persona asignada la ve y responde; otra persona no puede
+    assert.equal((await beto.cliente.pedir(hiloAna, { metodo: "POST", json: { texto: "Ajena" } })).status, 404);
+    assert.equal((await admin.pedir(hiloAna, { metodo: "POST", json: { texto: "x" } })).status, 403);
+    const resp = await ana.cliente.pedir(hiloAna, { metodo: "POST", json: { texto: "Listo" } });
+    assert.equal(resp.status, 201);
+    assert.deepEqual([resp.datos.mensaje.de_jefatura, resp.datos.mensaje.texto], [false, "Listo"]);
+    const esperado = [[true, "Ojo"], [true, "Otra"], [false, "Listo"]];
+    assert.deepEqual((await mias())[0].mensajes.map((m) => [m.de_jefatura, m.texto]), esperado);
+    const deAna = (await ana.cliente.pedir("/api/objetivos")).datos.objetivos.find((o) => o.id === oid).subtareas[0];
+    assert.deepEqual(deAna.mensajes.map((m) => [m.de_jefatura, m.texto]), esperado);
+    assert.equal(deAna.mensajes[2].autor_nombre, "Ana Rojas");
     assert.equal((await ana.cliente.pedir(sub, { metodo: "DELETE" })).status, 403);
     assert.equal((await admin.pedir(q(`/api/admin/subtareas/${sid}`, D), { metodo: "DELETE" })).status, 404);
     assert.equal((await admin.pedir(sub, { metodo: "DELETE" })).status, 200);
@@ -916,21 +926,21 @@ async function main() {
     assert.equal(r.status, 201);
     const oid = r.datos.id;
     const vista = async () => (await admin.pedir(q("/api/admin/objetivos", A, "&alcance=todos") + "&desde=2026-11-23")).datos.objetivos.find((o) => o.id === oid).subtareas;
-    const sinId = ({ id, ...resto }) => resto;
+    const sinId = ({ id, mensajes, ...resto }) => ({ ...resto, mensajes: mensajes.map(({ id: _m, ...m }) => m) });
     const ok = { nombre: "Cablear", fecha_inicio: "2026-12-02", fecha_termino: "2026-12-04" };
     const nueva = async () => {
       const c = await ana.cliente.pedir(`/api/objetivos/${oid}/subtareas`, { metodo: "POST", json: ok });
       assert.equal(c.status, 201);
       const id = c.datos.id;
       assert.equal((await ana.cliente.pedir(`/api/subtareas/${id}`, { metodo: "PATCH", json: { bloqueo: "Falta el módulo" } })).status, 200);
-      assert.equal((await admin.pedir(q(`/api/admin/subtareas/${id}`, A), { metodo: "PATCH", json: { nota: "Ojo con esto" } })).status, 200);
+      assert.equal((await admin.pedir(q(`/api/admin/subtareas/${id}/mensajes`, A), { metodo: "POST", json: { texto: "Ojo con esto" } })).status, 201);
       return id;
     };
     // Equipo
     let id = await nueva();
     let antes = (await vista()).find((x) => x.id === id);
     assert.equal(antes.bloqueo, "Falta el módulo");
-    assert.equal(antes.nota, "Ojo con esto");
+    assert.deepEqual(antes.mensajes.map((m) => m.texto), ["Ojo con esto"]);
     let d = await ana.cliente.pedir(`/api/subtareas/${id}`, { metodo: "DELETE" });
     assert.equal(d.status, 200);
     assert.equal(d.datos.subtarea.id, id);
