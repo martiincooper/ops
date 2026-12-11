@@ -342,7 +342,7 @@ export interface DesgloseCostos {
 
 export function desgloseCostos(db: DB): DesgloseCostos {
   const proyectos = new Map(
-    (db.prepare("SELECT id, codigo, nombre, estado FROM proyectos").all() as Pick<ProyectoDesglose, "id" | "codigo" | "nombre" | "estado">[]).map(
+    (db.prepare("SELECT id, codigo, nombre, estado FROM proyectos WHERE categoria = 'proyecto'").all() as Pick<ProyectoDesglose, "id" | "codigo" | "nombre" | "estado">[]).map(
       (p) => [p.id, p],
     ),
   );
@@ -350,6 +350,7 @@ export function desgloseCostos(db: DB): DesgloseCostos {
     .prepare(
       `SELECT g.id, g.item, g.tipo_costo, g.estado, g.creado_en, gp.proyecto_id, gp.monto_clp
          FROM gastos g JOIN gasto_proyectos gp ON gp.gasto_id = g.id
+         JOIN proyectos p ON p.id = gp.proyecto_id AND p.categoria = 'proyecto'
         WHERE g.estado <> 'rechazado'
         ORDER BY g.creado_en, g.id`,
     )
@@ -456,6 +457,103 @@ export function desgloseCostos(db: DB): DesgloseCostos {
   };
 }
 
+export interface GastoIndefinido {
+  /** Id de la compra (una compra repartida entre dos áreas aparece una vez por área). */
+  gasto_id: string;
+  area: { id: string; codigo: string; nombre: string };
+  item: string;
+  descripcion: string | null;
+  persona: string;
+  /** Fecha local (YYYY-MM-DD) del registro. */
+  fecha: string;
+  /** Lo que le toca al área de la compra, en pesos (envío e impuesto incluidos). */
+  monto_clp: number;
+  /** Total de la compra cuando se repartió con otros proyectos o áreas (null = la compra es solo de esta área). */
+  total_compra_clp: number | null;
+  tipo_costo: TipoCosto;
+  estado: "pendiente" | "aprobado";
+  estado_pago: EstadoPago;
+}
+
+export interface GastosIndefinidos {
+  total_clp: number;
+  por_validar_clp: number;
+  /** Áreas (activas o con gasto), de la de mayor gasto a la menor. */
+  areas: { id: string; codigo: string; nombre: string; estado: EstadoProyecto; total_clp: number; compras: number }[];
+  /** Cada compra registrada en un área, de la más reciente a la más antigua (sin rechazadas). */
+  items: GastoIndefinido[];
+}
+
+/** Gastos de las áreas (proyectos de categoría indefinido): cada compra por separado, sin rechazadas. */
+export function gastosIndefinidos(db: DB): GastosIndefinidos {
+  const filas = db
+    .prepare(
+      `SELECT g.id AS gasto_id, p.id AS area_id, p.codigo, p.nombre, g.item, g.descripcion, u.nombre AS persona, g.creado_en,
+              gp.monto_clp, g.monto_clp AS total_compra, g.tipo_costo, g.estado, g.estado_pago,
+              (SELECT COUNT(*) FROM gasto_proyectos x WHERE x.gasto_id = g.id) AS partes
+         FROM gasto_proyectos gp
+         JOIN proyectos p ON p.id = gp.proyecto_id AND p.categoria = 'indefinido'
+         JOIN gastos g ON g.id = gp.gasto_id
+         JOIN usuarios u ON u.id = g.usuario_id
+        WHERE g.estado <> 'rechazado'
+        ORDER BY g.creado_en DESC, g.id, p.codigo`,
+    )
+    .all() as {
+    gasto_id: string;
+    area_id: string;
+    codigo: string;
+    nombre: string;
+    item: string;
+    descripcion: string | null;
+    persona: string;
+    creado_en: string;
+    monto_clp: number;
+    total_compra: number;
+    tipo_costo: TipoCosto;
+    estado: "pendiente" | "aprobado";
+    estado_pago: EstadoPago;
+    partes: number;
+  }[];
+  const items: GastoIndefinido[] = filas.map((f) => ({
+    gasto_id: f.gasto_id,
+    area: { id: f.area_id, codigo: f.codigo, nombre: f.nombre },
+    item: f.item,
+    descripcion: f.descripcion,
+    persona: f.persona,
+    fecha: fechaLocal(f.creado_en),
+    monto_clp: f.monto_clp,
+    total_compra_clp: f.partes > 1 ? f.total_compra : null,
+    tipo_costo: f.tipo_costo,
+    estado: f.estado,
+    estado_pago: f.estado_pago,
+  }));
+  const areas = new Map(
+    (
+      db.prepare("SELECT id, codigo, nombre, estado FROM proyectos WHERE categoria = 'indefinido' ORDER BY codigo").all() as {
+        id: string;
+        codigo: string;
+        nombre: string;
+        estado: EstadoProyecto;
+      }[]
+    ).map((a) => [a.id, { ...a, total_clp: 0, compras: 0 }]),
+  );
+  for (const i of items) {
+    const a = areas.get(i.area.id);
+    if (a) {
+      a.total_clp += i.monto_clp;
+      a.compras += 1;
+    }
+  }
+  return {
+    total_clp: items.reduce((s, i) => s + i.monto_clp, 0),
+    por_validar_clp: items.reduce((s, i) => s + (i.estado === "pendiente" ? i.monto_clp : 0), 0),
+    areas: [...areas.values()]
+      .filter((a) => a.estado !== "pausado" || a.compras > 0)
+      .sort((a, b) => b.total_clp - a.total_clp || a.codigo.localeCompare(b.codigo)),
+    items,
+  };
+}
+
 export interface MetricasExec {
   corte: string;
   periodo: { desde: string; hasta: string; anterior_desde: string; anterior_hasta: string };
@@ -493,6 +591,8 @@ export interface MetricasExec {
   desglose: DesgloseCostos;
   /** Compras por estado de pago: por enviar, esperando pago y compradas (sin rechazadas). */
   pagos: GrupoPago[];
+  /** Gastos de áreas (categoría indefinido), compra por compra; no suman a los indicadores de proyectos. */
+  indefinido: GastosIndefinidos;
   personas_activas: number;
 }
 
@@ -518,6 +618,7 @@ export function metricasExec(db: DB, hoy: string, metas: Metas = leerMetas(db)):
          FROM proyectos p
          LEFT JOIN gasto_proyectos gp ON gp.proyecto_id = p.id
          LEFT JOIN gastos g ON g.id = gp.gasto_id
+        WHERE p.categoria = 'proyecto'
         GROUP BY p.id
         ORDER BY p.codigo`,
     )
@@ -693,6 +794,7 @@ export function metricasExec(db: DB, hoy: string, metas: Metas = leerMetas(db)):
     entregados,
     desglose: desgloseCostos(db),
     pagos: comprasPorPago(db),
+    indefinido: gastosIndefinidos(db),
     personas_activas: equipoActivo(db).length,
   };
 }

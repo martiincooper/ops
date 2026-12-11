@@ -22,6 +22,8 @@ interface Proyecto {
   fecha_inicio: string;
   fecha_entrega_objetivo: string;
   estado: "concepto" | "prototipado" | "pruebas" | "entregado" | "pausado";
+  /** 'indefinido' = un área (oficina, marketing…) que solo registra gastos: sin BOM, fechas, etapas ni hitos. */
+  categoria: "proyecto" | "indefinido";
   etapas: Etapa[];
   hitos: Hito[];
   /** Lo que se borra con el proyecto: objetivos y compras registrados solo para él, y compras compartidas. */
@@ -49,6 +51,9 @@ const NOMBRE: Record<Proyecto["estado"], string> = {
   entregado: "Entregado",
   pausado: "En pausa",
 };
+/** Un área indefinida solo está activa o en pausa. */
+const ESTADOS_AREA: Proyecto["estado"][] = ["concepto", "pausado"];
+const NOMBRE_AREA: Partial<Record<Proyecto["estado"], string>> = { concepto: "Activa", pausado: "En pausa" };
 
 /** Historial de etapas: corrige la fecha en que el proyecto entró a cada etapa (p. ej. la entrega real). */
 function EditorEtapas({ p, empresa, hoy, onGuardado, onEnviar, onCerrar }: { p: Proyecto; empresa: string; hoy: string; onGuardado: (texto: string) => void; onEnviar: () => void; onCerrar: () => void }) {
@@ -317,12 +322,18 @@ function EditorProyecto({ p, empresa, onGuardado, onEnviar, onCerrar }: { p: Pro
   if ((bom.valor ?? 0) !== p.presupuesto_clp && !bom.error) cambios.presupuesto_clp = bom.valor ?? 0;
   if (inicio !== p.fecha_inicio) cambios.fecha_inicio = inicio;
   if (entrega !== p.fecha_entrega_objetivo) cambios.fecha_entrega_objetivo = entrega;
+  const area = p.categoria === "indefinido";
+  if (area) {
+    delete cambios.presupuesto_clp;
+    delete cambios.fecha_inicio;
+    delete cambios.fecha_entrega_objetivo;
+  }
   const hayCambios = Object.keys(cambios).length > 0;
   const id = (c: string) => `ed-${p.id}-${c}`;
 
   async function guardar(e: React.FormEvent) {
     e.preventDefault();
-    if (bom.error) return setError(bom.error);
+    if (bom.error && !area) return setError(bom.error);
     if (!hayCambios) return onCerrar();
     onEnviar();
     setError(null);
@@ -340,7 +351,7 @@ function EditorProyecto({ p, empresa, onGuardado, onEnviar, onCerrar }: { p: Pro
   return (
     <form onSubmit={guardar} className="rounded-2xl bg-suave p-4">
       <p className="mb-3 text-sm font-semibold text-tinta">Editar {p.codigo}</p>
-      <div className="grid gap-3 md:grid-cols-3 xl:grid-cols-[1.2fr_2fr_1.2fr_1fr_1fr]">
+      <div className={cx("grid gap-3", area ? "md:grid-cols-[1fr_2fr]" : "md:grid-cols-3 xl:grid-cols-[1.2fr_2fr_1.2fr_1fr_1fr]")}>
         <div>
           <label htmlFor={id("codigo")} className="etiqueta">Código</label>
           <input id={id("codigo")} required value={codigo} onChange={(e) => setCodigo(e.target.value.toUpperCase())} className="campo bg-superficie font-mono text-base sm:text-sm" />
@@ -349,18 +360,22 @@ function EditorProyecto({ p, empresa, onGuardado, onEnviar, onCerrar }: { p: Pro
           <label htmlFor={id("nombre")} className="etiqueta">Nombre</label>
           <input id={id("nombre")} required maxLength={120} value={nombre} onChange={(e) => setNombre(e.target.value)} className="campo bg-superficie text-base sm:text-sm" />
         </div>
-        <div>
-          <label htmlFor={id("bom")} className="etiqueta">Costo estimado BOM (CLP)</label>
-          <CampoBom id={id("bom")} valor={presupuesto} onCambio={setPresupuesto} className="campo bg-superficie text-base tabular-nums sm:text-sm" />
-        </div>
-        <div>
-          <label htmlFor={id("inicio")} className="etiqueta">Inicio</label>
-          <input id={id("inicio")} type="date" required max={entrega} value={inicio} onChange={(e) => setInicio(e.target.value)} className="campo bg-superficie text-base sm:text-sm" />
-        </div>
-        <div>
-          <label htmlFor={id("entrega")} className="etiqueta">Entrega estimada</label>
-          <input id={id("entrega")} type="date" required min={inicio} value={entrega} onChange={(e) => setEntrega(e.target.value)} className="campo bg-superficie text-base sm:text-sm" />
-        </div>
+        {!area && (
+          <>
+            <div>
+              <label htmlFor={id("bom")} className="etiqueta">Costo estimado BOM (CLP)</label>
+              <CampoBom id={id("bom")} valor={presupuesto} onCambio={setPresupuesto} className="campo bg-superficie text-base tabular-nums sm:text-sm" />
+            </div>
+            <div>
+              <label htmlFor={id("inicio")} className="etiqueta">Inicio</label>
+              <input id={id("inicio")} type="date" required max={entrega} value={inicio} onChange={(e) => setInicio(e.target.value)} className="campo bg-superficie text-base sm:text-sm" />
+            </div>
+            <div>
+              <label htmlFor={id("entrega")} className="etiqueta">Entrega estimada</label>
+              <input id={id("entrega")} type="date" required min={inicio} value={entrega} onChange={(e) => setEntrega(e.target.value)} className="campo bg-superficie text-base sm:text-sm" />
+            </div>
+          </>
+        )}
       </div>
       {error && <p className="mt-3 rounded-2xl bg-error-fondo px-4 py-2 text-sm text-error-tinta">{error}</p>}
       <div className="mt-3 flex items-center gap-2">
@@ -388,6 +403,8 @@ export default function Proyectos({ empresa, hoy }: { empresa: EmpresaPublica; h
   const [presupuesto, setPresupuesto] = useBorrador(`proyectos:${empresa.clave}:presupuesto`, "");
   const [inicio, setInicio] = useBorrador(`proyectos:${empresa.clave}:inicio`, hoy);
   const [entrega, setEntrega] = useBorrador(`proyectos:${empresa.clave}:entrega`, "");
+  const [categoria, setCategoria] = useBorrador<Proyecto["categoria"]>(`proyectos:${empresa.clave}:categoria`, "proyecto");
+  const esArea = categoria === "indefinido";
   const proyectos = datos?.proyectos ?? [];
 
   return (
@@ -398,13 +415,16 @@ export default function Proyectos({ empresa, hoy }: { empresa: EmpresaPublica; h
           ejecutar("nuevo", async () => {
             await api(conEmpresa("/api/admin/proyectos", empresa.clave), {
               method: "POST",
-              json: {
-                codigo,
-                nombre,
-                presupuesto_clp: bomEnviable(presupuesto),
-                fecha_inicio: inicio,
-                fecha_entrega_objetivo: entrega,
-              },
+              json: esArea
+                ? { categoria, codigo, nombre }
+                : {
+                    categoria,
+                    codigo,
+                    nombre,
+                    presupuesto_clp: bomEnviable(presupuesto),
+                    fecha_inicio: inicio,
+                    fecha_entrega_objetivo: entrega,
+                  },
             });
             await recargar();
             const codigoCreado = codigo.trim().toUpperCase();
@@ -412,32 +432,57 @@ export default function Proyectos({ empresa, hoy }: { empresa: EmpresaPublica; h
             setNombre("");
             setPresupuesto("");
             setEntrega("");
-            return `Proyecto ${codigoCreado} creado.`;
+            return esArea ? `Área ${codigoCreado} (indefinido) creada.` : `Proyecto ${codigoCreado} creado.`;
           });
         }}
         onInvalidCapture={limpiarAviso}
-        className="tarjeta mb-6 grid gap-3 p-5 md:grid-cols-3 xl:grid-cols-[1.2fr_2fr_1.2fr_1fr_1fr_auto] xl:items-end"
+        className={cx(
+          "tarjeta mb-6 grid gap-3 p-5 xl:items-end",
+          esArea ? "md:grid-cols-[1fr_1fr_2fr_auto]" : "md:grid-cols-3 xl:grid-cols-[1fr_1.2fr_2fr_1.2fr_1fr_1fr_auto]",
+        )}
       >
         <div>
+          <label htmlFor="p-categoria" className="etiqueta">Categoría</label>
+          <select
+            id="p-categoria"
+            value={categoria}
+            onChange={(e) => setCategoria(e.target.value as Proyecto["categoria"])}
+            className="campo text-base sm:text-sm"
+            aria-describedby={esArea ? "p-categoria-ayuda" : undefined}
+          >
+            <option value="proyecto">Proyecto</option>
+            <option value="indefinido">Indefinido (área)</option>
+          </select>
+          {esArea && (
+            <p id="p-categoria-ayuda" className="mt-1 text-xs text-tinta-3">
+              Para gastos de un área, no de un proyecto. Sin BOM ni fechas; gerencia lo ve aparte.
+            </p>
+          )}
+        </div>
+        <div>
           <label htmlFor="p-codigo" className="etiqueta">Código</label>
-          <input id="p-codigo" required value={codigo} onChange={(e) => setCodigo(e.target.value.toUpperCase())} placeholder="AET-SEN-01" className="campo font-mono text-base sm:text-sm" />
+          <input id="p-codigo" required value={codigo} onChange={(e) => setCodigo(e.target.value.toUpperCase())} placeholder={esArea ? "OFICINA" : "AET-SEN-01"} className="campo font-mono text-base sm:text-sm" />
         </div>
         <div>
           <label htmlFor="p-nombre" className="etiqueta">Nombre</label>
-          <input id="p-nombre" required value={nombre} onChange={(e) => setNombre(e.target.value)} placeholder="Sensor IoT v2.1" className="campo text-base sm:text-sm" />
+          <input id="p-nombre" required value={nombre} onChange={(e) => setNombre(e.target.value)} placeholder={esArea ? "Oficina y administración" : "Sensor IoT v2.1"} className="campo text-base sm:text-sm" />
         </div>
-        <div>
-          <label htmlFor="p-presupuesto" className="etiqueta">Costo estimado BOM (CLP)</label>
-          <CampoBom id="p-presupuesto" valor={presupuesto} onCambio={setPresupuesto} placeholder="5.000.000" className="campo text-base tabular-nums sm:text-sm" />
-        </div>
-        <div>
-          <label htmlFor="p-inicio" className="etiqueta">Inicio</label>
-          <input id="p-inicio" type="date" required value={inicio} onChange={(e) => setInicio(e.target.value)} className="campo text-base sm:text-sm" />
-        </div>
-        <div>
-          <label htmlFor="p-entrega" className="etiqueta">Entrega estimada</label>
-          <input id="p-entrega" type="date" required min={inicio} value={entrega} onChange={(e) => setEntrega(e.target.value)} className="campo text-base sm:text-sm" />
-        </div>
+        {!esArea && (
+          <>
+            <div>
+              <label htmlFor="p-presupuesto" className="etiqueta">Costo estimado BOM (CLP)</label>
+              <CampoBom id="p-presupuesto" valor={presupuesto} onCambio={setPresupuesto} placeholder="5.000.000" className="campo text-base tabular-nums sm:text-sm" />
+            </div>
+            <div>
+              <label htmlFor="p-inicio" className="etiqueta">Inicio</label>
+              <input id="p-inicio" type="date" required value={inicio} onChange={(e) => setInicio(e.target.value)} className="campo text-base sm:text-sm" />
+            </div>
+            <div>
+              <label htmlFor="p-entrega" className="etiqueta">Entrega estimada</label>
+              <input id="p-entrega" type="date" required min={inicio} value={entrega} onChange={(e) => setEntrega(e.target.value)} className="campo text-base sm:text-sm" />
+            </div>
+          </>
+        )}
         <button type="submit" disabled={ocupado !== null} className="boton h-[50px] px-5">
           {ocupado === "nuevo" && <LoaderCircle size={14} className="animate-spin" />} Crear
         </button>
@@ -471,11 +516,20 @@ export default function Proyectos({ empresa, hoy }: { empresa: EmpresaPublica; h
                 <Fragment key={p.id}>
                 <tr>
                   <td className="whitespace-nowrap font-mono font-semibold text-marca-tinta">{p.codigo}</td>
-                  <td className="font-medium text-tinta">{p.nombre}</td>
-                  <td data-etiqueta="Costo estimado BOM" className="whitespace-nowrap text-tinta-2 md:text-right">{clp(p.presupuesto_clp)}</td>
-                  <td data-etiqueta="Inicio" className="whitespace-nowrap text-tinta-3">{fechaDia(p.fecha_inicio)}</td>
+                  <td className="font-medium text-tinta">
+                    {p.nombre}
+                    {p.categoria === "indefinido" && (
+                      <span className="ml-2 inline-block rounded-full bg-suave px-2 py-0.5 align-middle text-[11px] font-medium text-tinta-2" title="Área: solo registra gastos; gerencia la ve aparte">
+                        Indefinido
+                      </span>
+                    )}
+                  </td>
+                  <td data-etiqueta="Costo estimado BOM" className="whitespace-nowrap text-tinta-2 md:text-right">{p.categoria === "indefinido" ? <span className="text-tinta-3">—</span> : clp(p.presupuesto_clp)}</td>
+                  <td data-etiqueta="Inicio" className="whitespace-nowrap text-tinta-3">{p.categoria === "indefinido" ? "—" : fechaDia(p.fecha_inicio)}</td>
                   <td data-etiqueta="Entrega estimada">
-                    {p.fecha_entrega_objetivo < hoy && !["entregado", "pausado"].includes(p.estado) ? (
+                    {p.categoria === "indefinido" ? (
+                      <span className="text-tinta-3">—</span>
+                    ) : p.fecha_entrega_objetivo < hoy && !["entregado", "pausado"].includes(p.estado) ? (
                       <span className="inline-flex items-center gap-1.5 whitespace-nowrap font-semibold text-error-tinta">
                         <AlertTriangle size={14} aria-hidden /> {fechaDia(p.fecha_entrega_objetivo)}
                         <span className="text-xs font-medium">vencida</span>
@@ -494,19 +548,21 @@ export default function Proyectos({ empresa, hoy }: { empresa: EmpresaPublica; h
                         ejecutar(p.id, async () => {
                           await api(conEmpresa(`/api/admin/proyectos/${p.id}`, empresa.clave), { method: "PATCH", json: { estado: nuevo } });
                           await recargar();
-                          return `${p.codigo}: ${NOMBRE[nuevo]}.`;
+                          return `${p.codigo}: ${(p.categoria === "indefinido" && NOMBRE_AREA[nuevo]) || NOMBRE[nuevo]}.`;
                         });
                       }}
                       className="min-h-11 rounded-full border-0 bg-suave px-3 py-1.5 text-base text-tinta sm:min-h-0 sm:text-sm"
                     >
-                      {ESTADOS.map((s) => <option key={s} value={s}>{NOMBRE[s]}</option>)}
+                      {p.categoria === "indefinido"
+                        ? ESTADOS_AREA.map((s) => <option key={s} value={s}>{NOMBRE_AREA[s]}</option>)
+                        : ESTADOS.map((s) => <option key={s} value={s}>{NOMBRE[s]}</option>)}
                     </select>
-                    {p.etapas.length > 0 && (
+                    {p.categoria !== "indefinido" && p.etapas.length > 0 && (
                       <span className="mt-1 block whitespace-nowrap pl-3 text-xs text-tinta-3">desde {fechaDia(p.etapas[p.etapas.length - 1].desde)}</span>
                     )}
                   </td>
                   <td className="bg-superficie md:sticky md:right-0 md:max-w-56 md:text-right md:shadow-[-8px_0_8px_-8px_rgb(0_0_0/0.12)]">
-                    {(["editar", "etapas", "hitos"] as const).map((modo) => {
+                    {(p.categoria === "indefinido" ? (["editar"] as const) : (["editar", "etapas", "hitos"] as const)).map((modo) => {
                       const activo = abierto?.id === p.id && abierto.modo === modo;
                       const Icono = modo === "editar" ? Pencil : modo === "etapas" ? History : Flag;
                       const nombre = modo === "editar" ? "Editar" : modo === "etapas" ? "Etapas" : "Hitos";

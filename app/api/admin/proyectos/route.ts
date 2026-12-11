@@ -25,8 +25,8 @@ export const GET = manejar(async (req: NextRequest) => {
   const proyectos = (
     db
       .prepare(
-        `SELECT id, codigo, nombre, presupuesto_clp, fecha_inicio, fecha_entrega_objetivo, estado
-           FROM proyectos ORDER BY estado IN ('entregado', 'pausado'), codigo`,
+        `SELECT id, codigo, nombre, presupuesto_clp, fecha_inicio, fecha_entrega_objetivo, estado, categoria
+           FROM proyectos ORDER BY categoria = 'indefinido', estado IN ('entregado', 'pausado'), codigo`,
       )
       .all() as { id: string }[]
   ).map((p) => ({ ...p, uso: usoDe(db, p.id), etapas: (etapas.get(p.id) ?? []).map(({ id, estado, desde }) => ({ id, estado, desde })), hitos: hitos.get(p.id) ?? [] }));
@@ -42,9 +42,9 @@ export const POST = manejar(async (req: NextRequest) => {
   const id = randomUUID();
   db.transaction(() => {
     db.prepare(
-      `INSERT INTO proyectos (id, codigo, nombre, presupuesto_clp, fecha_inicio, fecha_entrega_objetivo, estado)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`,
-    ).run(id, p.codigo, p.nombre, p.presupuesto_clp, p.fecha_inicio, p.fecha_entrega_objetivo, p.estado);
+      `INSERT INTO proyectos (id, codigo, nombre, presupuesto_clp, fecha_inicio, fecha_entrega_objetivo, estado, categoria)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+    ).run(id, p.codigo, p.nombre, p.presupuesto_clp, p.fecha_inicio, p.fecha_entrega_objetivo, p.estado, p.categoria);
     // El proyecto entra a su primera etapa en su fecha de inicio
     db.prepare("INSERT INTO proyecto_etapas (proyecto_id, estado, desde) VALUES (?, ?, ?)").run(id, p.estado, p.fecha_inicio);
   })();

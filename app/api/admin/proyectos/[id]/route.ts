@@ -17,10 +17,17 @@ export const PATCH = manejar<Ctx>(async (req, { params }) => {
   const { db } = await contexto(req, ["admin"]);
   const { id } = await params;
   const c = await leerJson(req, esquemaProyectoCambio);
-  const p = db.prepare("SELECT id, codigo, estado, fecha_inicio, fecha_entrega_objetivo FROM proyectos WHERE id = ?").get(id) as
-    | { id: string; codigo: string; estado: string; fecha_inicio: string; fecha_entrega_objetivo: string }
+  const p = db.prepare("SELECT id, codigo, estado, categoria, fecha_inicio, fecha_entrega_objetivo FROM proyectos WHERE id = ?").get(id) as
+    | { id: string; codigo: string; estado: string; categoria: string; fecha_inicio: string; fecha_entrega_objetivo: string }
     | undefined;
   if (!p) throw new HttpError(404, "Proyecto no encontrado");
+  // Un área (indefinido) no tiene BOM, fechas ni etapas: solo código, nombre y si está activa o en pausa.
+  if (p.categoria === "indefinido") {
+    if (c.estado && c.estado !== "concepto" && c.estado !== "pausado") throw new HttpError(400, "Un área indefinida solo puede estar activa o en pausa");
+    if (c.presupuesto_clp !== undefined || c.fecha_inicio !== undefined || c.fecha_entrega_objetivo !== undefined) {
+      throw new HttpError(400, "Un área indefinida no tiene costo BOM ni fechas");
+    }
+  }
 
   const inicio = c.fecha_inicio ?? p.fecha_inicio;
   const entrega = c.fecha_entrega_objetivo ?? p.fecha_entrega_objetivo;

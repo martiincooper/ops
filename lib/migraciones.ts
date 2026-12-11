@@ -673,4 +673,11 @@ export const MIGRACIONES_EMPRESA: string[] = [
     WHERE n.id = usuarios.id)
   WHERE rol = 'team';
   `,
+
+  // v16 — categoría del proyecto: 'proyecto' (desarrollo con BOM, fechas y etapas) o 'indefinido' (un área, p. ej.
+  //       oficina o marketing, que solo registra gastos). Lo indefinido no entra a los indicadores de proyectos: gerencia
+  //       lo ve aparte, compra por compra. Los proyectos existentes quedan como 'proyecto'.
+  `
+  ALTER TABLE proyectos ADD COLUMN categoria TEXT NOT NULL DEFAULT 'proyecto' CHECK (categoria IN ('proyecto', 'indefinido'));
+  `,
 ];

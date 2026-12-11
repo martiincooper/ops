@@ -9,7 +9,7 @@ import Database from "better-sqlite3";
 import { MAX_POR_IP, VENTANA_MS, esperaIp, registrarFalloIp, reiniciarLimiteIp } from "../lib/limite-ip";
 import { leerMonto, textoDeMonto } from "../lib/montos";
 import { empresaPorEmail } from "../lib/empresas";
-import { esquemaGasto, esquemaGastoCambio } from "../lib/esquemas";
+import { esquemaGasto, esquemaGastoCambio, esquemaProyectoNuevo } from "../lib/esquemas";
 import { campoDeErrorCompra, errorMontoNoPositivo } from "../lib/errores-compra";
 import { mensajeZod } from "../lib/errores-zod";
 import { z } from "zod";
@@ -655,6 +655,43 @@ async function main() {
     assert.equal(m.costo.estado, "fuera");
     const filas = gastosEmpresa(d, { estado: "todos" });
     assert.deepEqual(filas.find((f) => f.id === "g2")!.proyectos.map((p) => [p.codigo, p.monto_clp]), [["AETH-01", 45001], ["AETH-02", 45000]]);
+  });
+  await prueba("gerencia · indefinido: las áreas no suman a los proyectos y se listan compra por compra", () => {
+    const d = dbNueva(); // p1 AETH-01: estimación 1.000.000
+    d.prepare("INSERT INTO proyectos (id, codigo, nombre, presupuesto_clp, fecha_inicio, fecha_entrega_objetivo, categoria) VALUES ('a1','OFI','Oficina',0,'2026-09-01','2026-09-01','indefinido')").run();
+    d.prepare("INSERT INTO proyectos (id, codigo, nombre, presupuesto_clp, fecha_inicio, fecha_entrega_objetivo, estado, categoria) VALUES ('a2','MKT','Marketing',0,'2026-09-01','2026-09-01','pausado','indefinido')").run();
+    const g = d.prepare("INSERT INTO gastos (id, usuario_id, item, monto_clp, estado, creado_en) VALUES (?, 'u1', ?, ?, ?, ?)");
+    const gp = d.prepare("INSERT INTO gasto_proyectos (gasto_id, proyecto_id, monto_clp) VALUES (?, ?, ?)");
+    g.run("g1", "Resistencias", 10000, "aprobado", "2026-09-20T15:00:00Z"); gp.run("g1", "p1", 10000);
+    g.run("g2", "Sillas", 50000, "pendiente", "2026-09-25T15:00:00Z"); gp.run("g2", "a1", 50000);
+    g.run("g3", "Cable", 3000, "aprobado", "2026-09-28T15:00:00Z"); gp.run("g3", "p1", 1500); gp.run("g3", "a1", 1500);
+    g.run("g4", "Café", 9999, "rechazado", "2026-09-29T15:00:00Z"); gp.run("g4", "a1", 9999); // no cuenta
+    const m = metricasExec(d, hoy);
+    assert.deepEqual(m.costo.proyectos.map((p) => p.id), ["p1"]);
+    assert.deepEqual(m.tiempo.proyectos.map((p) => p.id), ["p1"]);
+    assert.equal(m.pipeline.en_desarrollo, 1);
+    assert.equal(m.costo.total_clp, 11500);
+    assert.equal(m.desglose.total_clp, 11500);
+    assert.deepEqual(m.desglose.proyectos.map((p) => p.id), ["p1"]);
+    assert.equal(m.desglose.compras, 2); // g1 y la parte de g3 que va a p1
+    const i = m.indefinido;
+    assert.deepEqual([i.total_clp, i.por_validar_clp], [51500, 50000]);
+    assert.deepEqual(i.items.map((x) => [x.item, x.area.codigo, x.monto_clp, x.total_compra_clp, x.estado, x.fecha]), [
+      ["Cable", "OFI", 1500, 3000, "aprobado", "2026-09-28"],
+      ["Sillas", "OFI", 50000, null, "pendiente", "2026-09-25"],
+    ]);
+    assert.deepEqual(i.areas.map((a) => [a.codigo, a.total_clp, a.compras]), [["OFI", 51500, 2]]); // MKT en pausa y sin gasto: no aparece
+  });
+  await prueba("esquema de proyecto nuevo: un área indefinida no pide BOM ni fechas y queda activa o en pausa", () => {
+    const a = esquemaProyectoNuevo.parse({ categoria: "indefinido", codigo: "ofi", nombre: "Oficina", estado: "pruebas" });
+    assert.equal(a.categoria, "indefinido");
+    assert.equal(a.codigo, "OFI");
+    assert.equal(a.presupuesto_clp, 0);
+    assert.equal(a.fecha_inicio, a.fecha_entrega_objetivo);
+    assert.equal(a.estado, "concepto");
+    const p = esquemaProyectoNuevo.parse({ codigo: "AET-01", nombre: "x", presupuesto_clp: 5, fecha_inicio: "2026-09-01", fecha_entrega_objetivo: "2026-10-01" });
+    assert.equal(p.categoria, "proyecto");
+    assert.equal(esquemaProyectoNuevo.safeParse({ codigo: "AET-01", nombre: "x" }).success, false);
   });
   await prueba("gerencia · concepto → cliente: vs fecha estimada; pausados y entregados no cuentan", () => {
     const d = dbNueva(); // p1 vence 31-dic: en plazo

@@ -9,6 +9,7 @@ import {
   Coins,
   HelpCircle,
   KeyRound,
+  Layers,
   LayoutList,
   MessagesSquare,
   Minus,
@@ -362,7 +363,7 @@ export default async function Exec({ searchParams }: { searchParams: Promise<{ e
   const empresa = empresaDe(u, q.empresa); // gerencia: siempre la propia; admin: la elegida
   const hoy = hoyLocal();
   const m = metricasExec(getDbEmpresa(empresa.clave), hoy);
-  const { costo, tiempo, pipeline, entregados, metas, desglose, pagos } = m;
+  const { costo, tiempo, pipeline, entregados, metas, desglose, pagos, indefinido } = m;
   const escalaCostos = escalaCosto(metas.tolerancia_costo_pct, costo.proyectos.map((p) => p.pct));
   const escalaEntregados = escalaCosto(metas.tolerancia_costo_pct, entregados.map((p) => p.pct_costo));
 
@@ -1177,6 +1178,70 @@ export default async function Exec({ searchParams }: { searchParams: Promise<{ e
               ))}
             </div>
           )}
+          {/* Indefinido: gastos de áreas (no de un proyecto) como inversión total; fuera de «Costo vs BOM» y del desglose */}
+          {(indefinido.areas.length > 0 || indefinido.items.length > 0) && (
+            <details id="indefinido" className="group mt-4 scroll-mt-36 rounded-2xl bg-suave sm:scroll-mt-24">
+              <summary className="flex cursor-pointer list-none flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3 [&::-webkit-details-marker]:hidden">
+                <span className="flex min-w-0 items-center gap-2 text-sm sm:flex-1">
+                  <Layers size={15} className="shrink-0 text-tinta-3" aria-hidden />
+                  <span className="font-medium text-tinta">Indefinido</span>
+                  <span className="text-tinta-3">· inversión total en áreas</span>
+                </span>
+                <span className="ml-auto flex items-center gap-2">
+                  <span className="text-xs text-tinta-3">
+                    {indefinido.items.length} {indefinido.items.length === 1 ? "compra" : "compras"}
+                  </span>
+                  <b className="whitespace-nowrap text-sm font-bold tabular-nums text-tinta">{clp(indefinido.total_clp)}</b>
+                  <ChevronDown size={16} className="shrink-0 text-tinta-3 transition group-open:rotate-180" aria-hidden />
+                </span>
+              </summary>
+              <div className="px-4 pb-4">
+                <p className="text-xs text-tinta-3">
+                  Gastos de áreas, no de un proyecto: no suman al costo vs BOM ni al desglose.
+                  {indefinido.por_validar_clp > 0 ? ` Incluye ${clp(indefinido.por_validar_clp)} por validar.` : ""}
+                </p>
+                {indefinido.areas.length > 0 && (
+                  <ul className="mt-3 flex flex-wrap gap-2" aria-label="Total por área">
+                    {indefinido.areas.map((a) => (
+                      <li key={a.id} className="inline-flex items-baseline gap-2 rounded-full bg-superficie px-3 py-1.5 text-sm">
+                        <span className="font-mono text-xs font-semibold text-marca-tinta" title={a.nombre}>{a.codigo}</span>
+                        <span className="text-tinta-2">{a.nombre}</span>
+                        <b className="font-semibold tabular-nums text-tinta">{clp(a.total_clp)}</b>
+                        {a.estado === "pausado" && <span className="text-xs text-tinta-3">· en pausa</span>}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                {indefinido.items.length === 0 ? (
+                  <p className="mt-3 text-sm text-tinta-3">Sin compras registradas en áreas.</p>
+                ) : (
+                  <ul className="mt-3 max-h-[32rem] divide-y divide-linea overflow-y-auto rounded-2xl bg-superficie">
+                    {indefinido.items.map((c) => (
+                      <li key={`${c.gasto_id}-${c.area.id}`} className="flex items-start gap-3 px-4 py-3">
+                        <span className="min-w-0 flex-1">
+                          <span className="flex items-start gap-1.5 text-sm font-medium text-tinta">
+                            <span className="line-clamp-2 min-w-0" title={c.item}>{c.item}</span>
+                            {c.tipo_costo !== "unico" && <Repeat size={12} className="mt-1 shrink-0 text-recurrente-tinta" aria-label="Recurrente" />}
+                          </span>
+                          {c.descripcion && <span className="line-clamp-2 block text-xs text-tinta-2">{c.descripcion}</span>}
+                          <span className="block text-xs text-tinta-3">
+                            <span className="whitespace-nowrap font-mono font-semibold text-marca-tinta" title={c.area.nombre}>{c.area.codigo}</span>
+                            {" · "}
+                            {c.persona} · <span className="whitespace-nowrap">{fecha(c.fecha)}</span> · {ESTADO_PAGO[c.estado_pago].corto}
+                          </span>
+                        </span>
+                        <span className="shrink-0 text-right">
+                          <b className="block text-sm font-semibold tabular-nums text-tinta">{clp(c.monto_clp)}</b>
+                          {c.total_compra_clp !== null && <span className="block text-[11px] text-tinta-3">de {clp(c.total_compra_clp)}</span>}
+                          {c.estado === "pendiente" && <span className="block text-[11px] text-alerta-tinta">por validar</span>}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            </details>
+          )}
         </Seccion>
 
         {/* ── Definiciones, a un clic */}
@@ -1208,10 +1273,14 @@ export default async function Exec({ searchParams }: { searchParams: Promise<{ e
             </li>
             <li>
               <b className="text-tinta">Desglose de costos:</b> todas las compras aprobadas y por validar (envío e impuesto incluidos) de
-              todos los proyectos, también los entregados y en pausa, separadas en costo único y recurrente. El costo recurrente se
+              todos los proyectos, también los entregados y en pausa (sin las áreas indefinidas), separadas en costo único y recurrente. El costo recurrente se
               lleva a día, mes o año: diario × 365 y mensual × 12 dan el valor anual; mes = año ÷ 12 y día = año ÷ 365. Si el mismo
               costo recurrente (mismo nombre y proyectos) se registra varias veces, por ejemplo cada mes, para el costo por periodo
               cuenta solo el registro más reciente; todos los pagos suman al costo total.
+            </li>
+            <li>
+              <b className="text-tinta">Indefinido:</b> gastos de áreas (oficina, marketing, etc.) y no de un proyecto. No suman al costo vs
+              BOM, al desglose ni al costo total: se muestran como inversión total al final de «Entregados», compra por compra, con lo que le toca a cada área.
             </li>
             <li>
               <b className="text-tinta">Estado de pago:</b> compras aprobadas y por validar (sin rechazadas), separadas en por enviar a pago (se

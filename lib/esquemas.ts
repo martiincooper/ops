@@ -1,6 +1,6 @@
 import { z } from "zod";
 import "./errores-zod";
-import { esFechaValida } from "./tiempo";
+import { esFechaValida, hoyLocal } from "./tiempo";
 
 const texto = (max: number, quien = "El nombre") =>
   z.string().trim().min(1, `${quien} es obligatorio`).max(max, `${quien} puede tener hasta ${max} caracteres`);
@@ -168,14 +168,34 @@ export const esquemaValidacionGasto = z
 
 const estadoProyecto = z.enum(["concepto", "prototipado", "pruebas", "entregado", "pausado"]);
 
+/** Categoría: 'proyecto' (desarrollo con BOM, fechas y etapas) o 'indefinido' (un área que solo registra gastos). */
+export const CATEGORIAS_PROYECTO = ["proyecto", "indefinido"] as const;
+export type CategoriaProyecto = (typeof CATEGORIAS_PROYECTO)[number];
+
 const codigoProyecto = z
   .string()
   .trim()
   .toUpperCase()
   .regex(/^[A-Z0-9][A-Z0-9-]{1,23}$/, "El código debe tener entre 2 y 24 caracteres: letras, números y guiones (ej. AET-SEN-01)");
 
-export const esquemaProyectoNuevo = z
+/**
+ * Proyecto nuevo. Uno indefinido (un área) no lleva BOM ni fechas: se guarda con BOM 0 y hoy como inicio y entrega, y
+ * su estado solo puede ser activo (concepto) o en pausa.
+ */
+export const esquemaProyectoNuevo = z.preprocess(
+  (v) =>
+    v && typeof v === "object" && (v as Record<string, unknown>).categoria === "indefinido"
+      ? {
+          ...v,
+          presupuesto_clp: 0,
+          fecha_inicio: hoyLocal(),
+          fecha_entrega_objetivo: hoyLocal(),
+          estado: (v as Record<string, unknown>).estado === "pausado" ? "pausado" : "concepto",
+        }
+      : v,
+  z
   .object({
+    categoria: z.enum(CATEGORIAS_PROYECTO).default("proyecto"),
     codigo: codigoProyecto,
     nombre: texto(120),
     presupuesto_clp: montoClp,
@@ -186,7 +206,8 @@ export const esquemaProyectoNuevo = z
   .refine((v) => v.fecha_entrega_objetivo >= v.fecha_inicio, {
     message: "La entrega estimada no puede ser anterior al inicio",
     path: ["fecha_entrega_objetivo"],
-  });
+  }),
+);
 
 /** Corrección de las fechas del historial de etapas: todas las filas del proyecto, en su orden actual. */
 export const esquemaEtapas = z.object({
