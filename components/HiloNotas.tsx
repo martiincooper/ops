@@ -1,7 +1,7 @@
 "use client";
 
 import { Send } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ErrorApi, api, cx } from "@/lib/cliente";
 import type { MensajeSubtarea } from "@/lib/gantt";
 import { fechaHoraSantiago } from "@/lib/tiempo";
@@ -10,8 +10,9 @@ import { fechaHoraSantiago } from "@/lib/tiempo";
 const MAX = 500;
 
 /**
- * Hilo de notas de una subtarea: la jefatura escribe y la persona asignada responde.
+ * Hilo de notas de una subtarea, como chat: la jefatura escribe y la persona asignada responde.
  * Los mensajes del lado de quien mira van a la derecha. `url` recibe el POST { texto } del mensaje nuevo.
+ * Dentro de un contenedor con alto fijo, la lista se desplaza y el campo queda abajo.
  */
 export default function HiloNotas({
   mensajes,
@@ -19,22 +20,33 @@ export default function HiloNotas({
   soyJefatura,
   idCampo,
   etiqueta,
-  ayuda,
+  vacio,
   enviar = "Enviar",
+  autoFocus = false,
   onEnviado,
 }: {
   mensajes: MensajeSubtarea[];
   url: string;
   soyJefatura: boolean;
   idCampo: string;
+  /** Nombre accesible del campo; se muestra como texto de ayuda dentro de él. */
   etiqueta: string;
-  ayuda?: string;
+  /** Texto cuando aún no hay mensajes. */
+  vacio?: string;
   enviar?: string;
+  autoFocus?: boolean;
   onEnviado: () => void;
 }) {
   const [texto, setTexto] = useState("");
   const [ocupado, setOcupado] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const lista = useRef<HTMLOListElement>(null);
+
+  // Como en un chat: al abrir y con cada mensaje nuevo se ve el último.
+  useEffect(() => {
+    const l = lista.current;
+    if (l) l.scrollTop = l.scrollHeight;
+  }, [mensajes.length]);
 
   async function mandar() {
     if (!texto.trim() || ocupado) return;
@@ -52,9 +64,9 @@ export default function HiloNotas({
   }
 
   return (
-    <div className="space-y-2">
-      {mensajes.length > 0 && (
-        <ol className="m-0 flex list-none flex-col gap-2 p-0">
+    <div className="flex min-h-0 flex-1 flex-col gap-3">
+      {mensajes.length > 0 ? (
+        <ol ref={lista} aria-label="Mensajes" className="m-0 flex min-h-0 flex-1 list-none flex-col gap-2 overflow-y-auto p-0">
           {mensajes.map((m) => {
             const mio = m.de_jefatura === soyJefatura;
             return (
@@ -74,23 +86,31 @@ export default function HiloNotas({
             );
           })}
         </ol>
+      ) : (
+        vacio && <p className="m-0 flex flex-1 items-center justify-center px-6 text-center text-sm text-tinta-2">{vacio}</p>
+      )}
+      {error && (
+        <p role="alert" className="m-0 rounded-2xl bg-error-fondo px-4 py-2 text-sm text-error-tinta">
+          {error}
+        </p>
       )}
       <form
-        className="space-y-2"
+        className="flex items-end gap-2"
         onSubmit={(e) => {
           e.preventDefault();
           mandar();
         }}
       >
-        <label htmlFor={idCampo} className="block text-sm font-semibold text-tinta">
+        <label htmlFor={idCampo} className="sr-only">
           {etiqueta}
         </label>
-        {ayuda && <p className="m-0 text-xs text-tinta-2">{ayuda}</p>}
         <textarea
           id={idCampo}
           rows={2}
           maxLength={MAX}
-          className="campo resize-y border-linea bg-superficie focus:border-marca"
+          placeholder={etiqueta}
+          autoFocus={autoFocus}
+          className="campo min-h-12 flex-1 resize-none border-linea bg-superficie focus:border-marca"
           value={texto}
           onChange={(e) => setTexto(e.target.value)}
           onKeyDown={(e) => {
@@ -101,13 +121,14 @@ export default function HiloNotas({
             }
           }}
         />
-        {error && (
-          <p role="alert" className="m-0 rounded-2xl bg-error-fondo px-4 py-2 text-sm text-error-tinta">
-            {error}
-          </p>
-        )}
-        <button type="submit" disabled={ocupado || !texto.trim()} className="boton-primario !w-auto min-h-11 !py-2">
-          <Send size={16} aria-hidden="true" /> {enviar}
+        <button
+          type="submit"
+          disabled={ocupado || !texto.trim()}
+          aria-label={enviar}
+          title={`${enviar} (Ctrl/⌘ + Enter)`}
+          className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-marca text-white shadow-boton transition hover:bg-marca-hondo disabled:opacity-50 disabled:shadow-none"
+        >
+          <Send size={18} aria-hidden="true" />
         </button>
       </form>
     </div>

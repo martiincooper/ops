@@ -621,24 +621,6 @@ function FilaSubtarea({
   const color = persona?.color ?? "cielo";
   const d = detalle(x, datos.hoy);
   const enPlan = x.fase === "plan";
-  const fila = useRef<HTMLLIElement>(null);
-
-  // La nota abierta se cierra al pulsar fuera de su fila o con Escape.
-  useEffect(() => {
-    if (!abierta) return;
-    const fuera = (e: PointerEvent) => {
-      if (!fila.current?.contains(e.target as Node)) onCerrar();
-    };
-    const tecla = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onCerrar();
-    };
-    document.addEventListener("pointerdown", fuera);
-    document.addEventListener("keydown", tecla);
-    return () => {
-      document.removeEventListener("pointerdown", fuera);
-      document.removeEventListener("keydown", tecla);
-    };
-  }, [abierta, onCerrar]);
 
   async function llamar(fn: () => Promise<unknown>, alTerminar?: () => void) {
     setOcupado(true);
@@ -657,7 +639,7 @@ function FilaSubtarea({
   const patch = (json: object, alTerminar?: () => void) => llamar(() => api(url, { method: "PATCH", json }), alTerminar);
 
   return (
-    <li ref={fila}>
+    <li>
       <div className="flex items-stretch">
         <div className={cx(COLUMNA_NOMBRES, "flex items-center gap-2 py-1 pl-4 pr-2")}>
           <button
@@ -685,7 +667,7 @@ function FilaSubtarea({
           <button
             type="button"
             onClick={onAbrir}
-            aria-expanded={abierta}
+            aria-haspopup="dialog"
             className="flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-xl text-left"
           >
             <span className="min-w-0 flex-1">
@@ -723,33 +705,52 @@ function FilaSubtarea({
         </Pista>
       </div>
       {abierta && (
-        <div className="border-t border-linea bg-suave/60 px-4 py-3">
-          {/* La fila es tan ancha como la carta: el hilo se queda a la izquierda y con ancho de lectura */}
-          <div className="sticky left-4 max-w-xl space-y-3">
-            <HiloNotas
-              mensajes={x.mensajes}
-              url={conEmpresa(`/api/admin/subtareas/${x.id}/mensajes`, empresa)}
-              soyJefatura
-              idCampo={`nota-${x.id}`}
-              etiqueta={`${x.mensajes.length ? "Otra nota" : "Nota"} para ${persona?.nombre.split(" ")[0] ?? "la persona"}`}
-              ayuda={`${persona?.nombre.split(" ")[0] ?? "La persona"} la ve en su subtarea y puede responder aquí.`}
-              onEnviado={onCambio}
-            />
-            {error && (
-              <p role="alert" className="rounded-2xl bg-error-fondo px-4 py-2 text-sm text-error-tinta">
-                {error}
-              </p>
-            )}
-            <button
-              type="button"
-              disabled={ocupado}
-              onClick={() => llamar(async () => onBorrada((await api<{ subtarea: SubtareaBorrada }>(url, { method: "DELETE" })).subtarea))}
-              className="inline-flex min-h-11 items-center gap-1.5 rounded-full px-3 text-sm font-semibold text-error-tinta"
-            >
-              <Trash2 size={16} /> Eliminar subtarea
-            </button>
+        <Dialogo titulo={`Notas de «${x.nombre}»`} onCerrar={onCerrar}>
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="flex h-[85dvh] w-full max-w-lg animate-subir flex-col rounded-t-[2rem] bg-superficie shadow-tarjeta sm:h-[70vh] sm:rounded-[2rem]"
+          >
+            <div className="flex items-start gap-3 border-b border-linea px-6 py-4">
+              <div className="min-w-0 flex-1">
+                <h3 className="truncate text-lg font-semibold text-tinta">{x.nombre}</h3>
+                <p className="flex items-center gap-1.5 text-sm text-tinta-2">
+                  {persona && <Punto color={persona.color} />}
+                  {persona?.nombre ?? "Sin persona"} · {d.texto}
+                </p>
+              </div>
+              <button type="button" onClick={onCerrar} aria-label="Cerrar" className="boton-icono h-11 w-11">
+                <X size={18} />
+              </button>
+            </div>
+            <div className="flex min-h-0 flex-1 flex-col bg-suave/60 px-4 py-4">
+              <HiloNotas
+                mensajes={x.mensajes}
+                url={conEmpresa(`/api/admin/subtareas/${x.id}/mensajes`, empresa)}
+                soyJefatura
+                idCampo={`nota-${x.id}`}
+                etiqueta={`Nota para ${persona?.nombre.split(" ")[0] ?? "la persona"}`}
+                vacio={`Aún no hay notas. ${persona?.nombre.split(" ")[0] ?? "La persona"} verá lo que escribas en su subtarea y podrá responder.`}
+                autoFocus
+                onEnviado={onCambio}
+              />
+            </div>
+            <div className="flex items-center border-t border-linea px-4 py-2">
+              {error && (
+                <p role="alert" className="m-0 flex-1 text-sm text-error-tinta">
+                  {error}
+                </p>
+              )}
+              <button
+                type="button"
+                disabled={ocupado}
+                onClick={() => llamar(async () => onBorrada((await api<{ subtarea: SubtareaBorrada }>(url, { method: "DELETE" })).subtarea))}
+                className="ml-auto inline-flex min-h-11 items-center gap-1.5 rounded-full px-3 text-sm font-semibold text-error-tinta"
+              >
+                <Trash2 size={16} /> Eliminar subtarea
+              </button>
+            </div>
           </div>
-        </div>
+        </Dialogo>
       )}
       {!abierta && error && (
         <p role="alert" className="bg-error-fondo px-4 py-2 text-sm text-error-tinta">
