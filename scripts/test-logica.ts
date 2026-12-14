@@ -20,7 +20,7 @@ import { ErrorGasto, crearGasto, editarGasto, eliminarGasto, necesitaTipoCambio,
 import { proyectosLegado } from "../lib/legado";
 import { AVISO_PROYECTOS_POR_ETAPA, type EstadoProyecto, leerEtapas, registrarCambioEtapa } from "../lib/etapas";
 import { borradorCambio, borradorCompleto, etiquetaDia, INICIAL_DIA, mesesDelRango, tocarDia } from "../lib/calendario";
-import { ErrorGantt, objetivoAtrasado, faseObjetivo, objetivosEntregados, anteriorPendiente, cartaStandup, cerrarObjetivo, comenzarObjetivo, marcarSubtarea, cambiarBloqueoSubtarea, borrarSubtareaAdmin, cambiarSubtareaAdmin, crearSubtareaAdmin, escribirMensajeSubtarea, borrarObjetivo, cambiarObjetivo as cambiarObjetivoGantt, borrarSubtarea, cambiarSubtarea, colorDeUsuario, crearSubtarea, objetivosDePersona, resumenObjetivos, validarSubtarea, COLORES_PERSONA, asignarColor, colorParaNuevoUsuario, crearObjetivo, diasHabilesEntre, feriadosEntre, leerObjetivos, ventana } from "../lib/gantt";
+import { ErrorGantt, crearSubtareasAdmin, objetivoAtrasado, faseObjetivo, objetivosEntregados, anteriorPendiente, cartaStandup, cerrarObjetivo, comenzarObjetivo, marcarSubtarea, cambiarBloqueoSubtarea, borrarSubtareaAdmin, cambiarSubtareaAdmin, crearSubtareaAdmin, escribirMensajeSubtarea, borrarObjetivo, cambiarObjetivo as cambiarObjetivoGantt, borrarSubtarea, cambiarSubtarea, colorDeUsuario, crearSubtarea, objetivosDePersona, resumenObjetivos, validarSubtarea, COLORES_PERSONA, asignarColor, colorParaNuevoUsuario, crearObjetivo, diasHabilesEntre, feriadosEntre, leerObjetivos, ventana } from "../lib/gantt";
 import { errorDeHito, leerHitos } from "../lib/hitos";
 import { esquemaHito } from "../lib/esquemas";
 import { MIGRACIONES_CONTROL, MIGRACIONES_EMPRESA } from "../lib/migraciones";
@@ -584,6 +584,46 @@ async function main() {
     assert.equal(cod(() => cambiarSubtareaAdmin(g, "nada", { hecha: true }, adm, "x")), 404);
     borrarSubtareaAdmin(g, s2);
     assert.equal(cod(() => borrarSubtareaAdmin(g, s2)), 404);
+  });
+
+  await prueba("subtarea del admin para varias personas y con las fechas del objetivo", () => {
+    const g = dbNueva();
+    db2(g);
+    const adm = { id: "a1", nombre: "Adm" };
+    const base = { nombre: "Piloto", fecha_inicio: "2026-11-23", fecha_termino: "2026-12-20", personas: ["u1", "u2"] };
+    const id = crearObjetivo(g, base, adm);
+    const sin = { fecha_inicio: "", fecha_termino: "" };
+    const filas = () => g.prepare("SELECT usuario_id, nombre, fecha_inicio, fecha_termino, fechas_objetivo FROM subtareas ORDER BY nombre, usuario_id").all();
+    // todas o ninguna: una persona ajena al objetivo no deja filas a medias
+    assert.throws(() => crearSubtareasAdmin(g, id, ["u1", "nadie"], { nombre: "A", ...sin }, adm, { fechasObjetivo: true }), ErrorGantt);
+    assert.throws(() => crearSubtareasAdmin(g, id, ["u1"], { nombre: "A", ...sin }, adm), ErrorGantt); // sin fechas y sin la opción
+    assert.deepEqual(filas(), []);
+    const [a1, a2] = crearSubtareasAdmin(g, id, ["u1", "u2"], { nombre: "A", ...sin }, adm, { fechasObjetivo: true });
+    crearSubtareasAdmin(g, id, ["u1"], { nombre: "B", fecha_inicio: "2026-12-01", fecha_termino: "2026-12-04" }, adm);
+    // el objetivo se acorta: las que siguen al objetivo se ajustan, la de fechas propias no se mueve
+    cambiarObjetivoGantt(g, id, { ...base, fecha_inicio: "2026-11-30", fecha_termino: "2026-12-11" }, "x");
+    assert.deepEqual(filas(), [
+      { usuario_id: "u1", nombre: "A", fecha_inicio: "2026-11-30", fecha_termino: "2026-12-11", fechas_objetivo: 1 },
+      { usuario_id: "u2", nombre: "A", fecha_inicio: "2026-11-30", fecha_termino: "2026-12-11", fechas_objetivo: 1 },
+      { usuario_id: "u1", nombre: "B", fecha_inicio: "2026-12-01", fecha_termino: "2026-12-04", fechas_objetivo: 0 },
+    ]);
+    // cada persona tiene la suya: marcar una no marca la otra
+    g.prepare("UPDATE objetivo_personas SET fase = 'curso'").run();
+    cambiarSubtareaAdmin(g, a1, { hecha: true }, adm, "2026-12-07T10:00:00.000Z");
+    assert.equal((g.prepare("SELECT hecha_en FROM subtareas WHERE id = ?").get(a2) as { hecha_en: string | null }).hecha_en, null);
+    // renombrar conserva el vínculo con el objetivo; elegir otras fechas lo suelta
+    const sigue = (x: string) => (g.prepare("SELECT fechas_objetivo AS f FROM subtareas WHERE id = ?").get(x) as { f: number }).f;
+    cambiarSubtarea(g, a2, "u2", { nombre: "A2", fecha_inicio: "2026-11-30", fecha_termino: "2026-12-11" });
+    assert.equal(sigue(a2), 1);
+    cambiarSubtarea(g, a2, "u2", { nombre: "A2", fecha_inicio: "2026-12-01", fecha_termino: "2026-12-11" });
+    assert.equal(sigue(a2), 0);
+    // «Deshacer» tras cambiar el objetivo: vuelve con las fechas vigentes y sigue vinculada
+    const { nombre, fecha_inicio, fecha_termino, ...restaurar } = borrarSubtareaAdmin(g, a1);
+    cambiarObjetivoGantt(g, id, { ...base, fecha_inicio: "2026-12-01", fecha_termino: "2026-12-11" }, "x");
+    const [r] = crearSubtareasAdmin(g, id, ["u1"], { nombre, fecha_inicio, fecha_termino }, adm, { restaurar });
+    assert.deepEqual(g.prepare("SELECT fecha_inicio, fecha_termino, fechas_objetivo FROM subtareas WHERE id = ?").get(r), {
+      fecha_inicio: "2026-12-01", fecha_termino: "2026-12-11", fechas_objetivo: 1,
+    });
   });
 
   await prueba("hilo de notas: la jefatura escribe varias, la persona responde solo en las suyas, orden y «Deshacer» lo conserva", () => {

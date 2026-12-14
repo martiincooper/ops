@@ -265,6 +265,7 @@ export const esquemaRestaurarSubtarea = z.object({
   bloqueo_en: z.string().nullable(),
   creado_por_nombre: z.string(),
   de_jefatura: z.number().int().min(0).max(1),
+  fechas_objetivo: z.number().int().min(0).max(1).optional(),
   mensajes: z
     .array(z.object({ autor_nombre: z.string().min(1).max(200), de_jefatura: z.boolean(), texto: z.string().min(1).max(500), creado_en: z.string() }))
     .max(500)
@@ -284,14 +285,31 @@ export const esquemaMarcaSubtarea = z.object({ hecha: z.boolean() });
 /** PATCH de una subtarea propia: marcar como hecha, o declarar / quitar el bloqueo (texto vacío o null lo quita). */
 export const esquemaPatchSubtarea = z.union([esquemaMarcaSubtarea, z.object({ bloqueo: z.string().nullable() })]);
 
-/** Subtarea que el admin agrega a una persona del objetivo. Las reglas las valida lib/gantt. */
-export const esquemaSubtareaAdmin = z.object({
-  nombre: z.string(),
-  usuario_id: z.string().min(1),
-  fecha_inicio: z.string(),
-  fecha_termino: z.string(),
-  restaurar: esquemaRestaurarSubtarea.optional(),
-});
+/**
+ * Subtarea que el admin agrega a una o más personas del objetivo. Acepta también `usuario_id` (una sola persona). Con
+ * `fechas_objetivo` usa las fechas del objetivo y no necesita las propias. Las reglas las valida lib/gantt.
+ */
+export const esquemaSubtareaAdmin = z.preprocess(
+  (v) => {
+    if (v && typeof v === "object" && !("usuario_ids" in v) && "usuario_id" in v) {
+      const { usuario_id, ...resto } = v as Record<string, unknown>;
+      return { ...resto, usuario_ids: [usuario_id] };
+    }
+    return v;
+  },
+  z.object({
+    nombre: z.string(),
+    usuario_ids: z
+      .array(z.string().min(1))
+      .min(1, "Elige al menos una persona")
+      .max(100)
+      .transform((ids) => [...new Set(ids)]),
+    fechas_objetivo: z.boolean().optional(),
+    fecha_inicio: z.string().default(""),
+    fecha_termino: z.string().default(""),
+    restaurar: esquemaRestaurarSubtarea.optional(),
+  }),
+);
 
 /** Cambio de una subtarea desde el admin: marcarla o desmarcarla. */
 export const esquemaCambioSubtareaAdmin = z.object({

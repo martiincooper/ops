@@ -713,4 +713,10 @@ export const MIGRACIONES_EMPRESA: string[] = [
     FROM subtareas WHERE nota IS NOT NULL AND length(nota) BETWEEN 1 AND 500;
   UPDATE subtareas SET nota = NULL, nota_por_nombre = NULL, nota_en = NULL;
   `,
+
+  // v20 — fechas_objetivo = 1: la subtarea usa las fechas de su objetivo y las sigue cuando el objetivo cambia. Las
+  //       existentes conservan fechas propias.
+  `
+  ALTER TABLE subtareas ADD COLUMN fechas_objetivo INTEGER NOT NULL DEFAULT 0 CHECK (fechas_objetivo IN (0, 1));
+  `,
 ];
