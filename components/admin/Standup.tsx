@@ -860,15 +860,26 @@ function DialogoSubtarea({
   onGuardado: () => void;
 }) {
   const [nombre, setNombre] = useState("");
-  const [persona, setPersona] = useState(
-    preseleccion && objetivo.personas.includes(preseleccion) ? preseleccion : objetivo.personas.length === 1 ? objetivo.personas[0] : "",
+  const gente = equipo.filter((p) => objetivo.personas.includes(p.id));
+  const [personas, setPersonas] = useState(
+    () => new Set(gente.filter((p) => p.id === preseleccion || gente.length === 1).map((p) => p.id)),
   );
+  const [igualObjetivo, setIgualObjetivo] = useState(false);
   const [inicio, setInicio] = useState("");
   const [termino, setTermino] = useState("");
   const [ocupado, setOcupado] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const gente = equipo.filter((p) => objetivo.personas.includes(p.id));
-  const completo = nombre.trim() !== "" && persona !== "" && inicio !== "" && termino !== "";
+  const completo = nombre.trim() !== "" && personas.size > 0 && (igualObjetivo || (inicio !== "" && termino !== ""));
+
+  function alternar(id: string) {
+    setError(null);
+    setPersonas((s) => {
+      const n = new Set(s);
+      if (n.has(id)) n.delete(id);
+      else n.add(id);
+      return n;
+    });
+  }
 
   async function agregar() {
     setOcupado(true);
@@ -876,7 +887,11 @@ function DialogoSubtarea({
     try {
       await api(conEmpresa(`/api/admin/objetivos/${objetivo.id}/subtareas`, empresa), {
         method: "POST",
-        json: { nombre, usuario_id: persona, fecha_inicio: inicio, fecha_termino: termino },
+        json: {
+          nombre,
+          usuario_ids: [...personas],
+          ...(igualObjetivo ? { fechas_objetivo: true } : { fecha_inicio: inicio, fecha_termino: termino }),
+        },
       });
       onGuardado();
     } catch (e) {
@@ -919,11 +934,11 @@ function DialogoSubtarea({
                 <button
                   key={p.id}
                   type="button"
-                  aria-pressed={persona === p.id}
-                  onClick={() => (setPersona(p.id), setError(null))}
+                  aria-pressed={personas.has(p.id)}
+                  onClick={() => alternar(p.id)}
                   className={cx(
                     "flex min-h-11 items-center gap-2 rounded-full border-2 px-4 text-sm font-semibold text-tinta",
-                    persona === p.id ? "border-marca bg-marca-suave" : "border-linea bg-superficie",
+                    personas.has(p.id) ? "border-marca bg-marca-suave" : "border-linea bg-superficie",
                   )}
                 >
                   <Punto color={p.color} />
@@ -932,18 +947,36 @@ function DialogoSubtarea({
               ))}
             </div>
           )}
+          {personas.size > 1 && (
+            <p className="mt-2 text-xs text-tinta-2">Cada persona recibe su propia subtarea y la marca por separado.</p>
+          )}
         </fieldset>
-        <div className="grid grid-cols-2 gap-3">
-          <div>
-            <label htmlFor="sub-inicio" className="etiqueta">Inicio</label>
-            <input id="sub-inicio" type="date" className="campo" value={inicio} min={objetivo.fecha_inicio} max={objetivo.fecha_termino} onChange={(e) => (setInicio(e.target.value), setError(null))} />
+        <label className="flex min-h-11 cursor-pointer items-center gap-3 text-sm font-semibold text-tinta">
+          <input
+            type="checkbox"
+            className="h-5 w-5 shrink-0 accent-marca"
+            checked={igualObjetivo}
+            onChange={(e) => (setIgualObjetivo(e.target.checked), setError(null))}
+          />
+          Mismas fechas del objetivo
+        </label>
+        {!igualObjetivo && (
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label htmlFor="sub-inicio" className="etiqueta">Inicio</label>
+              <input id="sub-inicio" type="date" className="campo" value={inicio} min={objetivo.fecha_inicio} max={objetivo.fecha_termino} onChange={(e) => (setInicio(e.target.value), setError(null))} />
+            </div>
+            <div>
+              <label htmlFor="sub-termino" className="etiqueta">Término</label>
+              <input id="sub-termino" type="date" className="campo" value={termino} min={inicio || objetivo.fecha_inicio} max={objetivo.fecha_termino} onChange={(e) => (setTermino(e.target.value), setError(null))} />
+            </div>
           </div>
-          <div>
-            <label htmlFor="sub-termino" className="etiqueta">Término</label>
-            <input id="sub-termino" type="date" className="campo" value={termino} min={inicio || objetivo.fecha_inicio} max={objetivo.fecha_termino} onChange={(e) => (setTermino(e.target.value), setError(null))} />
-          </div>
-        </div>
-        <p className="text-xs text-tinta-2">Solo se aceptan fechas dentro del objetivo: {rango(objetivo)}.</p>
+        )}
+        <p className="text-xs text-tinta-2">
+          {igualObjetivo
+            ? `${rango(objetivo)}. Si cambian las fechas del objetivo, las de la subtarea también.`
+            : `Solo se aceptan fechas dentro del objetivo: ${rango(objetivo)}.`}
+        </p>
         {error && (
           <p role="alert" className="rounded-2xl bg-error-fondo px-4 py-2.5 text-sm text-error-tinta">
             {error}

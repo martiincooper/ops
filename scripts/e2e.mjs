@@ -884,6 +884,24 @@ async function main() {
     assert.equal((await admin.pedir(sub, { metodo: "DELETE" })).status, 404);
     assert.equal((await admin.pedir(q(`/api/admin/objetivos/${oid}`, A), { metodo: "DELETE" })).status, 200);
   });
+  await prueba("subtarea del admin para varias personas con las mismas fechas del objetivo; sigue al objetivo si cambia", async () => {
+    const eq = (await admin.pedir(q("/api/admin/objetivos", A, "&alcance=todos"))).datos.equipo;
+    const ids = ["Ana", "Beto"].map((n) => eq.find((p) => p.nombre.startsWith(n)).id);
+    const obj = { nombre: "Compartido", fecha_inicio: "2026-11-23", fecha_termino: "2026-12-18", personas: ids };
+    const oid = (await admin.pedir(q("/api/admin/objetivos", A), { metodo: "POST", json: obj })).datos.id;
+    const url = q(`/api/admin/objetivos/${oid}/subtareas`, A);
+    const post = (json) => admin.pedir(url, { metodo: "POST", json });
+    assert.equal((await post({ nombre: "Probar", usuario_ids: [], fechas_objetivo: true })).status, 400);
+    assert.equal((await post({ nombre: "Probar", usuario_ids: ids })).status, 400); // sin fechas ni la opción
+    const c = await post({ nombre: "Probar", usuario_ids: ids, fechas_objetivo: true });
+    assert.equal(c.status, 201, JSON.stringify(c.datos));
+    assert.equal(c.datos.ids.length, 2);
+    const fechas = async (p) => (await p.cliente.pedir("/api/objetivos")).datos.objetivos.find((o) => o.id === oid).subtareas.map((s) => [s.nombre, s.fecha_inicio, s.fecha_termino]);
+    for (const p of [ana, beto]) assert.deepEqual(await fechas(p), [["Probar", "2026-11-23", "2026-12-18"]]);
+    assert.equal((await admin.pedir(q(`/api/admin/objetivos/${oid}`, A), { metodo: "PUT", json: { ...obj, fecha_termino: "2026-12-11" } })).status, 200);
+    for (const p of [ana, beto]) assert.deepEqual(await fechas(p), [["Probar", "2026-11-23", "2026-12-11"]]);
+    assert.equal((await admin.pedir(q(`/api/admin/objetivos/${oid}`, A), { metodo: "DELETE" })).status, 200);
+  });
   await prueba("«Mis objetivos»: cada persona ve solo lo suyo; crea, edita y borra subtareas propias; reglas → 400; ajeno → 404", async () => {
     const eq = (await admin.pedir(q("/api/admin/objetivos", A, "&alcance=todos"))).datos.equipo;
     const idDe = (n) => eq.find((p) => p.nombre.startsWith(n)).id;

@@ -147,7 +147,7 @@ export function cambiarObjetivo(db: DB, id: string, e: EntradaObjetivo, ahora: s
   const { nombre, personas } = validar(db, e);
   db.transaction(() => {
     const fuera = db
-      .prepare("SELECT 1 FROM subtareas WHERE objetivo_id = ? AND (fecha_inicio < ? OR fecha_termino > ?) LIMIT 1")
+      .prepare("SELECT 1 FROM subtareas WHERE objetivo_id = ? AND fechas_objetivo = 0 AND (fecha_inicio < ? OR fecha_termino > ?) LIMIT 1")
       .get(id, e.fecha_inicio, e.fecha_termino);
     if (fuera) throw new ErrorGantt(400, "Hay subtareas fuera de las fechas nuevas");
     const nuevas = new Set(personas);
@@ -162,6 +162,9 @@ export function cambiarObjetivo(db: DB, id: string, e: EntradaObjetivo, ahora: s
     if (conSubtareas) throw new ErrorGantt(400, `${conSubtareas.nombre} tiene subtareas en este objetivo: elimínalas primero`);
     db.prepare("UPDATE objetivos SET nombre = ?, fecha_inicio = ?, fecha_termino = ?, editado_en = ? WHERE id = ?").run(
       nombre, e.fecha_inicio, e.fecha_termino, ahora, id,
+    );
+    db.prepare("UPDATE subtareas SET fecha_inicio = ?, fecha_termino = ? WHERE objetivo_id = ? AND fechas_objetivo = 1").run(
+      e.fecha_inicio, e.fecha_termino, id,
     );
     const del = db.prepare("DELETE FROM objetivo_personas WHERE objetivo_id = ? AND usuario_id = ?");
     for (const q of quitadas) del.run(id, q.usuario_id);
@@ -304,6 +307,8 @@ export interface EstadoSubtarea {
   bloqueo_en: string | null;
   creado_por_nombre: string;
   de_jefatura: number;
+  /** 1: usa las fechas del objetivo y las sigue cuando cambian. */
+  fechas_objetivo: number;
   /** El hilo de notas; al restaurar cada mensaje recibe un id nuevo. */
   mensajes: Omit<MensajeSubtarea, "id">[];
 }
@@ -314,7 +319,7 @@ export interface SubtareaBorrada extends EstadoSubtarea, EntradaSubtarea {
   usuario_id: string;
 }
 
-const COLUMNAS_ESTADO = ["hecha_en", "hecha_por_nombre", "bloqueo", "bloqueo_en", "de_jefatura"] as const;
+const COLUMNAS_ESTADO = ["hecha_en", "hecha_por_nombre", "bloqueo", "bloqueo_en", "de_jefatura", "fechas_objetivo"] as const;
 
 /** Devuelve la fila a su estado anterior (hecha, bloqueo, hilo de notas) tras crearla de nuevo. */
 function aplicarEstado(db: DB, id: string, r: Partial<EstadoSubtarea>): void {
@@ -331,7 +336,7 @@ function aplicarEstado(db: DB, id: string, r: Partial<EstadoSubtarea>): void {
 function leerBorrada(db: DB, id: string, usuarioId?: string): SubtareaBorrada | undefined {
   const fila = db
     .prepare(
-      `SELECT id, objetivo_id, usuario_id, nombre, fecha_inicio, fecha_termino, hecha_en, hecha_por_nombre, bloqueo, bloqueo_en, creado_por_nombre, de_jefatura
+      `SELECT id, objetivo_id, usuario_id, nombre, fecha_inicio, fecha_termino, hecha_en, hecha_por_nombre, bloqueo, bloqueo_en, creado_por_nombre, de_jefatura, fechas_objetivo
        FROM subtareas WHERE id = ?${usuarioId === undefined ? "" : " AND usuario_id = ?"}`,
     )
     .get(...(usuarioId === undefined ? [id] : [id, usuarioId])) as Omit<SubtareaBorrada, "mensajes"> | undefined;
@@ -379,6 +384,11 @@ export interface EntradaSubtarea {
   nombre: string;
   fecha_inicio: string;
   fecha_termino: string;
+}
+
+/** Con «mismas fechas del objetivo» mandan las fechas vigentes del objetivo, no las recibidas. */
+function conFechasDelObjetivo(e: EntradaSubtarea, objetivo: { fecha_inicio: string; fecha_termino: string }, igual: boolean): EntradaSubtarea {
+  return igual ? { nombre: e.nombre, fecha_inicio: objetivo.fecha_inicio, fecha_termino: objetivo.fecha_termino } : e;
 }
 
 /** Una subtarea nunca existe sin nombre (1–120), inicio y término, y cae dentro de las fechas del objetivo. */
@@ -521,10 +531,11 @@ export function crearSubtarea(
   db: DB,
   objetivoId: string,
   persona: { id: string; nombre: string },
-  e: EntradaSubtarea,
+  entrada: EntradaSubtarea,
   restaurar?: Partial<EstadoSubtarea>,
 ): string {
   const o = asignacion(db, objetivoId, persona.id);
+  const e = conFechasDelObjetivo(entrada, o, restaurar?.fechas_objetivo === 1);
   const nombre = validarSubtarea(e, o);
   const id = randomUUID();
   db.prepare(
@@ -543,7 +554,12 @@ function subtareaPropia(db: DB, id: string, usuarioId: string): string {
 export function cambiarSubtarea(db: DB, id: string, usuarioId: string, e: EntradaSubtarea): void {
   const o = asignacion(db, subtareaPropia(db, id, usuarioId), usuarioId);
   const nombre = validarSubtarea(e, o);
-  db.prepare("UPDATE subtareas SET nombre = ?, fecha_inicio = ?, fecha_termino = ? WHERE id = ?").run(nombre, e.fecha_inicio, e.fecha_termino, id);
+  // Al elegir otras fechas la subtarea deja de seguir las del objetivo; cambiar solo el nombre no la suelta.
+  db.prepare(
+    `UPDATE subtareas SET nombre = @nombre, fecha_inicio = @inicio, fecha_termino = @termino,
+            fechas_objetivo = CASE WHEN fecha_inicio = @inicio AND fecha_termino = @termino THEN fechas_objetivo ELSE 0 END
+     WHERE id = @id`,
+  ).run({ nombre, inicio: e.fecha_inicio, termino: e.fecha_termino, id });
 }
 
 /** Borra una subtarea propia y devuelve la fila borrada, para poder deshacer. */
@@ -684,19 +700,41 @@ export function cargaMisObjetivos(db: DB, usuarioId: string) {
 
 // ───────────────────────────── Subtareas desde el admin ─────────────────────────────
 
-/** Agrega una subtarea para una persona del objetivo. Si su fase estaba cerrada, vuelve a `curso`. */
+/**
+ * Agrega la misma subtarea a varias personas del objetivo: cada una recibe la suya, con su propio avance, bloqueo e hilo
+ * de notas. Todas o ninguna. Devuelve los ids en el orden de `usuarioIds`.
+ */
+export function crearSubtareasAdmin(
+  db: DB,
+  objetivoId: string,
+  usuarioIds: string[],
+  e: EntradaSubtarea,
+  admin: { nombre: string },
+  opciones: { fechasObjetivo?: boolean; restaurar?: Partial<EstadoSubtarea> } = {},
+): string[] {
+  return db.transaction(() =>
+    usuarioIds.map((u) => crearSubtareaAdmin(db, objetivoId, u, e, admin, opciones.restaurar, opciones.fechasObjetivo)),
+  )();
+}
+
+/**
+ * Agrega una subtarea para una persona del objetivo. Si su fase estaba cerrada, vuelve a `curso`. Con `fechasObjetivo`
+ * usa las fechas del objetivo y las sigue cuando cambian.
+ */
 export function crearSubtareaAdmin(
   db: DB,
   objetivoId: string,
   usuarioId: string,
-  e: EntradaSubtarea,
+  entrada: EntradaSubtarea,
   admin: { nombre: string },
   restaurar?: Partial<EstadoSubtarea>,
+  fechasObjetivo = restaurar?.fechas_objetivo === 1,
 ): string {
   const o = db.prepare("SELECT fecha_inicio, fecha_termino FROM objetivos WHERE id = ?").get(objetivoId) as
     | { fecha_inicio: string; fecha_termino: string }
     | undefined;
   if (!o) throw new ErrorGantt(404, "Objetivo no encontrado");
+  const e = conFechasDelObjetivo(entrada, o, fechasObjetivo);
   const nombre = validarSubtarea(e, o);
   const op = db.prepare("SELECT fase FROM objetivo_personas WHERE objetivo_id = ? AND usuario_id = ?").get(objetivoId, usuarioId) as
     | { fase: string }
@@ -705,8 +743,8 @@ export function crearSubtareaAdmin(
   const id = randomUUID();
   db.transaction(() => {
     db.prepare(
-      "INSERT INTO subtareas (id, objetivo_id, usuario_id, nombre, fecha_inicio, fecha_termino, creado_por_nombre, de_jefatura) VALUES (?, ?, ?, ?, ?, ?, ?, 1)",
-    ).run(id, objetivoId, usuarioId, nombre, e.fecha_inicio, e.fecha_termino, restaurar?.creado_por_nombre ?? admin.nombre);
+      "INSERT INTO subtareas (id, objetivo_id, usuario_id, nombre, fecha_inicio, fecha_termino, creado_por_nombre, de_jefatura, fechas_objetivo) VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?)",
+    ).run(id, objetivoId, usuarioId, nombre, e.fecha_inicio, e.fecha_termino, restaurar?.creado_por_nombre ?? admin.nombre, fechasObjetivo ? 1 : 0);
     // Deshacer devuelve la fila como estaba: no reabre un objetivo que se cerró con ella.
     if (restaurar) aplicarEstado(db, id, restaurar);
     else reabrirSiCerrado(db, objetivoId, usuarioId);
