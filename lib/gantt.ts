@@ -236,6 +236,8 @@ export interface SubtareaAdmin {
   /** Hilo de notas: la jefatura escribe y la persona responde; del más antiguo al más reciente. */
   mensajes: MensajeSubtarea[];
   de_jefatura: boolean;
+  /** «Informe Objetivo»: lo agrega la aplicación; no se edita ni se elimina. */
+  informe: boolean;
   fase: "plan" | "curso" | "cerrado";
 }
 
@@ -271,24 +273,25 @@ function mensajesPorSubtarea(db: DB, filtro: string, ...params: unknown[]): Map<
 function leerSubtareasAdmin(db: DB, hoy: string): Map<string, SubtareaAdmin[]> {
   const filas = db
     .prepare(
-      `SELECT s.id, s.objetivo_id, s.usuario_id, s.nombre, s.fecha_inicio, s.fecha_termino, s.hecha_en, s.bloqueo, s.de_jefatura, op.fase
+      `SELECT s.id, s.objetivo_id, s.usuario_id, s.nombre, s.fecha_inicio, s.fecha_termino, s.hecha_en, s.bloqueo, s.de_jefatura, s.informe, op.fase
        FROM subtareas s JOIN objetivo_personas op ON op.objetivo_id = s.objetivo_id AND op.usuario_id = s.usuario_id
-       ORDER BY s.fecha_inicio, s.fecha_termino, s.creado_en, s.id`,
+       ORDER BY s.informe, s.fecha_inicio, s.fecha_termino, s.creado_en, s.id`,
     )
-    .all() as (Omit<SubtareaAdmin, "hecha" | "atraso_dias" | "de_jefatura" | "mensajes"> & { objetivo_id: string; de_jefatura: number })[];
+    .all() as (Omit<SubtareaAdmin, "hecha" | "atraso_dias" | "de_jefatura" | "informe" | "mensajes"> & { objetivo_id: string; de_jefatura: number; informe: number })[];
   const hilos = mensajesPorSubtarea(db, "1");
   const tarde = filas.filter((s) => s.hecha_en === null && s.fecha_termino < hoy);
   const feriados = new Set(
     tarde.length ? feriadosEntre(db, tarde.reduce((m, s) => (s.fecha_termino < m ? s.fecha_termino : m), hoy), hoy).map((f) => f.fecha) : [],
   );
   const por = new Map<string, SubtareaAdmin[]>();
-  for (const { objetivo_id, de_jefatura, ...s } of filas) {
+  for (const { objetivo_id, de_jefatura, informe, ...s } of filas) {
     const fila: SubtareaAdmin = {
       ...s,
       hecha: s.hecha_en !== null,
       atraso_dias: s.hecha_en === null && s.fecha_termino < hoy ? diasHabilesEntre(s.fecha_termino, hoy, feriados) : 0,
       mensajes: hilos.get(s.id) ?? [],
       de_jefatura: de_jefatura === 1,
+      informe: informe === 1,
     };
     const l = por.get(objetivo_id);
     if (l) l.push(fila);
@@ -414,6 +417,8 @@ export interface SubtareaPersona {
   mensajes: MensajeSubtarea[];
   de_jefatura: boolean;
   creado_por_nombre: string;
+  /** «Informe Objetivo»: lo agrega la aplicación; no se edita ni se elimina. */
+  informe: boolean;
 }
 
 export interface ObjetivoPersona {
@@ -447,14 +452,14 @@ export function objetivosDePersona(db: DB, usuarioId: string, ahora: string): Ob
     .all(usuarioId, limite) as Omit<ObjetivoPersona, "subtareas" | "anterior_pendiente" | "compartido_con">[];
   const subs = db
     .prepare(
-      `SELECT id, objetivo_id, nombre, fecha_inicio, fecha_termino, hecha_en, bloqueo, de_jefatura, creado_por_nombre
-       FROM subtareas WHERE usuario_id = ? ORDER BY fecha_inicio, fecha_termino, creado_en, id`,
+      `SELECT id, objetivo_id, nombre, fecha_inicio, fecha_termino, hecha_en, bloqueo, de_jefatura, creado_por_nombre, informe
+       FROM subtareas WHERE usuario_id = ? ORDER BY informe, fecha_inicio, fecha_termino, creado_en, id`,
     )
-    .all(usuarioId) as (Omit<SubtareaPersona, "hecha" | "de_jefatura" | "mensajes"> & { objetivo_id: string; hecha_en: string | null; de_jefatura: number })[];
+    .all(usuarioId) as (Omit<SubtareaPersona, "hecha" | "de_jefatura" | "informe" | "mensajes"> & { objetivo_id: string; hecha_en: string | null; de_jefatura: number; informe: number })[];
   const hilos = mensajesPorSubtarea(db, "s.usuario_id = ?", usuarioId);
   const porObjetivo = new Map<string, SubtareaPersona[]>();
-  for (const { objetivo_id, hecha_en, de_jefatura, ...s } of subs) {
-    const fila = { ...s, hecha: hecha_en !== null, de_jefatura: de_jefatura === 1, mensajes: hilos.get(s.id) ?? [] };
+  for (const { objetivo_id, hecha_en, de_jefatura, informe, ...s } of subs) {
+    const fila = { ...s, hecha: hecha_en !== null, de_jefatura: de_jefatura === 1, informe: informe === 1, mensajes: hilos.get(s.id) ?? [] };
     const l = porObjetivo.get(objetivo_id);
     if (l) l.push(fila);
     else porObjetivo.set(objetivo_id, [fila]);
@@ -527,6 +532,33 @@ function asignacion(db: DB, objetivoId: string, usuarioId: string) {
   return o;
 }
 
+export const NOMBRE_INFORME = "Informe Objetivo";
+
+/**
+ * Cada persona con subtareas en un objetivo tiene además su «Informe Objetivo», con las fechas del objetivo: se agrega con
+ * la primera subtarea y se va con la última. Con la fase cerrada no se agrega. Se llama tras crear, borrar o reabrir.
+ */
+function sincronizarInforme(db: DB, objetivoId: string, usuarioId: string): void {
+  const c = db
+    .prepare("SELECT COUNT(*) AS total, COALESCE(SUM(informe), 0) AS informes FROM subtareas WHERE objetivo_id = ? AND usuario_id = ?")
+    .get(objetivoId, usuarioId) as { total: number; informes: number };
+  if (c.total === c.informes) {
+    db.prepare("DELETE FROM subtareas WHERE objetivo_id = ? AND usuario_id = ? AND informe = 1").run(objetivoId, usuarioId);
+  } else if (c.informes === 0) {
+    db.prepare(
+      `INSERT INTO subtareas (id, objetivo_id, usuario_id, nombre, fecha_inicio, fecha_termino, creado_por_nombre, fechas_objetivo, informe)
+       SELECT ?, o.id, op.usuario_id, ?, o.fecha_inicio, o.fecha_termino, 'Aether Ops', 1, 1
+       FROM objetivo_personas op JOIN objetivos o ON o.id = op.objetivo_id
+       WHERE op.objetivo_id = ? AND op.usuario_id = ? AND op.fase <> 'cerrado'`,
+    ).run(randomUUID(), NOMBRE_INFORME, objetivoId, usuarioId);
+  }
+}
+
+function exigirNoInforme(db: DB, id: string): void {
+  if (db.prepare("SELECT 1 FROM subtareas WHERE id = ? AND informe = 1").get(id))
+    throw new ErrorGantt(409, "El Informe Objetivo es obligatorio: no se edita ni se elimina");
+}
+
 export function crearSubtarea(
   db: DB,
   objetivoId: string,
@@ -538,10 +570,13 @@ export function crearSubtarea(
   const e = conFechasDelObjetivo(entrada, o, restaurar?.fechas_objetivo === 1);
   const nombre = validarSubtarea(e, o);
   const id = randomUUID();
-  db.prepare(
-    "INSERT INTO subtareas (id, objetivo_id, usuario_id, nombre, fecha_inicio, fecha_termino, creado_por_nombre, de_jefatura) VALUES (?, ?, ?, ?, ?, ?, ?, 0)",
-  ).run(id, objetivoId, persona.id, nombre, e.fecha_inicio, e.fecha_termino, restaurar?.creado_por_nombre ?? persona.nombre);
-  if (restaurar) aplicarEstado(db, id, restaurar);
+  db.transaction(() => {
+    db.prepare(
+      "INSERT INTO subtareas (id, objetivo_id, usuario_id, nombre, fecha_inicio, fecha_termino, creado_por_nombre, de_jefatura) VALUES (?, ?, ?, ?, ?, ?, ?, 0)",
+    ).run(id, objetivoId, persona.id, nombre, e.fecha_inicio, e.fecha_termino, restaurar?.creado_por_nombre ?? persona.nombre);
+    if (restaurar) aplicarEstado(db, id, restaurar);
+    sincronizarInforme(db, objetivoId, persona.id);
+  })();
   return id;
 }
 
@@ -553,6 +588,7 @@ function subtareaPropia(db: DB, id: string, usuarioId: string): string {
 
 export function cambiarSubtarea(db: DB, id: string, usuarioId: string, e: EntradaSubtarea): void {
   const o = asignacion(db, subtareaPropia(db, id, usuarioId), usuarioId);
+  exigirNoInforme(db, id);
   const nombre = validarSubtarea(e, o);
   // Al elegir otras fechas la subtarea deja de seguir las del objetivo; cambiar solo el nombre no la suelta.
   db.prepare(
@@ -562,11 +598,19 @@ export function cambiarSubtarea(db: DB, id: string, usuarioId: string, e: Entrad
   ).run({ nombre, inicio: e.fecha_inicio, termino: e.fecha_termino, id });
 }
 
+function quitarSubtarea(db: DB, fila: SubtareaBorrada): void {
+  db.transaction(() => {
+    db.prepare("DELETE FROM subtareas WHERE id = ?").run(fila.id);
+    sincronizarInforme(db, fila.objetivo_id, fila.usuario_id);
+  })();
+}
+
 /** Borra una subtarea propia y devuelve la fila borrada, para poder deshacer. */
 export function borrarSubtarea(db: DB, id: string, usuarioId: string): SubtareaBorrada {
   asignacion(db, subtareaPropia(db, id, usuarioId), usuarioId);
+  exigirNoInforme(db, id);
   const fila = leerBorrada(db, id, usuarioId)!;
-  db.prepare("DELETE FROM subtareas WHERE id = ?").run(id);
+  quitarSubtarea(db, fila);
   return fila;
 }
 
@@ -695,7 +739,9 @@ export function cargaMisObjetivos(db: DB, usuarioId: string) {
       )
     : [];
   const hoy = hoyLocal();
-  return { hoy, color: colorDeUsuario(db, usuarioId), feriados, objetivos, resumen: resumenObjetivos(objetivos, hoy) };
+  // Proyecto de Overleaf que cada persona copia para su informe. Va por entorno y no en el código: el repositorio es público.
+  const plantilla_informe = process.env.INFORME_PLANTILLA_URL?.trim() || null;
+  return { hoy, color: colorDeUsuario(db, usuarioId), feriados, objetivos, resumen: resumenObjetivos(objetivos, hoy), plantilla_informe };
 }
 
 // ───────────────────────────── Subtareas desde el admin ─────────────────────────────
@@ -748,6 +794,7 @@ export function crearSubtareaAdmin(
     // Deshacer devuelve la fila como estaba: no reabre un objetivo que se cerró con ella.
     if (restaurar) aplicarEstado(db, id, restaurar);
     else reabrirSiCerrado(db, objetivoId, usuarioId);
+    sincronizarInforme(db, objetivoId, usuarioId);
   })();
   return id;
 }
@@ -781,6 +828,7 @@ export function cambiarSubtareaAdmin(db: DB, id: string, c: CambioSubtareaAdmin,
     } else if (c.hecha === false) {
       db.prepare("UPDATE subtareas SET hecha_en = NULL, hecha_por_nombre = NULL WHERE id = ?").run(id);
       reabrirSiCerrado(db, s.objetivo_id, s.usuario_id);
+      sincronizarInforme(db, s.objetivo_id, s.usuario_id);
     }
   })();
 }
@@ -789,7 +837,8 @@ export function cambiarSubtareaAdmin(db: DB, id: string, c: CambioSubtareaAdmin,
 export function borrarSubtareaAdmin(db: DB, id: string): SubtareaBorrada {
   const fila = leerBorrada(db, id);
   if (!fila) throw new ErrorGantt(404, "Subtarea no encontrada");
-  db.prepare("DELETE FROM subtareas WHERE id = ?").run(id);
+  exigirNoInforme(db, id);
+  quitarSubtarea(db, fila);
   return fila;
 }
 

@@ -719,4 +719,16 @@ export const MIGRACIONES_EMPRESA: string[] = [
   `
   ALTER TABLE subtareas ADD COLUMN fechas_objetivo INTEGER NOT NULL DEFAULT 0 CHECK (fechas_objetivo IN (0, 1));
   `,
+
+  // v21 — informe = 1: el «Informe Objetivo» que redacta cada persona con subtareas en un objetivo. Lo crea y lo quita la
+  //       aplicación (lib/gantt, sincronizarInforme); aquí se agrega a quienes ya tienen subtareas y no han cerrado.
+  `
+  ALTER TABLE subtareas ADD COLUMN informe INTEGER NOT NULL DEFAULT 0 CHECK (informe IN (0, 1));
+  CREATE UNIQUE INDEX ux_subtareas_informe ON subtareas (objetivo_id, usuario_id) WHERE informe = 1;
+  INSERT INTO subtareas (id, objetivo_id, usuario_id, nombre, fecha_inicio, fecha_termino, creado_por_nombre, fechas_objetivo, informe)
+    SELECT lower(hex(randomblob(16))), o.id, op.usuario_id, 'Informe Objetivo', o.fecha_inicio, o.fecha_termino, 'Aether Ops', 1, 1
+    FROM objetivo_personas op JOIN objetivos o ON o.id = op.objetivo_id
+    WHERE op.fase <> 'cerrado'
+      AND EXISTS (SELECT 1 FROM subtareas s WHERE s.objetivo_id = op.objetivo_id AND s.usuario_id = op.usuario_id);
+  `,
 ];

@@ -29,6 +29,8 @@ services:
       # Asiento de entrevista (implement-all-cloud): el asistente de IA que responde en las salas
       INTERVIEW_URL: ${INTERVIEW_URL:-}
       INTERVIEW_TOKEN: ${INTERVIEW_TOKEN:-}
+      # Plantilla de Overleaf del «Informe Objetivo»
+      INFORME_PLANTILLA_URL: ${INFORME_PLANTILLA_URL:-}
 
 volumes:
   aether-data:

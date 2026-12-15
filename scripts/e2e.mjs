@@ -814,14 +814,14 @@ async function main() {
     const m1 = await get(admin, "mios");
     assert.ok(m1.equipo.some((p) => p.id === anaG.id)); // Beto lo supervisan ambos admins desde la prueba anterior
     assert.ok(nombres(m1).includes("Solo Ana G"));
-    assert.deepEqual(m1.objetivos.find((o) => o.nombre === "Ambos G").subtareas.map((s) => s.nombre).sort(), ["De Ana", "De Beto"]);
+    assert.deepEqual(m1.objetivos.find((o) => o.nombre === "Ambos G").subtareas.filter((s) => !s.informe).map((s) => s.nombre).sort(), ["De Ana", "De Beto"]);
         const a1 = m1.equipo.find((p) => p.id === anaG.id);
     assert.ok(a1.total >= 1 && a1.entregadas < a1.total && a1.atrasado && !a1.bloqueo && a1.ausente === null);
     assert.equal(m1.equipo.find((p) => p.id === anaG.id).color, anaG.color);
     assert.ok(m1.kpis.subtareas_atrasadas.nombres.includes(anaG.nombre));
     const m2 = await get(admin2, "mios");
     assert.ok(m2.equipo.some((p) => p.id === betoG.id) && !m2.equipo.some((p) => p.id === anaG.id));
-    assert.deepEqual(m2.objetivos.find((o) => o.nombre === "Ambos G").subtareas.map((s) => s.nombre), ["De Beto"]);
+    assert.deepEqual(m2.objetivos.find((o) => o.nombre === "Ambos G").subtareas.filter((s) => !s.informe).map((s) => s.nombre), ["De Beto"]);
     assert.deepEqual(nombres(m2).filter((n) => n.endsWith(" G")), ["Ambos G", "Solo Beto G"]); // sin «Solo Ana G»
     const t = await get(admin, "todos");
     assert.deepEqual(nombres(t).filter((n) => n.endsWith(" G")), ["Ambos G", "Solo Ana G", "Solo Beto G"]);
@@ -897,9 +897,9 @@ async function main() {
     assert.equal(c.status, 201, JSON.stringify(c.datos));
     assert.equal(c.datos.ids.length, 2);
     const fechas = async (p) => (await p.cliente.pedir("/api/objetivos")).datos.objetivos.find((o) => o.id === oid).subtareas.map((s) => [s.nombre, s.fecha_inicio, s.fecha_termino]);
-    for (const p of [ana, beto]) assert.deepEqual(await fechas(p), [["Probar", "2026-11-23", "2026-12-18"]]);
+    for (const p of [ana, beto]) assert.deepEqual(await fechas(p), [["Probar", "2026-11-23", "2026-12-18"], ["Informe Objetivo", "2026-11-23", "2026-12-18"]]);
     assert.equal((await admin.pedir(q(`/api/admin/objetivos/${oid}`, A), { metodo: "PUT", json: { ...obj, fecha_termino: "2026-12-11" } })).status, 200);
-    for (const p of [ana, beto]) assert.deepEqual(await fechas(p), [["Probar", "2026-11-23", "2026-12-11"]]);
+    for (const p of [ana, beto]) assert.deepEqual(await fechas(p), [["Probar", "2026-11-23", "2026-12-11"], ["Informe Objetivo", "2026-11-23", "2026-12-11"]]);
     assert.equal((await admin.pedir(q(`/api/admin/objetivos/${oid}`, A), { metodo: "DELETE" })).status, 200);
   });
   await prueba("«Mis objetivos»: cada persona ve solo lo suyo; crea, edita y borra subtareas propias; reglas → 400; ajeno → 404", async () => {
@@ -930,7 +930,7 @@ async function main() {
     assert.equal(c.status, 201);
     const sid = c.datos.id;
     const s = (await ana.cliente.pedir("/api/objetivos")).datos.objetivos[0].subtareas;
-    assert.deepEqual(s.map((x) => [x.nombre, x.de_jefatura, x.creado_por_nombre]), [["Cablear", false, "Ana Rojas"]]);
+    assert.deepEqual(s.map((x) => [x.nombre, x.de_jefatura, x.creado_por_nombre]), [["Cablear", false, "Ana Rojas"], ["Informe Objetivo", false, "Aether Ops"]]);
     const put = (cl, json) => cl.pedir(`/api/subtareas/${sid}`, { metodo: "PUT", json });
     assert.equal((await put(beto.cliente, ok)).status, 404);
     assert.equal((await beto.cliente.pedir(`/api/subtareas/${sid}`, { metodo: "DELETE" })).status, 404);
@@ -973,7 +973,7 @@ async function main() {
     let p = await ana.cliente.pedir(`/api/objetivos/${oid}/subtareas`, { metodo: "POST", json: { nombre, fecha_inicio, fecha_termino, restaurar: estado } });
     assert.equal(p.status, 201);
     let despues = await vista();
-    assert.equal(despues.length, 1);
+    assert.deepEqual(despues.map((x) => x.informe), [false, true]);
     assert.notEqual(despues[0].id, id);
     assert.deepEqual(sinId(despues[0]), sinId(antes));
     // Admin
@@ -987,7 +987,7 @@ async function main() {
     p = await admin.pedir(q(`/api/admin/objetivos/${oid}/subtareas`, A), { metodo: "POST", json: { usuario_id: uid, nombre: n2, fecha_inicio: f1, fecha_termino: f2, restaurar: estado2 } });
     assert.equal(p.status, 201);
     despues = await vista();
-    assert.equal(despues.length, 1);
+    assert.deepEqual(despues.map((x) => x.informe), [false, true]);
     assert.deepEqual(sinId(despues[0]), sinId(antes));
     assert.equal((await admin.pedir(q(`/api/admin/objetivos/${oid}`, A), { metodo: "DELETE" })).status, 200);
   });
@@ -1015,11 +1015,11 @@ async function main() {
     assert.equal((await beto.cliente.pedir(`/api/subtareas/${a}`, { metodo: "PATCH", json: { hecha: true } })).status, 404);
     assert.equal((await cerrar(oid)).status, 409);
     let o = (await mis()).objetivos.find((x) => x.id === oid);
-    assert.deepEqual(o.anterior_pendiente, { nombre: "Antes", faltan: 1 });
+    assert.deepEqual(o.anterior_pendiente, { nombre: "Antes", faltan: 2 });
     const r = await comenzar(oid);
     assert.equal(r.status, 200);
     assert.equal(r.datos.objetivos.find((x) => x.id === oid).fase, "curso");
-    assert.deepEqual((await mis()).resumen.desglose, [{ nombre: "Ciclo completo", pendientes: 2 }]);
+    assert.deepEqual((await mis()).resumen.desglose, [{ nombre: "Ciclo completo", pendientes: 3 }]);
     // bloqueo («No puedo avanzar»): solo el dueño; el admin lo ve; se quita al resolverlo
     const bloq = (cl, id, bloqueo) => cl.pedir(`/api/subtareas/${id}`, { metodo: "PATCH", json: { bloqueo } });
     const adminSub = async (id) => (await admin.pedir(q("/api/admin/objetivos", A) + "&desde=2026-11-23")).datos.objetivos.find((x) => x.id === oid).subtareas.find((x) => x.id === id);
@@ -1036,12 +1036,20 @@ async function main() {
     assert.equal((await adminSub(a)).bloqueo, null); // marcarla hecha lo quita
     assert.equal((await bloq(ana.cliente, a, "x")).status, 409); // hecha
     const rs = (await mis()).resumen;
-    assert.deepEqual([rs.pendientes, rs.listas, rs.total, rs.pct], [1, 1, 2, 50]);
+    assert.deepEqual([rs.pendientes, rs.listas, rs.total, rs.pct], [2, 1, 3, 33]);
     assert.equal((await cerrar(oid)).status, 409);
     assert.equal((await patch(b, true)).status, 200);
     assert.equal((await mis()).objetivos.find((x) => x.id === oid).fase, "curso");
     assert.equal((await patch(b, false)).status, 200);
     assert.equal((await patch(b, true)).status, 200);
+    // Informe Objetivo: obligatorio para cerrar, no se edita ni se elimina; la plantilla viene del entorno
+    const informe = (await mis()).objetivos.find((x) => x.id === oid).subtareas.find((x) => x.informe).id;
+    assert.match((await mis()).plantilla_informe, /^https:\/\//);
+    assert.equal((await cerrar(oid)).status, 409);
+    assert.equal((await ana.cliente.pedir(`/api/subtareas/${informe}`, { metodo: "DELETE" })).status, 409);
+    assert.equal((await ana.cliente.pedir(`/api/subtareas/${informe}`, { metodo: "PUT", json: { nombre: "Otro", fecha_inicio: "2026-12-02", fecha_termino: "2026-12-04" } })).status, 409);
+    assert.equal((await admin.pedir(q(`/api/admin/subtareas/${informe}`, A), { metodo: "DELETE" })).status, 409);
+    assert.equal((await patch(informe, true)).status, 200);
     const c = await cerrar(oid);
     assert.equal(c.status, 200);
     o = c.datos.objetivos.find((x) => x.id === oid);
@@ -1050,7 +1058,7 @@ async function main() {
     assert.equal((await bloq(ana.cliente, b, "x")).status, 409); // cerrado
     assert.equal((await sub(oid, "Tarde", "2026-12-02", "2026-12-04")).status, 409);
     const ad = (await admin.pedir(q("/api/admin/objetivos", A, "&alcance=todos") + "&desde=2026-11-23")).datos.objetivos.find((x) => x.id === oid);
-    assert.deepEqual(ad.subtareas.map((x) => [x.nombre, x.hecha]), [["Uno", true], ["Dos", true]]);
+    assert.deepEqual(ad.subtareas.map((x) => [x.nombre, x.hecha]), [["Uno", true], ["Dos", true], ["Informe Objetivo", true]]);
     for (const id of [antes, oid, futuro]) assert.equal((await admin.pedir(q(`/api/admin/objetivos/${id}`, A), { metodo: "DELETE" })).status, 200);
   });
   await prueba("gerencia ve los hitos de su empresa en /api/exec, en orden cronológico y sin los de la otra", async () => {
@@ -1228,18 +1236,18 @@ async function main() {
     assert.equal((await admin.pedir(q(`/api/admin/objetivos/${obj}/subtareas`, A), { metodo: "POST", json: { nombre: "Subtarea heredable", usuario_id: mia.id, fecha_inicio: "2026-11-24", fecha_termino: "2026-11-25" } })).status, 201);
     assert.equal((await mia.cliente.pedir("/api/gastos", { metodo: "POST", json: { proyecto_ids: [pA], item: "Cable", monto_clp: 5000 } })).status, 201);
     const fila = (await admin.pedir(q("/api/admin/usuarios", A))).datos.usuarios.find((x) => x.id === mia.id);
-    assert.deepEqual([fila.objetivos, fila.subtareas, fila.compras], [1, 1, 1]);
+    assert.deepEqual([fila.objetivos, fila.subtareas, fila.compras], [1, 2, 1]);
     const r = await admin.pedir(q(`/api/admin/usuarios/${mia.id}`, A, `&asignar_a=${adminId}`), { metodo: "DELETE" });
     assert.equal(r.status, 200, JSON.stringify(r.datos));
-    assert.deepEqual([r.datos.objetivos, r.datos.subtareas, r.datos.compras], [1, 1, 1]);
+    assert.deepEqual([r.datos.objetivos, r.datos.subtareas, r.datos.compras], [1, 2, 1]);
     const carta = (await admin.pedir(q("/api/admin/objetivos", A, "&alcance=todos"))).datos;
     const o = carta.objetivos.find((x) => x.id === obj);
     assert.equal(o.personas.length, 1);
-    assert.equal(o.subtareas.length, 1);
+    assert.equal(o.subtareas.length, 2); // la suya y su informe
     assert.equal(o.subtareas[0].usuario_id, o.personas[0]);
     const persona = carta.equipo.find((p) => p.id === o.personas[0]);
     assert.ok(persona && persona.nombre.includes(r.datos.asignado_a), JSON.stringify(carta.equipo));
-    assert.equal(persona.total, 1);
+    assert.equal(persona.total, 2);
   });
 
   await prueba("eliminar proyecto: borra lo exclusivo, reparte lo compartido", async () => {
