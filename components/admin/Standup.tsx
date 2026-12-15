@@ -54,6 +54,7 @@ interface Subtarea {
   bloqueo: string | null;
   mensajes: MensajeSubtarea[];
   de_jefatura: boolean;
+  informe: boolean;
   fase: "plan" | "curso" | "cerrado";
 }
 
@@ -823,14 +824,16 @@ function FilaSubtarea({
                   {error}
                 </p>
               )}
-              <button
-                type="button"
-                disabled={ocupado}
-                onClick={() => llamar(async () => onBorrada((await api<{ subtarea: SubtareaBorrada }>(url, { method: "DELETE" })).subtarea))}
-                className="ml-auto inline-flex min-h-11 items-center gap-1.5 rounded-full px-3 text-sm font-semibold text-error-tinta"
-              >
-                <Trash2 size={16} /> Eliminar subtarea
-              </button>
+              {!x.informe && (
+                <button
+                  type="button"
+                  disabled={ocupado}
+                  onClick={() => llamar(async () => onBorrada((await api<{ subtarea: SubtareaBorrada }>(url, { method: "DELETE" })).subtarea))}
+                  className="ml-auto inline-flex min-h-11 items-center gap-1.5 rounded-full px-3 text-sm font-semibold text-error-tinta"
+                >
+                  <Trash2 size={16} /> Eliminar subtarea
+                </button>
+              )}
             </div>
           </div>
         </Dialogo>

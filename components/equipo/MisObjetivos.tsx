@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, ChevronDown, ListChecks, LoaderCircle, StickyNote, TriangleAlert } from "lucide-react";
+import { Check, ChevronDown, ExternalLink, ListChecks, LoaderCircle, StickyNote, TriangleAlert } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { borradorCambio, borradorCompleto, etiquetaDia, INICIAL_DIA } from "@/lib/calendario";
 import CalendarioRango from "./CalendarioRango";
@@ -18,6 +18,8 @@ interface Datos {
   feriados: { fecha: string; nombre: string }[];
   objetivos: ObjetivoPersona[];
   resumen: ResumenObjetivos;
+  /** Enlace a la plantilla del «Informe Objetivo» en Overleaf; null si no está configurada. */
+  plantilla_informe: string | null;
 }
 
 // Clases completas para que Tailwind las vea.
@@ -485,6 +487,17 @@ function Tarjeta({ o, d, abierta, onAlternar, onRecargar, onBorrada }: { o: Obje
                       </span>
                   </div>
                   <div className="col-start-2 row-start-3">
+                    {s.informe && !s.hecha && (
+                      <div className="mt-1 space-y-2">
+                        <p className="m-0 text-xs text-tinta-2">Redacta qué hiciste en este objetivo. Haz una copia de la plantilla en Overleaf y escribe en tu copia.</p>
+                        {d.plantilla_informe && (
+                          <a href={d.plantilla_informe} target="_blank" rel="noopener noreferrer" className="boton-suave min-h-11">
+                            <ExternalLink size={18} aria-hidden="true" />
+                            Abrir plantilla en Overleaf
+                          </a>
+                        )}
+                      </div>
+                    )}
                     {s.mensajes.length > 0 && (
                       <section aria-label={`Notas de «${s.nombre}»`} className="mt-1 space-y-2 rounded-2xl bg-suave px-3 py-2">
                         <p className="m-0 flex items-center gap-1 text-xs font-semibold text-marca-tinta"><StickyNote size={14} aria-hidden="true" />Notas de tu jefatura</p>
@@ -506,7 +519,8 @@ function Tarjeta({ o, d, abierta, onAlternar, onRecargar, onBorrada }: { o: Obje
                     )}
                   </div>
                   <div className="col-span-2 col-start-1 row-start-4">
-                  {borrador?.id === s.id && (
+                  {borrador?.id === s.id && s.informe && <BloqueoSubtarea id={s.id} bloqueo={s.bloqueo} onRecargar={onRecargar} />}
+                  {borrador?.id === s.id && !s.informe && (
                     <EditorSubtarea key={s.id} o={o} d={d} b={borrador} original={{ id: s.id, nombre: s.nombre, inicio: s.fecha_inicio, fin: s.fecha_termino }} bloqueo={s.bloqueo} onBorrador={setBorrador} onRecargar={onRecargar} onCerrar={() => setBorrador(null)} onBorrada={onBorrada} />
                   )}
                   </div>

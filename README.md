@@ -40,6 +40,10 @@ inferior, **Objetivos** y **Compras**.
   compras y cambio del código de acceso.
 - **Días no disponibles** (ícono de calendario en la cabecera): días completos en que la persona no trabajará,
   para que la jefatura planifique.
+- **Informe Objetivo**: cada persona con subtareas en un objetivo recibe además la subtarea «Informe Objetivo», donde
+  cuenta qué hizo en ese objetivo. Se agrega sola con su primera subtarea, dura lo mismo que el objetivo, no se edita ni
+  se elimina y hay que marcarla lista para cerrar el objetivo. El botón **Abrir plantilla en Overleaf** abre
+  `INFORME_PLANTILLA_URL` para copiar la plantilla.
 
 **Qué ve la jefatura**: en el standup (carta Gantt con objetivos, subtareas e indicadores), **sin horas de comienzo ni
 de término** y sin alertas por días sin registro.
@@ -599,6 +603,7 @@ producción.
 | `TZ_NEGOCIO` | `America/Santiago` | Define qué fecha es "hoy" (una jornada por día) |
 | `COOKIE_SECURE` | `true` en producción | `false` solo para probar por http sin TLS |
 | `TIPO_CAMBIO_USD` | — (dólar observado del día) | Fija el dólar para las compras en US$ (pruebas o sin salida a internet) |
+| `INFORME_PLANTILLA_URL` | — (sin botón) | Plantilla de Overleaf del «Informe Objetivo». Solo por entorno: un enlace de edición deja cambiarla a quien lo tenga |
 | `GITHUB_TOKEN` | — (Issues quedan pendientes) | Token clásico (`repo`) de la cuenta de DataSHEQ, colaboradora de los repositorios de los módulos |
 | `INTERVIEW_URL`, `INTERVIEW_TOKEN` | — (el asistente no responde; los mensajes se guardan y se reintenta) | URL y token (bearer) del asiento de entrevista de implement-all-cloud |
 | `PORTAL_URL` | — (los enlaces a fotos y PDF del Issue quedan relativos) | Dirección pública de ops, sin barra final; los Issues enlazan las fotos y PDF con ella |
@@ -621,7 +626,8 @@ npm run test:logica       # zona horaria, esquema y migraciones, envío, etapas,
 # comenzar/terminar jornada, días no disponibles, varios proyectos, objetivos editables, etapas, pipeline, editar y eliminar proyectos, desactivar y eliminar cuentas, tableros, desglose de costos, estado de pago, historial de compras del equipo, compras en dólares, portal gerencial (69 pruebas)
 docker build -t aether-ops:test .
 docker run -d --name aether-test -p 127.0.0.1:3100:3000 \
-  -e JWT_SECRET=$(openssl rand -hex 32) -e ADMIN_EMAIL=admin@aether-tech.dev -e COOKIE_SECURE=false -e TIPO_CAMBIO_USD=950 aether-ops:test
+  -e JWT_SECRET=$(openssl rand -hex 32) -e ADMIN_EMAIL=admin@aether-tech.dev -e COOKIE_SECURE=false -e TIPO_CAMBIO_USD=950 \
+  -e INFORME_PLANTILLA_URL=https://www.overleaf.com/read/prueba aether-ops:test
 BASE=http://127.0.0.1:3100 ADMIN_EMAIL=admin@aether-tech.dev npm run test:e2e
 docker rm -f aether-test
 ```

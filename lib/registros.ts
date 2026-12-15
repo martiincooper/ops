@@ -49,6 +49,11 @@ function pasarObjetivos(db: DB, usuarioId: string, destino: string): void {
         o.fase, o.comenzado_en, o.objetivo_id, destino,
       );
     }
+    // Un solo «Informe Objetivo» por persona y objetivo: si el destino ya tiene el suyo, se queda con ese.
+    db.prepare(
+      `DELETE FROM subtareas WHERE objetivo_id = @o AND usuario_id = @u AND informe = 1
+         AND EXISTS (SELECT 1 FROM subtareas d WHERE d.objetivo_id = @o AND d.usuario_id = @d AND d.informe = 1)`,
+    ).run({ o: o.objetivo_id, u: usuarioId, d: destino });
     db.prepare("UPDATE subtareas SET usuario_id = ? WHERE objetivo_id = ? AND usuario_id = ?").run(destino, o.objetivo_id, usuarioId);
     db.prepare("DELETE FROM objetivo_personas WHERE objetivo_id = ? AND usuario_id = ?").run(o.objetivo_id, usuarioId);
   }

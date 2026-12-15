@@ -34,7 +34,7 @@ GITHUB_FALSO="http://127.0.0.1:$(cat "$DATOS/puerto-github")"
 ASIENTO_FALSO="http://127.0.0.1:$(cat "$DATOS/puerto-asiento")"
 
 env -i PATH="$PATH" HOME="$HOME" NODE_ENV=production PORT="$PUERTO" HOSTNAME=127.0.0.1 DATA_DIR="$DATOS" \
-  ADMIN_EMAIL="$ADMIN" JWT_SECRET="$(openssl rand -hex 32)" COOKIE_SECURE=false TIPO_CAMBIO_USD=950 GITHUB_TOKEN=token-falso GITHUB_API_URL="$GITHUB_FALSO" \
+  ADMIN_EMAIL="$ADMIN" JWT_SECRET="$(openssl rand -hex 32)" COOKIE_SECURE=false TIPO_CAMBIO_USD=950 INFORME_PLANTILLA_URL=https://www.overleaf.com/read/prueba GITHUB_TOKEN=token-falso GITHUB_API_URL="$GITHUB_FALSO" \
   INTERVIEW_URL="$ASIENTO_FALSO" INTERVIEW_TOKEN="$TOKEN_ASIENTO" \
   node .next/standalone/server.js >"$REGISTRO" 2>&1 &
 PID=$!

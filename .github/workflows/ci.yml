@@ -59,7 +59,7 @@ jobs:
           sleep 1
           docker run -d --name aether -p 127.0.0.1:3100:3000 --add-host=host.docker.internal:host-gateway \
             -e JWT_SECRET="$(openssl rand -hex 32)" -e ADMIN_EMAIL=admin@aether-tech.dev -e COOKIE_SECURE=false \
-            -e TIPO_CAMBIO_USD=950 -e GITHUB_TOKEN=token-falso -e GITHUB_API_URL=http://host.docker.internal:3199 \
+            -e TIPO_CAMBIO_USD=950 -e INFORME_PLANTILLA_URL=https://www.overleaf.com/read/prueba -e GITHUB_TOKEN=token-falso -e GITHUB_API_URL=http://host.docker.internal:3199 \
             -e INTERVIEW_URL=http://host.docker.internal:3198 -e INTERVIEW_TOKEN=token-asiento-falso \
             aether-ops:ci
           for i in $(seq 1 60); do curl -sf http://127.0.0.1:3100/api/health && break; sleep 1; done

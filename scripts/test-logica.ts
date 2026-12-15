@@ -450,7 +450,7 @@ async function main() {
     const s1 = crearSubtarea(g, id, ana, ok);
     crearSubtarea(g, id, beto, { ...ok, nombre: "De Beto" });
     const o = objetivosDePersona(g, "u1", "2026-12-07T12:00:00.000Z");
-    assert.deepEqual(o[0].subtareas.map((s) => [s.nombre, s.de_jefatura, s.creado_por_nombre, s.hecha]), [["Cablear", false, "Ana", false]]);
+    assert.deepEqual(o[0].subtareas.map((s) => [s.nombre, s.de_jefatura, s.creado_por_nombre, s.hecha]), [["Cablear", false, "Ana", false], ["Informe Objetivo", false, "Aether Ops", false]]);
     assert.equal(colorDeUsuario(g, "u2"), "mango");
     assert.equal(cod(() => cambiarSubtarea(g, s1, "u2", ok)), 404); // ajena
     assert.equal(cod(() => borrarSubtarea(g, s1, "u2")), 404);
@@ -494,9 +494,9 @@ async function main() {
     assert.equal(cod(() => comenzarObjetivo(g, o2, "u1", "2026-12-07", t0)), 409);
     assert.match(msg(() => comenzarObjetivo(g, o2, "u1", "2026-12-07", t0)), /^Podrás comenzar el /);
     // anterior pendiente: Uno sin comenzar → todas
-    assert.deepEqual(anteriorPendiente(g, "u1", o2), { nombre: "Uno", faltan: 2 });
+    assert.deepEqual(anteriorPendiente(g, "u1", o2), { nombre: "Uno", faltan: 3 }); // A, B y el informe
     assert.equal(anteriorPendiente(g, "u1", o1), null);
-    assert.deepEqual(objetivosDePersona(g, "u1", t0).map((o) => o.anterior_pendiente), [null, { nombre: "Uno", faltan: 2 }]);
+    assert.deepEqual(objetivosDePersona(g, "u1", t0).map((o) => o.anterior_pendiente), [null, { nombre: "Uno", faltan: 3 }]);
     comenzarObjetivo(g, o1, "u1", "2026-12-07", t0);
     assert.equal(cod(() => comenzarObjetivo(g, o1, "u1", "2026-12-07", t0)), 409);
     // el plan sigue editable en curso
@@ -524,6 +524,9 @@ async function main() {
     assert.deepEqual([sa.hecha, sa.bloqueo], [true, null]);
     assert.equal((g.prepare("SELECT hecha_por_nombre AS n FROM subtareas WHERE id = ?").get(a) as { n: string }).n, "Ana");
     assert.equal(cod(() => bq(a, "x")), 409); // hecha
+    // el informe cuenta como cualquier otra: sin él no se cierra
+    assert.equal(msg(() => cerrarObjetivo(g, o1, "u1", t0)), "Faltan 2 subtareas para cerrar");
+    marcarSubtarea(g, objetivosDePersona(g, "u1", t0)[0].subtareas.find((x) => x.informe)!.id, ana, true, t0);
     assert.deepEqual(anteriorPendiente(g, "u1", o2), { nombre: "Uno", faltan: 1 });
     assert.equal(msg(() => cerrarObjetivo(g, o1, "u1", t0)), "Falta 1 subtarea para cerrar");
     marcarSubtarea(g, a, ana, false, t0);
@@ -566,7 +569,7 @@ async function main() {
     assert.deepEqual(fila, { nombre: "Cablear", de_jefatura: 1, creado_por_nombre: "Adm" });
     // atraso: vencía viernes 04, hoy lunes 07 → 1 día hábil
     const sub = leerObjetivos(g, "2026-12-07")[0].subtareas;
-    assert.deepEqual(sub.map((x) => [x.nombre, x.atraso_dias, x.fase, x.de_jefatura]), [["Cablear", 1, "plan", true], ["Solapada", 1, "plan", true]]);
+    assert.deepEqual(sub.map((x) => [x.nombre, x.atraso_dias, x.fase, x.de_jefatura]), [["Cablear", 1, "plan", true], ["Solapada", 1, "plan", true], ["Informe Objetivo", 0, "plan", false]]);
     // tick: rechazado en plan, ok en curso y limpia el bloqueo
     assert.equal(cod(() => cambiarSubtareaAdmin(g, s1, { hecha: true }, adm, "2026-12-07T10:00:00.000Z")), 409);
     g.prepare("UPDATE objetivo_personas SET fase = 'curso'").run();
@@ -593,7 +596,7 @@ async function main() {
     const base = { nombre: "Piloto", fecha_inicio: "2026-11-23", fecha_termino: "2026-12-20", personas: ["u1", "u2"] };
     const id = crearObjetivo(g, base, adm);
     const sin = { fecha_inicio: "", fecha_termino: "" };
-    const filas = () => g.prepare("SELECT usuario_id, nombre, fecha_inicio, fecha_termino, fechas_objetivo FROM subtareas ORDER BY nombre, usuario_id").all();
+    const filas = () => g.prepare("SELECT usuario_id, nombre, fecha_inicio, fecha_termino, fechas_objetivo FROM subtareas WHERE informe = 0 ORDER BY nombre, usuario_id").all();
     // todas o ninguna: una persona ajena al objetivo no deja filas a medias
     assert.throws(() => crearSubtareasAdmin(g, id, ["u1", "nadie"], { nombre: "A", ...sin }, adm, { fechasObjetivo: true }), ErrorGantt);
     assert.throws(() => crearSubtareasAdmin(g, id, ["u1"], { nombre: "A", ...sin }, adm), ErrorGantt); // sin fechas y sin la opción
@@ -624,6 +627,55 @@ async function main() {
     assert.deepEqual(g.prepare("SELECT fecha_inicio, fecha_termino, fechas_objetivo FROM subtareas WHERE id = ?").get(r), {
       fecha_inicio: "2026-12-01", fecha_termino: "2026-12-11", fechas_objetivo: 1,
     });
+  });
+
+  await prueba("Informe Objetivo: se agrega con la primera subtarea de cada persona, sigue al objetivo, no se edita ni elimina y se va con la última", () => {
+    const g = dbNueva();
+    db2(g);
+    const adm = { id: "a1", nombre: "Adm" };
+    const ana = { id: "u1", nombre: "Ana" };
+    const cod = (f: () => void) => { try { f(); } catch (e) { return e instanceof ErrorGantt ? e.status : -1; } return 0; };
+    const base = { nombre: "Piloto", fecha_inicio: "2026-12-01", fecha_termino: "2026-12-20", personas: ["u1", "u2"] };
+    const id = crearObjetivo(g, base, adm);
+    const informes = () => g.prepare("SELECT id, usuario_id, nombre, fecha_inicio, fecha_termino FROM subtareas WHERE informe = 1 ORDER BY usuario_id").all() as { id: string; usuario_id: string; nombre: string; fecha_inicio: string; fecha_termino: string }[];
+    const ok = { nombre: "Cablear", fecha_inicio: "2026-12-02", fecha_termino: "2026-12-04" };
+    assert.deepEqual(informes(), []); // participar sin subtareas no lo crea
+    const a = crearSubtarea(g, id, ana, ok);
+    const b = crearSubtarea(g, id, ana, { ...ok, nombre: "Probar" });
+    assert.deepEqual(informes().map((i) => [i.usuario_id, i.nombre, i.fecha_inicio, i.fecha_termino]), [["u1", "Informe Objetivo", "2026-12-01", "2026-12-20"]]); // uno solo
+    const [c] = crearSubtareasAdmin(g, id, ["u2"], ok, adm);
+    assert.deepEqual(informes().map((i) => i.usuario_id), ["u1", "u2"]);
+    cambiarObjetivoGantt(g, id, { ...base, fecha_termino: "2026-12-11" }, "x");
+    assert.deepEqual(informes().map((i) => i.fecha_termino), ["2026-12-11", "2026-12-11"]);
+    const inf = informes()[0].id;
+    assert.equal(cod(() => cambiarSubtarea(g, inf, "u1", ok)), 409);
+    assert.equal(cod(() => borrarSubtarea(g, inf, "u1")), 409);
+    assert.equal(cod(() => borrarSubtareaAdmin(g, inf)), 409);
+    borrarSubtarea(g, a, "u1");
+    assert.equal(informes().length, 2);
+    borrarSubtarea(g, b, "u1");
+    borrarSubtareaAdmin(g, c);
+    assert.deepEqual(informes(), []);
+  });
+  await prueba("migración v21: informe para quien ya tiene subtareas y no ha cerrado", () => {
+    const db = new Database(":memory:");
+    db.pragma("foreign_keys = ON");
+    MIGRACIONES_EMPRESA.slice(0, 20).forEach((m) => db.exec(m));
+    const usr = db.prepare("INSERT INTO usuarios (id, nombre, email, rol, color, creado_en) VALUES (?, ?, ?, 'team', 'cielo', '2026-09-01T12:00:00.000Z')");
+    for (const u of ["u1", "u2", "u3"]) usr.run(u, u, `${u}@aether.cl`);
+    db.prepare("INSERT INTO objetivos (id, nombre, fecha_inicio, fecha_termino, creado_por, creado_por_nombre) VALUES ('o1','Piloto','2026-12-01','2026-12-20','a1','Adm')").run();
+    const op = db.prepare("INSERT INTO objetivo_personas (objetivo_id, usuario_id, fase) VALUES ('o1', ?, ?)");
+    op.run("u1", "curso");
+    op.run("u2", "cerrado");
+    op.run("u3", "plan"); // sin subtareas
+    const ins = db.prepare("INSERT INTO subtareas (id, objetivo_id, usuario_id, nombre, fecha_inicio, fecha_termino, creado_por_nombre) VALUES (?, 'o1', ?, 'x', '2026-12-02', '2026-12-04', 'Adm')");
+    ins.run("s1", "u1");
+    ins.run("s2", "u1");
+    ins.run("s3", "u2");
+    db.exec(MIGRACIONES_EMPRESA[20]);
+    assert.deepEqual(db.prepare("SELECT usuario_id, nombre, fecha_inicio, fecha_termino, fechas_objetivo, hecha_en FROM subtareas WHERE informe = 1").all(), [
+      { usuario_id: "u1", nombre: "Informe Objetivo", fecha_inicio: "2026-12-01", fecha_termino: "2026-12-20", fechas_objetivo: 1, hecha_en: null },
+    ]);
   });
 
   await prueba("hilo de notas: la jefatura escribe varias, la persona responde solo en las suyas, orden y «Deshacer» lo conserva", () => {
@@ -1550,11 +1602,12 @@ async function main() {
       const s = crearSubtarea(g, o, ana, { nombre: "x", fecha_inicio: "2026-12-02", fecha_termino: "2026-12-03" });
       comenzarObjetivo(g, o, "u1", "2026-12-02", fin);
       marcarSubtarea(g, s, ana, true, fin);
+      marcarSubtarea(g, objetivosDePersona(g, "u1", fin).find((x) => x.id === o)!.subtareas.find((x) => x.informe)!.id, ana, true, fin);
       cerrarObjetivo(g, o, "u1", fin);
     }
     assert.deepEqual(
       objetivosEntregados(g, "u1").map((o) => [o.nombre, o.subtareas, o.cerrado_en]),
-      [["Dos", 1, "2026-12-05T10:00:00.000Z"], ["Uno", 1, "2026-12-02T10:00:00.000Z"]],
+      [["Dos", 2, "2026-12-05T10:00:00.000Z"], ["Uno", 2, "2026-12-02T10:00:00.000Z"]],
     );
     assert.deepEqual(objetivosEntregados(g, "u2"), []);
   });
@@ -3031,7 +3084,7 @@ async function main() {
     assert.equal(a.cierres.length, 0);
   });
   await prueba("resumenObjetivos (#73): solo objetivos en curso, próxima, atrasadas y desglose", async () => {
-    const sub = (nombre: string, fin: string, hecha: boolean) => ({ id: nombre, nombre, fecha_inicio: "2026-12-01", fecha_termino: fin, hecha, bloqueo: null as string | null, mensajes: [], de_jefatura: false, creado_por_nombre: "x" });
+    const sub = (nombre: string, fin: string, hecha: boolean) => ({ id: nombre, nombre, fecha_inicio: "2026-12-01", fecha_termino: fin, hecha, bloqueo: null as string | null, mensajes: [], de_jefatura: false, creado_por_nombre: "x", informe: false });
     const obj = (nombre: string, fase: "plan" | "curso" | "cerrado", subtareas: ReturnType<typeof sub>[]) =>
       ({ id: nombre, nombre, fecha_inicio: "2026-12-01", fecha_termino: "2026-12-31", fase, comenzado_en: null, cerrado_en: null, subtareas, anterior_pendiente: null, compartido_con: [] });
     const hoy = "2026-12-07";

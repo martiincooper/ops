@@ -247,6 +247,7 @@ every pull request and push to `main`; pushes to `main` also publish the `amd64`
 | `TZ_NEGOCIO` | `America/Santiago` | Defines which date is "today" (one jornada per day) |
 | `COOKIE_SECURE` | `true` in production | `false` only for plain-http testing |
 | `TIPO_CAMBIO_USD` | — (day's observed dollar rate) | Pins the dollar rate for USD purchases (tests, offline servers) |
+| `INFORME_PLANTILLA_URL` | — (no button) | Overleaf template for the «Informe Objetivo» subtask that each person with subtasks in an objective gets. Environment only: an edit link lets anyone holding it change the template |
 | `GITHUB_TOKEN` | — (Issues stay pending) | Classic (`repo`) token of the DataSHEQ account, a collaborator on the module repositories |
 | `INTERVIEW_URL`, `INTERVIEW_TOKEN` | — (the assistant does not answer; messages are kept and retried) | URL and bearer token of the implement-all-cloud interview seat |
 | `PORTAL_URL` | — (photo links in the Issue stay relative) | Public address of ops, no trailing slash; Issues link photos through it |
