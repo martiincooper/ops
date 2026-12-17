@@ -165,7 +165,8 @@ por validar de **todos** los proyectos, también entregados y en pausa.
   frente a su estimación BOM.
 - **Editar un proyecto**: en `/admin` → **Proyectos**, el botón **Editar** de cada fila cambia código, nombre,
   costo estimado BOM, inicio y entrega estimada. El inicio mueve también el comienzo de su primera etapa y no puede
-  quedar después de la etapa siguiente ni de la entrega estimada; un código repetido se rechaza.
+  quedar después de la etapa siguiente ni de la entrega estimada; un código repetido se rechaza. Bajo el BOM de cada
+  fila, **Gastado** muestra el costo acumulado del proyecto: compras aprobadas y por validar, sin las rechazadas.
 - **Historial de etapas**: cada cambio de estado en `/admin` → **Proyectos** queda registrado con la fecha del día
   (dos cambios el mismo día se corrigen entre sí). El botón **Etapas** de cada proyecto permite corregir esas fechas,
   por ejemplo la fecha real de entrega de un proyecto antiguo; la primera fecha es el inicio del proyecto.

@@ -19,6 +19,8 @@ interface Proyecto {
   codigo: string;
   nombre: string;
   presupuesto_clp: number;
+  /** Costo acumulado: compras aprobadas y por validar, sin las rechazadas. */
+  gastado_clp: number;
   fecha_inicio: string;
   fecha_entrega_objetivo: string;
   estado: "concepto" | "prototipado" | "pruebas" | "entregado" | "pausado";
@@ -520,7 +522,10 @@ export default function Proyectos({ empresa, hoy }: { empresa: EmpresaPublica; h
                   <td className="font-medium text-tinta">
                     {p.nombre}
                   </td>
-                  <td data-etiqueta="Costo estimado BOM" className="whitespace-nowrap text-tinta-2 md:text-right">{p.categoria === "indefinido" ? <span className="text-tinta-3">—</span> : clp(p.presupuesto_clp)}</td>
+                  <td data-etiqueta="Costo estimado BOM" className="whitespace-nowrap text-tinta-2 md:text-right">
+                    {p.categoria === "indefinido" ? <span className="text-tinta-3">—</span> : clp(p.presupuesto_clp)}
+                    <span className="mt-1 block text-xs text-tinta-3">Gastado <span className="font-semibold text-tinta">{clp(p.gastado_clp)}</span></span>
+                  </td>
                   <td data-etiqueta="Inicio" className="whitespace-nowrap text-tinta-3">{p.categoria === "indefinido" ? "—" : fechaDia(p.fecha_inicio)}</td>
                   <td data-etiqueta="Entrega estimada">
                     {p.categoria === "indefinido" ? (

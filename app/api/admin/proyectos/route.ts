@@ -25,7 +25,10 @@ export const GET = manejar(async (req: NextRequest) => {
   const proyectos = (
     db
       .prepare(
-        `SELECT id, codigo, nombre, presupuesto_clp, fecha_inicio, fecha_entrega_objetivo, estado, categoria
+        `SELECT id, codigo, nombre, presupuesto_clp, fecha_inicio, fecha_entrega_objetivo, estado, categoria,
+                -- Mismo costo acumulado que ve gerencia: compras aprobadas y por validar, sin las rechazadas
+                (SELECT COALESCE(SUM(gp.monto_clp), 0) FROM gasto_proyectos gp JOIN gastos g ON g.id = gp.gasto_id
+                  WHERE gp.proyecto_id = proyectos.id AND g.estado <> 'rechazado') AS gastado_clp
            FROM proyectos ORDER BY categoria = 'indefinido', estado IN ('entregado', 'pausado'), codigo`,
       )
       .all() as { id: string }[]

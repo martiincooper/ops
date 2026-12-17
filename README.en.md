@@ -56,7 +56,8 @@ rate). If no rate is available the USD purchase is not saved. All three dashboar
 lists add a note with the USD values and rate. `TIPO_CAMBIO_USD` pins the rate (tests, offline servers).
 
 Editing a project (`/admin` → Proyectos → Editar) changes code, name, BOM estimate, start and estimated delivery
-dates; the start date also moves the first stage and cannot pass the next stage or the delivery date.
+dates; the start date also moves the first stage and cannot pass the next stage or the delivery date. Under each
+row's BOM, **Gastado** shows the project's accumulated cost: approved and pending purchases, rejected ones excluded.
 Deleting a project (`/admin` → Proyectos) also deletes objectives and purchases that belong only to it; shared
 ones just lose it and the purchase amount is re-split. Irreversible.
 

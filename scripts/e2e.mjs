@@ -474,12 +474,19 @@ async function main() {
     const sen = (m) => m.costo.proyectos.find((p) => p.codigo === "AETH-SEN-01").total_clp;
     const gw = (m) => m.costo.proyectos.find((p) => p.codigo === "AETH-GW-03").total_clp;
     assert.equal(sen(antes) + gw(antes), 43435 + 90001 + 11900);
+    // /admin → Proyectos muestra el mismo costo acumulado que gerencia, por proyecto
+    const gastado = async () => {
+      const lista = (await admin.pedir(q("/api/admin/proyectos", A))).datos.proyectos;
+      return ["AETH-SEN-01", "AETH-GW-03"].map((c) => lista.find((p) => p.codigo === c).gastado_clp);
+    };
+    assert.deepEqual(await gastado(), [sen(antes), gw(antes)]);
     assert.equal((await admin.pedir(q(`/api/admin/gastos/${anaGastoId}`, A), { metodo: "PATCH", json: { estado: "rechazado" } })).status, 400);
     assert.equal((await admin.pedir(q(`/api/admin/gastos/${anaGastoId}`, A), { metodo: "PATCH", json: { estado: "rechazado", observacion: "No corresponde" } })).status, 200);
     const tras = (await ggA.cliente.pedir("/api/exec")).datos;
     assert.equal(tras.costo.total_clp, 90001 + 11900);
     assert.equal(sen(tras), sen(antes) - 43435);
     assert.equal(gw(tras), gw(antes));
+    assert.deepEqual(await gastado(), [sen(tras), gw(tras)], "la rechazada sale de lo gastado");
     assert.ok(!("iva" in tras));
     assert.equal((await admin.pedir(q(`/api/admin/gastos/${anaGastoId}`, A), { metodo: "PATCH", json: { estado: "aprobado" } })).status, 200);
     const g = (await admin.pedir(q("/api/admin/gastos", A, "&alcance=todos&estado=todos"))).datos.gastos.find((x) => x.id === anaGastoId);
@@ -488,6 +495,7 @@ async function main() {
     assert.equal(g.descripcion, "Programador para el sensor");
     const fin = (await ggA.cliente.pedir("/api/exec")).datos;
     assert.equal(fin.costo.total_clp - fin.costo.por_validar_clp, 43435); // aprobado
+    assert.deepEqual(await gastado(), [sen(fin), gw(fin)]);
     assert.equal((await ggD.cliente.pedir("/api/exec")).datos.costo.total_clp, 43435); // la compra de Dora, separada
   });
   await prueba("«Volver a pendiente» conserva el último motivo de rechazo y quién rechazó", async () => {
