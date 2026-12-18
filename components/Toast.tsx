@@ -15,14 +15,19 @@ export type AvisoToast = {
  * Aviso flotante (`position: fixed`): nunca empuja el contenido. Éxito: `role="status"` y se cierra solo. Error:
  * `role="alert"` y queda hasta cerrarlo. Va sobre la barra inferior del celular, sin taparla.
  */
-export default function Toast({ aviso, onCerrar }: { aviso: AvisoToast | null; onCerrar: () => void }) {
+export default function Toast({ aviso, onCerrar, enPausa = false }: {
+  aviso: AvisoToast | null;
+  onCerrar: () => void;
+  /** Con una hoja encima no se puede tocar: los 5 s vuelven a empezar al quitar la pausa. */
+  enPausa?: boolean;
+}) {
   const exito = aviso?.tono !== "error";
 
   useEffect(() => {
-    if (!aviso || !exito) return;
+    if (!aviso || !exito || enPausa) return;
     const t = setTimeout(onCerrar, 5000);
     return () => clearTimeout(t);
-  }, [aviso, exito, onCerrar]);
+  }, [aviso, exito, enPausa, onCerrar]);
 
   if (!aviso) return null;
   const Icono = exito ? CircleCheck : CircleAlert;
@@ -36,7 +41,7 @@ export default function Toast({ aviso, onCerrar }: { aviso: AvisoToast | null; o
         )}
       >
         <Icono size={18} className="shrink-0" aria-hidden />
-        <span className="min-w-0 flex-1 py-1.5">{aviso.texto}</span>
+        <span className="min-w-0 flex-1 break-words py-1.5">{aviso.texto}</span>
         {aviso.accion && (
           <button
             type="button"

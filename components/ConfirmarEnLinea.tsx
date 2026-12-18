@@ -31,7 +31,9 @@ export function ConfirmarEnLinea({
 
   useEffect(() => {
     previo.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    cancelar.current?.focus();
+    // Se desplaza solo si hace falta: `scroll-mb` deja libre el alto de la barra inferior del celular y del aviso flotante.
+    cancelar.current?.focus({ preventScroll: true });
+    panel.current?.scrollIntoView({ block: "nearest" });
   }, []);
 
   function cerrarConFoco() {
@@ -59,7 +61,7 @@ export function ConfirmarEnLinea({
         // Sin destino (clic en una zona sin foco): cancela salvo que la ventana misma haya perdido el foco.
         if (destino || document.hasFocus()) onCancelar();
       }}
-      className="flex flex-wrap items-center gap-3 rounded-2xl bg-error-fondo/70 p-4 text-sm outline-none"
+      className="flex scroll-mb-44 scroll-mt-4 flex-wrap items-center gap-3 rounded-2xl bg-error-fondo/70 p-4 text-sm outline-none"
     >
       <TriangleAlert size={18} className="shrink-0 text-error-tinta" aria-hidden="true" />
       <div className="min-w-0 flex-1 basis-56 space-y-1 text-tinta">{children}</div>
