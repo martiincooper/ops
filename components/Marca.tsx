@@ -1,7 +1,7 @@
 import { cx } from "@/lib/cliente";
 
 /** Marca de la aplicación: isotipo + nombre. */
-export default function Marca({ className, conTexto = true }: { className?: string; conTexto?: boolean }) {
+export default function Marca({ className, conTexto = true, empresa }: { className?: string; conTexto?: boolean; empresa?: string }) {
   return (
     <span className={cx("inline-flex items-center gap-2.5", className)}>
       <span aria-hidden className="flex h-10 w-10 items-center justify-center rounded-2xl bg-marca text-white shadow-boton">
@@ -12,8 +12,8 @@ export default function Marca({ className, conTexto = true }: { className?: stri
       </span>
       {conTexto && (
         <span className="leading-tight">
-          <span className="block text-base font-bold text-tinta">Aether Ops</span>
-          <span className="block text-xs text-tinta-3">Operaciones</span>
+          <span className="block text-base font-bold text-tinta">Aether Ops{empresa ? ` · ${empresa}` : ""}</span>
+          {!empresa && <span className="block text-xs text-tinta-3">Operaciones</span>}
         </span>
       )}
     </span>

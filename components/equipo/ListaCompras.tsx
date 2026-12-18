@@ -10,6 +10,7 @@ import { CodigosProyecto } from "@/components/SelectorProyectos";
 import { Insignia, type Tono } from "@/components/ui";
 import type { GastoResumen, ProyectoActivo } from "@/lib/dominio";
 import type { EstadoPago } from "@/lib/esquemas";
+import { primeraMayuscula } from "@/lib/texto";
 import { ErrorApi, api, clp } from "@/lib/cliente";
 
 const ESTADO: Record<GastoResumen["estado"], Tono> = { pendiente: "alerta", aprobado: "ok", rechazado: "error" };
@@ -98,7 +99,7 @@ export default function ListaCompras({
               {!conFecha && g.descripcion && <p className="line-clamp-2 text-sm text-tinta-3 [overflow-wrap:anywhere]">{g.descripcion}</p>}
               {conFecha && (
                 <p className="text-xs text-tinta-3">
-                  <span className="capitalize">{fecha(g.creado_en)}</span>
+                  <span>{primeraMayuscula(fecha(g.creado_en))}</span>
                   {!g.propia && ` · ${g.persona}`}
                 </p>
               )}

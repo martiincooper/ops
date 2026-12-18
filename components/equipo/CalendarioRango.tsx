@@ -60,7 +60,7 @@ export default function CalendarioRango({ desde, hasta, feriados, hoy, inicio, f
         const [a, m] = ym.split("-").map(Number);
         return (
           <div key={ym} className="flex flex-col gap-1.5">
-            <p className="m-0 px-2 text-sm font-bold capitalize text-tinta">{MESES[m - 1]} {a}</p>
+            <p className="m-0 px-2 text-sm font-bold text-tinta">{MESES[m - 1]} {a}</p>
             <div className="grid grid-cols-7 gap-0.5 text-center text-[11px] font-semibold text-tinta-3" aria-hidden="true">
               {["L", "M", "X", "J", "V", "S", "D"].map((l, i) => <span key={i}>{l}</span>)}
             </div>
