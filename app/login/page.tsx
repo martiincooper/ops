@@ -45,7 +45,7 @@ export default function Login() {
     <main className="flex min-h-dvh items-start justify-center px-4 pb-10 pt-[max(env(safe-area-inset-top),2.5rem)] sm:items-center sm:pt-10">
       <div className="w-full max-w-md">
         <div className="mb-6 flex justify-center">
-          <Marca />
+          <Marca empresa={portal === "gerencia" ? "Datasheq" : undefined} />
         </div>
 
         <div className="tarjeta px-6 py-8 sm:px-8">

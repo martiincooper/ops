@@ -565,7 +565,7 @@ export default async function Exec({ searchParams }: { searchParams: Promise<{ e
           <div className="min-w-0">
             <p className="text-base font-semibold text-tinta">Gerencia General · {NOMBRE_AREA[area]}</p>
             <p className="text-xs text-tinta-3">
-              {empresa.nombre} · {fechaLarga(hoy)}
+              Aether Ops · {empresa.nombre} · {fechaLarga(hoy)}
             </p>
           </div>
           {u.rol === "admin" && (

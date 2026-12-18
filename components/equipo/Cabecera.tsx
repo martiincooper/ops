@@ -24,7 +24,7 @@ export default function Cabecera({
             Hola, {nombre.split(" ")[0]}
           </p>
           <p className="truncate text-xs text-tinta-3">
-            {estado.empresa.nombre}
+            Aether Ops · {estado.empresa.nombre}
           </p>
         </div>
         <button

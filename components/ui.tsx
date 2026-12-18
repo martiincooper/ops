@@ -1,6 +1,7 @@
 // Piezas visuales compartidas (sin estado): avatar con iniciales, insignias de estado, tonos pastel.
 import { AlertTriangle, CircleCheck, CircleX, Minus } from "lucide-react";
 import { cx } from "@/lib/cliente";
+import { iniciales } from "@/lib/texto";
 
 const AVATAR = [
   "bg-pastel-azul text-pastel-azul-tinta",
@@ -16,10 +17,7 @@ function hash(s: string) {
   return h;
 }
 
-export function iniciales(nombre: string) {
-  const p = nombre.trim().split(/\s+/);
-  return ((p[0]?.[0] ?? "") + (p.length > 1 ? p[p.length - 1][0] : "")).toUpperCase();
-}
+export { iniciales };
 
 /** Avatar con iniciales y un tono pastel estable por nombre. */
 export function Avatar({ nombre, tamano = 40, className }: { nombre: string; tamano?: number; className?: string }) {

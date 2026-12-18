@@ -1,5 +1,6 @@
 "use client";
 
+import { primeraMayuscula } from "@/lib/texto";
 import { CalendarOff, Info, LoaderCircle, Trash2, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -198,7 +199,7 @@ export default function ModalNoDisponible({ hoy, dias, feriados, onCambio, onCer
               {dias.map((a) => (
                 <li key={a.id} className="flex items-center justify-between rounded-2xl bg-suave px-4 py-2.5 text-sm">
                   <div>
-                    <span className="font-semibold capitalize text-tinta">{a.fecha === hoy ? "Hoy" : fechaCortaAnio(a.fecha, hoy)}</span>
+                    <span className="font-semibold text-tinta">{a.fecha === hoy ? "Hoy" : primeraMayuscula(fechaCortaAnio(a.fecha, hoy))}</span>
                     {a.motivo && <p className="text-xs text-tinta-3">{a.motivo}</p>}
                   </div>
                   <button

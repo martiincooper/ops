@@ -46,6 +46,7 @@ import {
   saludAsiento,
   turnosPendientes,
 } from "../lib/chat/asistente";
+import { iniciales, primeraMayuscula } from "../lib/texto";
 import { markdownAHtml } from "../lib/markdown";
 import { detallePropuesto, documentosPropuesto, listarPropuestos, zipPropuesto } from "../lib/chat/propuestos";
 import { crearGitFalso } from "./github-git-falso.mjs";
@@ -3226,6 +3227,16 @@ async function main() {
     assert.notEqual(rellenoCosto(151, e).ancho, rellenoCosto(117, e).ancho);
     assert.deepEqual(rellenoCosto(480, escalaCosto(10, [480])), { ancho: 100, desborda: true });
     assert.equal(rellenoCosto(200, escalaCosto(10, [200])).desborda, false);
+  });
+
+  await prueba("iniciales sin signos y fechas con solo la primera letra en mayúscula", () => {
+    assert.equal(iniciales("[QA-ADM1] Dos 🚀"), "QD");
+    assert.equal(iniciales("[QA] Dos"), "QD");
+    assert.equal(iniciales("  Ana María Pérez "), "AM");
+    assert.equal(iniciales("Ana"), "A");
+    assert.equal(iniciales("[] <>"), "");
+    assert.equal(primeraMayuscula("lun, 7 dic"), "Lun, 7 dic");
+    assert.equal(primeraMayuscula(""), "");
   });
 
   console.log(`\n${ok} pruebas OK${process.exitCode ? " — HAY FALLOS" : ""}`);

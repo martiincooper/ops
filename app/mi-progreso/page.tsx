@@ -1,4 +1,5 @@
 import { ArrowLeft, CalendarOff, KeyRound } from "lucide-react";
+import { primeraMayuscula } from "@/lib/texto";
 import Link from "next/link";
 import BotonSalir from "@/components/BotonSalir";
 import HistorialCompras from "@/components/equipo/HistorialCompras";
@@ -76,8 +77,8 @@ export default async function MiProgreso() {
                 key={a.id}
                 className="flex items-start justify-between gap-3 rounded-2xl bg-pastel-azul px-4 py-2.5 text-sm"
               >
-                <span className="shrink-0 whitespace-nowrap font-semibold capitalize text-tinta">
-                  {a.fecha === hoy ? "Hoy" : fechaCortaAnio(a.fecha, hoy)}
+                <span className="shrink-0 whitespace-nowrap font-semibold text-tinta">
+                  {a.fecha === hoy ? "Hoy" : primeraMayuscula(fechaCortaAnio(a.fecha, hoy))}
                 </span>
                 <span className="line-clamp-2 min-w-0 break-words text-right text-tinta-2">
                   {a.motivo ?? ""}
