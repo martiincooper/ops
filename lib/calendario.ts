@@ -1,6 +1,6 @@
 // Selección de un rango de fechas en el calendario de subtareas. Puro y sin servidor: lo usa el cliente y scripts/test-logica.ts.
 
-import { fechaCorta } from "./tiempo";
+import { diasEntre, fechaCorta } from "./tiempo";
 
 export interface BorradorFechas {
   inicio: string | null;
@@ -34,18 +34,24 @@ export function mesesDelRango(desde: string, hasta: string): string[] {
   return r;
 }
 
-/** Iniciales de la cabecera de días, de domingo (0) a sábado (6): martes «M» y miércoles «X». */
-export const INICIAL_DIA = ["D", "L", "M", "X", "J", "V", "S"];
-
-/** Texto de ayuda de un día de la cabecera: «mar 8 · Feriado: Inmaculada Concepción», «sáb 12 · Fin de semana». */
-export function etiquetaDia(fecha: string, nombreFeriado: string | undefined): string {
-  const base = `${fechaCorta(fecha).split(" ")[0]} ${Number(fecha.slice(8))}`;
-  if (nombreFeriado) return `${base} · Feriado: ${nombreFeriado}`;
-  const d = new Date(`${fecha}T12:00:00Z`).getUTCDay();
-  return d === 0 || d === 6 ? `${base} · Fin de semana` : base;
-}
-
 /** ¿Cambió el borrador respecto de la subtarea guardada? «Guardar cambios» solo se habilita si cambió. */
 export function borradorCambio(b: BorradorFechas & { nombre: string }, original: BorradorFechas & { nombre: string }): boolean {
   return b.nombre.trim() !== original.nombre.trim() || b.inicio !== original.inicio || b.fin !== original.fin;
+}
+
+/** Plazo de una subtarea pendiente dicho en palabras, con el tono de su insignia. */
+export function plazoSubtarea(s: { fecha_inicio: string; fecha_termino: string }, hoy: string): { texto: string; tono: "error" | "alerta" | "neutro" } {
+  const quedan = diasEntre(hoy, s.fecha_termino);
+  if (quedan < 0) return { texto: `Atrasada ${-quedan} ${quedan === -1 ? "día" : "días"}`, tono: "error" };
+  if (quedan === 0) return { texto: "Vence hoy", tono: "alerta" };
+  if (s.fecha_inicio > hoy) return { texto: diasEntre(hoy, s.fecha_inicio) === 1 ? "Empieza mañana" : `Empieza el ${fechaCorta(s.fecha_inicio)}`, tono: "neutro" };
+  if (quedan === 1) return { texto: "Vence mañana", tono: "alerta" };
+  return { texto: `Vence en ${quedan} días`, tono: "neutro" };
+}
+
+/** Pendientes por fecha de término (lo atrasado queda primero); el «Informe Objetivo» siempre al final. */
+export function ordenarPendientes<T extends { fecha_inicio: string; fecha_termino: string; informe: boolean }>(l: T[]): T[] {
+  return [...l].sort(
+    (a, b) => Number(a.informe) - Number(b.informe) || a.fecha_termino.localeCompare(b.fecha_termino) || a.fecha_inicio.localeCompare(b.fecha_inicio),
+  );
 }

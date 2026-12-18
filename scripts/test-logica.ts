@@ -19,7 +19,7 @@ import { archivoDelError, contadorTexto, planificarAdjuntos, textoQuedan } from 
 import { ErrorGasto, crearGasto, editarGasto, eliminarGasto, necesitaTipoCambio, recalcularReparto } from "../lib/gastos";
 import { proyectosLegado } from "../lib/legado";
 import { AVISO_PROYECTOS_POR_ETAPA, type EstadoProyecto, leerEtapas, registrarCambioEtapa } from "../lib/etapas";
-import { borradorCambio, borradorCompleto, etiquetaDia, INICIAL_DIA, mesesDelRango, tocarDia } from "../lib/calendario";
+import { borradorCambio, borradorCompleto, mesesDelRango, ordenarPendientes, plazoSubtarea, tocarDia } from "../lib/calendario";
 import { ErrorGantt, crearSubtareasAdmin, objetivoAtrasado, faseObjetivo, objetivosEntregados, anteriorPendiente, cartaStandup, cerrarObjetivo, comenzarObjetivo, marcarSubtarea, cambiarBloqueoSubtarea, borrarSubtareaAdmin, cambiarSubtareaAdmin, crearSubtareaAdmin, escribirMensajeSubtarea, borrarObjetivo, cambiarObjetivo as cambiarObjetivoGantt, borrarSubtarea, cambiarSubtarea, colorDeUsuario, crearSubtarea, objetivosDePersona, resumenObjetivos, validarSubtarea, COLORES_PERSONA, asignarColor, colorParaNuevoUsuario, crearObjetivo, diasHabilesEntre, feriadosEntre, leerObjetivos, ventana } from "../lib/gantt";
 import { errorDeHito, leerHitos } from "../lib/hitos";
 import { esquemaHito } from "../lib/esquemas";
@@ -402,13 +402,23 @@ async function main() {
     assert.equal(msg(() => cambiarObjetivoGantt(g, "nada", base, "x")), "Objetivo no encontrado");
   });
 
-  await prueba("cabecera de días: iniciales sin repetir, tooltip con feriado y «Guardar cambios» solo si hay cambio", () => {
-    assert.equal(new Set(INICIAL_DIA).size, 7);
-    assert.equal(INICIAL_DIA[2], "M");
-    assert.equal(INICIAL_DIA[3], "X");
-    assert.equal(etiquetaDia("2026-12-08", "Inmaculada Concepción"), "mar 8 · Feriado: Inmaculada Concepción");
-    assert.equal(etiquetaDia("2026-12-12", undefined), "sáb 12 · Fin de semana");
-    assert.equal(etiquetaDia("2026-12-09", undefined), "mié 9");
+  await prueba("subtareas: plazo en palabras y pendientes por vencimiento, con el informe al final", () => {
+    const hoy = "2026-12-15";
+    const p = (i: string, f: string) => plazoSubtarea({ fecha_inicio: `2026-12-${i}`, fecha_termino: `2026-12-${f}` }, hoy);
+    assert.deepEqual(p("01", "11"), { texto: "Atrasada 4 días", tono: "error" });
+    assert.deepEqual(p("01", "14"), { texto: "Atrasada 1 día", tono: "error" });
+    assert.deepEqual(p("15", "15"), { texto: "Vence hoy", tono: "alerta" });
+    assert.deepEqual(p("10", "16"), { texto: "Vence mañana", tono: "alerta" });
+    assert.deepEqual(p("10", "17"), { texto: "Vence en 2 días", tono: "neutro" });
+    assert.deepEqual(p("16", "16"), { texto: "Empieza mañana", tono: "neutro" });
+    assert.deepEqual(p("18", "21"), { texto: "Empieza el vie 18 dic", tono: "neutro" });
+    const s = (n: string, i: string, f: string, informe = false) => ({ n, fecha_inicio: i, fecha_termino: f, informe });
+    const l = [s("informe", "2026-12-01", "2026-12-10", true), s("larga", "2026-12-01", "2026-12-20"), s("b", "2026-12-05", "2026-12-11"), s("a", "2026-12-04", "2026-12-11")];
+    assert.deepEqual(ordenarPendientes(l).map((x) => x.n), ["a", "b", "larga", "informe"]);
+    assert.equal(l[0].n, "informe"); // no cambia la lista recibida
+  });
+
+  await prueba("editor de subtareas: «Guardar cambios» solo si hay cambio", () => {
     const o = { nombre: "Cablear", inicio: "2026-12-01", fin: "2026-12-04" };
     assert.equal(borradorCambio({ ...o }, o), false);
     assert.equal(borradorCambio({ ...o, nombre: " Cablear " }, o), false);

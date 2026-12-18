@@ -34,6 +34,10 @@ El equipo trabaja por objetivos (boleta de honorarios), así que la aplicación 
 `/checkin` la persona ve **Mis objetivos** (resumen, tarjetas de objetivo con sus subtareas y bloqueos) y, en la barra
 inferior, **Objetivos** y **Compras**.
 
+- **Subtareas**: con el objetivo en curso se ven en «Por hacer» (lo que vence antes, arriba) y «Listas». Cada una muestra
+  su plazo en palabras («Vence en 2 días», «Atrasada 4 días») y botones para editarla, avisar «No puedo avanzar» y ver las
+  notas de la jefatura; el círculo la marca lista (la fila cambia de grupo 2 s después, para no mover la lista mientras se
+  marca). Crear y editar se hace en una hoja aparte, con calendario.
 - Sin gamificación: no hay racha, XP, niveles, logros ni confeti. No existe diario de jornada ni Say-Do (los datos
   antiguos siguen en la base de datos, sin uso).
 - **Mi progreso** (`/mi-progreso`): objetivos entregados (el más reciente primero), próximos días no disponibles,
