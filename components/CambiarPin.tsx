@@ -76,15 +76,15 @@ export default function CambiarPin({ obligatorio, nombre }: { obligatorio: boole
   };
 
   return (
-    <main className="flex min-h-dvh items-start justify-center px-4 pb-10 pt-[max(env(safe-area-inset-top),2rem)] sm:items-center sm:pt-10">
+    <main className="flex min-h-dvh items-start justify-center px-4 pb-10 pt-[max(env(safe-area-inset-top),2rem)] [@media(max-height:700px)]:pb-4 [@media(max-height:700px)]:pt-2 sm:items-center sm:pt-10">
       <div className="w-full max-w-md">
         {!obligatorio && (
           <Link href="/" className="boton-texto mb-4">
             <ArrowLeft size={16} /> Volver
           </Link>
         )}
-        <div className="tarjeta px-6 py-8">
-          <div className="mb-6 text-center">
+        <div className="tarjeta px-6 py-8 [@media(max-height:700px)]:py-4">
+          <div className="mb-6 text-center [@media(max-height:700px)]:mb-3">
             <span className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-marca-suave text-marca-tinta">
               <KeyRound size={22} />
             </span>
@@ -97,7 +97,7 @@ export default function CambiarPin({ obligatorio, nombre }: { obligatorio: boole
               <h1 className="text-xl font-semibold text-tinta">Cambiar código</h1>
             )}
           </div>
-          <PinPad key={paso} titulo={textos[paso][0]} subtitulo={textos[paso][1]} onCompleto={completo} ocupado={ocupado} error={error} reinicio={reinicio} />
+          <PinPad key={paso} titulo={textos[paso][0]} subtitulo={textos[paso][1]} onCompleto={completo} ocupado={ocupado} error={error} reinicio={reinicio} autoComplete={paso === "actual" ? "current-password" : "new-password"} />
         </div>
       </div>
     </main>
